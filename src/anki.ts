@@ -1,0 +1,61 @@
+import { requestUrl } from "obsidian";
+import { buildAnkiCard, type AnkiCardPayloadInput } from "./core";
+
+interface AnkiConnectResponse<T> {
+  result: T;
+  error: string | null;
+}
+
+async function invokeAnki<T>(url: string, action: string, params: Record<string, unknown> = {}): Promise<T> {
+  const res = await requestUrl({
+    url,
+    method: "POST",
+    contentType: "application/json",
+    body: JSON.stringify({ action, version: 6, params })
+  });
+
+  const data = res.json as AnkiConnectResponse<T>;
+  if (data.error) throw new Error(data.error);
+  return data.result;
+}
+
+export async function pingAnkiConnect(url: string): Promise<number> {
+  return invokeAnki<number>(url, "version");
+}
+
+export async function syncCardToAnki(
+  url: string,
+  input: AnkiCardPayloadInput
+): Promise<{ ankiId: number; created: boolean }> {
+  const card = buildAnkiCard(input);
+  await invokeAnki(url, "createDeck", { deck: card.deckName });
+
+  const fields: Record<string, string> = {
+    [input.frontField]: card.frontHtml,
+    [input.backField]: card.backHtml
+  };
+
+  if (card.ankiId) {
+    const info = await invokeAnki<Array<{ noteId?: number }>>(url, "notesInfo", {
+      notes: [card.ankiId]
+    });
+    if (info?.[0]?.noteId) {
+      await invokeAnki(url, "updateNoteFields", {
+        note: { id: card.ankiId, fields }
+      });
+      return { ankiId: card.ankiId, created: false };
+    }
+  }
+
+  const newId = await invokeAnki<number>(url, "addNote", {
+    note: {
+      deckName: card.deckName,
+      modelName: card.modelName,
+      fields,
+      options: { allowDuplicate: true },
+      tags: ["obsidian", "marginalia-recall"]
+    }
+  });
+
+  return { ankiId: newId, created: true };
+}

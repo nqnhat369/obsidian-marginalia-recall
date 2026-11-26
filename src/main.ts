@@ -1,0 +1,577 @@
+import { MarkdownView, Notice, Platform, Plugin, setIcon, TFile } from "obsidian";
+import { syncCardToAnki } from "./anki";
+import { BOOK_VIEW_TYPE, BookLibraryView, type SidebarTab } from "./book-view";
+import {
+  buildLibraryIndex,
+  DEFAULT_SETTINGS,
+  detectPaperBookNote,
+  displayTitleFromBookKey,
+  getLockedPriorChapters,
+  latestCondensedSentence,
+  normalizeWikiTarget,
+  parseMarginBlocks,
+  parsePositiveInt,
+  resolveCaptureMode,
+  updateMarginBlockAnkiId,
+  type BookTree,
+  type ChapterGroup,
+  type LibraryIndex,
+  type MarginaliaSettings,
+  type NoteDescriptor
+} from "./core";
+import {
+  AddMarginaliaModal,
+  ChapterGateModal,
+  CondenseLevelModal,
+  FocusSessionModal
+} from "./modals";
+import { MarginaliaSettingTab } from "./settings";
+
+export default class MarginaliaRecallPlugin extends Plugin {
+  settings: MarginaliaSettings = { ...DEFAULT_SETTINGS };
+  private fogActive = false;
+  private lastMarkdownFile: TFile | null = null;
+  private fogHudEl: HTMLElement | null = null;
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+
+    this.registerView(BOOK_VIEW_TYPE, (leaf) => new BookLibraryView(leaf, this));
+
+    this.addRibbonIcon("book-open-check", "Marginalia Recall: Open Library & Margin Pad", () => {
+      void this.activateBookView();
+    });
+
+    this.addRibbonIcon("cloud-fog", "Marginalia Recall: Toggle Fog of War (Active Recall)", () => {
+      this.toggleFogOfWar();
+    });
+
+    // Command 1: Focus Session (Strategy 1)
+    this.addCommand({
+      id: "start-focus-session",
+      name: "1. Start Focus Session (60s gaze & physiological sigh)",
+      callback: () => this.openFocusSession()
+    });
+
+    // Command 2: Add progressive marginalia (Strategy 2 — respects popup / sidebar / auto setting)
+    this.addCommand({
+      id: "add-progressive-marginalia",
+      name: "2. Add progressive marginalia note [!margin]",
+      callback: () => {
+        void this.triggerAddMarginalia();
+      }
+    });
+
+    // Command 2a: Open Margin Pad directly in right sidebar
+    this.addCommand({
+      id: "open-margin-pad",
+      name: "2a. Open Margin Pad in right sidebar",
+      callback: () => {
+        void this.activateBookView("margin", true);
+      }
+    });
+
+    // Command 3: Condense current file into frontmatter summary
+    this.addCommand({
+      id: "condense-current-note",
+      name: "2b. Condense current note into one summary sentence",
+      checkCallback: (checking) => {
+        const file = this.getTargetMarkdownFile();
+        if (!file) return false;
+        if (!checking) void this.condenseCurrentNote(file);
+        return true;
+      }
+    });
+
+    // Command 4: Fog of War toggle (Strategy 3)
+    this.addCommand({
+      id: "toggle-fog-of-war",
+      name: "3. Toggle Fog of War (blur source text for active recall)",
+      callback: () => this.toggleFogOfWar()
+    });
+
+    // Command 5: Open Book View sidebar
+    this.addCommand({
+      id: "open-book-view",
+      name: "3b. Open Book Library sidebar",
+      callback: () => {
+        void this.activateBookView("library", false);
+      }
+    });
+
+    // Command 6: Sync active note to Anki (Strategy 4)
+    this.addCommand({
+      id: "sync-active-note-to-anki",
+      name: "4. Sync active note's [!margin] notes to Anki",
+      callback: () => {
+        void this.syncActiveNoteToAnki();
+      }
+    });
+
+    // Reading View PostProcessor: Fog of War click/keyboard reveal + Anki badge on [!margin] callouts
+    this.registerMarkdownPostProcessor((el, ctx) => {
+      const marginCallouts = el.querySelectorAll<HTMLElement>('.callout[data-callout="margin"]');
+      if (marginCallouts.length > 0 && ctx.sourcePath) {
+        const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
+        if (file instanceof TFile) {
+          void this.app.vault.cachedRead(file).then((raw) => {
+            const parsed = parseMarginBlocks(raw);
+            marginCallouts.forEach((calloutEl, idx) => {
+              if (calloutEl.querySelector(".mr-callout-anki-badge")) return;
+              const titleEl = calloutEl.querySelector(".callout-title-inner");
+              const titleText = titleEl?.textContent?.trim() ?? "";
+              const matched =
+                parsed.find((b) => b.title === titleText && b.ankiId) ??
+                (parsed[idx]?.ankiId ? parsed[idx] : undefined);
+              if (matched && titleEl?.parentElement) {
+                const badge = titleEl.parentElement.createSpan({
+                  cls: "mr-callout-anki-badge",
+                  text: "Anki ✓"
+                });
+                badge.setAttr("title", `Synced to Anki (#${matched.ankiId})`);
+              }
+            });
+          });
+        }
+      }
+
+      const blocks = el.querySelectorAll<HTMLElement>("p, li, h1, h2, h3, h4, blockquote:not(.callout)");
+      blocks.forEach((node) => {
+        if (node.closest('.callout[data-callout="margin"]')) return;
+        node.addClass("mr-fog-target");
+        node.setAttr("tabindex", "0");
+        const toggleReveal = (ev: Event) => {
+          if (!this.fogActive) return;
+          ev.stopPropagation();
+          node.classList.toggle("is-revealed");
+          this.updateFogHud();
+        };
+        node.addEventListener("click", toggleReveal);
+        node.addEventListener("keydown", (ev: KeyboardEvent) => {
+          if (this.fogActive && (ev.key === "Enter" || ev.key === " ")) {
+            ev.preventDefault();
+            node.classList.toggle("is-revealed");
+            this.updateFogHud();
+          }
+        });
+      });
+    });
+
+    // Live Preview click-to-reveal handler
+    this.registerDomEvent(document, "click", (ev: MouseEvent) => {
+      if (!this.fogActive) return;
+      const target = ev.target as HTMLElement | null;
+      if (target?.closest(".mr-fog-hud")) return;
+      const line = target?.closest(".cm-line") as HTMLElement | null;
+      if (line && !line.closest(".cm-callout")) {
+        line.classList.toggle("is-revealed");
+        this.updateFogHud();
+      }
+    });
+
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", (leaf) => {
+        const view = leaf?.view;
+        if (view instanceof MarkdownView && view.file) {
+          this.lastMarkdownFile = view.file;
+          void this.refreshBookViews();
+        }
+        if (this.fogActive) this.updateFogHud();
+      })
+    );
+
+    this.registerEvent(
+      this.app.metadataCache.on("changed", () => {
+        void this.refreshBookViews();
+      })
+    );
+
+    this.addSettingTab(new MarginaliaSettingTab(this.app, this));
+  }
+
+  onunload(): void {
+    document.body.classList.remove("mr-fog-of-war");
+    this.destroyFogHud();
+  }
+
+  isFogActive(): boolean {
+    return this.fogActive;
+  }
+
+  getTargetMarkdownFile(): TFile | null {
+    const active = this.app.workspace.getActiveFile();
+    if (active && active.extension === "md") {
+      this.lastMarkdownFile = active;
+      return active;
+    }
+    return this.lastMarkdownFile;
+  }
+
+  toggleFogOfWar(): void {
+    this.fogActive = !this.fogActive;
+    document.body.classList.toggle("mr-fog-of-war", this.fogActive);
+    if (!this.fogActive) {
+      document.querySelectorAll(".is-revealed").forEach((el) => el.classList.remove("is-revealed"));
+      this.destroyFogHud();
+    } else {
+      this.mountFogHud();
+      this.updateFogHud();
+    }
+    new Notice(
+      this.fogActive
+        ? "Fog of War active: speak ideas aloud from [!margin] clues, click blurred blocks to verify."
+        : "Fog of War exited."
+    );
+    void this.refreshBookViews();
+  }
+
+  private mountFogHud(): void {
+    this.destroyFogHud();
+    const hud = document.body.createDiv({ cls: "mr-fog-hud" });
+    hud.setAttr("role", "region");
+    hud.setAttr("aria-label", "Fog of War recall controls");
+
+    const statusWrap = hud.createDiv({ cls: "mr-fog-hud-status" });
+    const iconSpan = statusWrap.createSpan({ cls: "mr-btn-icon" });
+    iconSpan.setAttr("aria-hidden", "true");
+    setIcon(iconSpan, "cloud-fog");
+    const countSpan = statusWrap.createSpan({ cls: "mr-fog-hud-count", text: "Fog Mode" });
+    countSpan.setAttr("aria-live", "polite");
+
+    const resetBtn = hud.createEl("button", { cls: "mr-hud-btn", text: "Re-blur" });
+    resetBtn.setAttr("type", "button");
+    resetBtn.addEventListener("click", () => {
+      document.querySelectorAll(".is-revealed").forEach((el) => el.classList.remove("is-revealed"));
+      this.updateFogHud();
+    });
+
+    const revealAllBtn = hud.createEl("button", { cls: "mr-hud-btn", text: "Reveal All" });
+    revealAllBtn.setAttr("type", "button");
+    revealAllBtn.addEventListener("click", () => {
+      document
+        .querySelectorAll(".markdown-preview-view .mr-fog-target, .markdown-source-view.mod-cm6 .cm-line:not(.cm-callout *)")
+        .forEach((el) => el.classList.add("is-revealed"));
+      this.updateFogHud();
+    });
+
+    const exitBtn = hud.createEl("button", { cls: "mr-hud-btn is-exit", text: "Exit" });
+    exitBtn.setAttr("type", "button");
+    exitBtn.addEventListener("click", () => this.toggleFogOfWar());
+
+    this.fogHudEl = hud;
+  }
+
+  private updateFogHud(): void {
+    if (!this.fogHudEl) return;
+    const countEl = this.fogHudEl.querySelector(".mr-fog-hud-count");
+    if (!countEl) return;
+    const previewTargets = document.querySelectorAll(".markdown-preview-view .mr-fog-target");
+    if (previewTargets.length > 0) {
+      const revealed = document.querySelectorAll(".markdown-preview-view .mr-fog-target.is-revealed").length;
+      countEl.textContent = `Fog Recall • ${revealed}/${previewTargets.length} verified`;
+    } else {
+      const revealedLines = document.querySelectorAll(".markdown-source-view.mod-cm6 .cm-line.is-revealed").length;
+      countEl.textContent = revealedLines > 0 ? `Fog Recall • ${revealedLines} revealed` : "Fog Recall Active";
+    }
+  }
+
+  private destroyFogHud(): void {
+    if (this.fogHudEl) {
+      this.fogHudEl.remove();
+      this.fogHudEl = null;
+    }
+  }
+
+  openFocusSession(): void {
+    new FocusSessionModal(
+      this.app,
+      this.settings.gazeSeconds,
+      this.settings.sighCount,
+      () => new Notice("Full attention engaged — begin deep reading and margin notes!")
+    ).open();
+  }
+
+  async triggerAddMarginalia(): Promise<void> {
+    const file = this.getTargetMarkdownFile();
+    if (!file) {
+      new Notice("Open a Markdown note before adding a marginalia note.");
+      return;
+    }
+
+    const resolved = resolveCaptureMode(this.settings.captureMode, Platform.isMobile);
+    if (resolved === "sidebar") {
+      await this.activateBookView("margin", true);
+      return;
+    }
+
+    const content = await this.app.vault.cachedRead(file);
+    const priorBlocks = parseMarginBlocks(content);
+    new AddMarginaliaModal(this.app, priorBlocks, (calloutMarkdown) => {
+      void this.insertMarginaliaIntoFile(file, calloutMarkdown);
+    }).open();
+  }
+
+  async insertMarginaliaIntoFile(file: TFile, calloutMarkdown: string): Promise<void> {
+    const mdLeaf = this.app.workspace
+      .getLeavesOfType("markdown")
+      .find((l) => l.view instanceof MarkdownView && l.view.file?.path === file.path);
+
+    if (mdLeaf && mdLeaf.view instanceof MarkdownView && mdLeaf.view.getMode() === "source") {
+      const editor = mdLeaf.view.editor;
+      const cursor = editor.getCursor("to");
+      const lineText = editor.getLine(cursor.line);
+      const insertPos = { line: cursor.line, ch: lineText.length };
+      const prefix = lineText.trim().length > 0 ? "\n\n" : "\n";
+      editor.replaceRange(`${prefix}${calloutMarkdown}\n`, insertPos);
+    } else {
+      await this.app.vault.append(file, `\n\n${calloutMarkdown}\n`);
+    }
+    new Notice("Inserted [!margin] note.");
+    await this.refreshBookViews();
+  }
+
+  async jumpToLineInFile(file: TFile, line: number): Promise<void> {
+    const mdLeaf = this.app.workspace
+      .getLeavesOfType("markdown")
+      .find((l) => l.view instanceof MarkdownView && l.view.file?.path === file.path);
+    const leaf = mdLeaf ?? this.app.workspace.getLeaf(false);
+    await leaf.openFile(file, { eState: { line } });
+  }
+
+  async condenseCurrentNote(file: TFile): Promise<void> {
+    const raw = await this.app.vault.cachedRead(file);
+    const margins = parseMarginBlocks(raw);
+    const cache = this.app.metadataCache.getFileCache(file);
+    const currentSummary = String(cache?.frontmatter?.[this.settings.summaryField] ?? "");
+
+    const items = margins.map((m) => ({
+      label: m.title,
+      text: m.cumulative ? `[Cumulative] ${m.cumulative} → ${m.current}` : m.current
+    }));
+
+    new CondenseLevelModal(
+      this.app,
+      `Condense note: ${file.basename}`,
+      items,
+      currentSummary || latestCondensedSentence(margins),
+      async (summary) => {
+        await this.app.fileManager.processFrontMatter(file, (fm) => {
+          fm[this.settings.summaryField] = summary;
+        });
+        new Notice("Saved note summary to frontmatter.");
+        await this.refreshBookViews();
+      }
+    ).open();
+  }
+
+  condenseChapterModal(book: BookTree, chapter: ChapterGroup): void {
+    const items = chapter.parts.map((p) => ({
+      label: p.basename,
+      text: p.summary || latestCondensedSentence(p.margins)
+    }));
+    const targetPath = chapter.parts[0]?.path;
+    if (!targetPath) return;
+
+    new CondenseLevelModal(
+      this.app,
+      `Condense Chapter ${chapter.chapter} — ${book.bookTitle}`,
+      items,
+      chapter.summary ?? "",
+      async (summary) => {
+        const file = this.app.vault.getAbstractFileByPath(targetPath);
+        if (file instanceof TFile) {
+          await this.app.fileManager.processFrontMatter(file, (fm) => {
+            fm[this.settings.summaryField] = summary;
+          });
+          new Notice(`Saved summary for Chapter ${chapter.chapter}.`);
+          await this.refreshBookViews();
+        }
+      }
+    ).open();
+  }
+
+  condenseBookModal(book: BookTree): void {
+    const items = book.chapters.map((c) => ({
+      label: `Chapter ${c.chapter}`,
+      text: c.summary ?? ""
+    }));
+
+    new CondenseLevelModal(
+      this.app,
+      `Condense entire book: ${book.bookTitle}`,
+      items,
+      book.summary ?? "",
+      async (summary) => {
+        const existing = book.rootNotePath
+          ? this.app.vault.getAbstractFileByPath(book.rootNotePath)
+          : null;
+        const rootFile: TFile =
+          existing instanceof TFile
+            ? existing
+            : await this.app.vault.create(`${book.bookTitle}.md`, `# ${book.bookTitle}\n`);
+        await this.app.fileManager.processFrontMatter(rootFile, (fm) => {
+          fm[this.settings.summaryField] = summary;
+        });
+        new Notice(`Saved book summary for '${book.bookTitle}' to ${rootFile.path}.`);
+        await this.refreshBookViews();
+      }
+    ).open();
+  }
+
+  getUnlockedChapter(bookKey: string): number {
+    return this.settings.unlockedChapters[bookKey] ?? 1;
+  }
+
+  openChapterPartWithGate(book: BookTree, targetChapter: number, notePath: string): void {
+    const unlockedUpTo = this.getUnlockedChapter(book.bookKey);
+    const lockedPriors = this.settings.enforceChapterGate
+      ? getLockedPriorChapters(book, targetChapter, unlockedUpTo)
+      : [];
+
+    if (lockedPriors.length === 0) {
+      void this.openNoteByPath(notePath);
+      return;
+    }
+
+    new ChapterGateModal(this.app, book.bookTitle, targetChapter, lockedPriors, async () => {
+      this.settings.unlockedChapters[book.bookKey] = Math.max(unlockedUpTo, targetChapter);
+      await this.saveSettings();
+      await this.openNoteByPath(notePath);
+      await this.refreshBookViews();
+    }).open();
+  }
+
+  async openNoteByPath(path: string): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (file instanceof TFile) {
+      await this.app.workspace.getLeaf(false).openFile(file);
+    }
+  }
+
+  async scanLibrary(): Promise<LibraryIndex> {
+    const files = this.app.vault.getMarkdownFiles();
+    const descriptors: NoteDescriptor[] = [];
+
+    for (const file of files) {
+      const cache = this.app.metadataCache.getFileCache(file);
+      const fm = cache?.frontmatter;
+      const book = normalizeWikiTarget(fm?.[this.settings.bookField]);
+      const chapter = parsePositiveInt(fm?.[this.settings.chapterField]);
+      const part = parsePositiveInt(fm?.[this.settings.partField]);
+      const summary = typeof fm?.[this.settings.summaryField] === "string"
+        ? fm[this.settings.summaryField].trim()
+        : undefined;
+
+      const raw = await this.app.vault.cachedRead(file);
+      const hasMargin = raw.includes("[!margin]");
+      if (!book && !hasMargin && !summary) continue;
+
+      const margins = hasMargin ? parseMarginBlocks(raw) : [];
+      const isPaperBook = detectPaperBookNote(raw, margins);
+
+      descriptors.push({
+        path: file.path,
+        basename: file.basename,
+        book,
+        chapter,
+        part,
+        summary,
+        isPaperBook,
+        margins
+      });
+    }
+
+    return buildLibraryIndex(descriptors);
+  }
+
+  async syncActiveNoteToAnki(): Promise<void> {
+    const file = this.getTargetMarkdownFile();
+    if (!file) {
+      new Notice("Open a Markdown note containing [!margin] notes before syncing to Anki.");
+      return;
+    }
+
+    let content = await this.app.vault.read(file);
+    const margins = parseMarginBlocks(content);
+    if (margins.length === 0) {
+      new Notice("No `> [!margin]` callouts found in this note to sync.");
+      return;
+    }
+
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    const rawBook = normalizeWikiTarget(fm?.[this.settings.bookField]);
+    const bookTitle = rawBook ? displayTitleFromBookKey(rawBook) : undefined;
+    const chapter = parsePositiveInt(fm?.[this.settings.chapterField]);
+    const vaultName = this.app.vault.getName();
+
+    let createdCount = 0;
+    let updatedCount = 0;
+
+    try {
+      for (const block of margins) {
+        if (!block.current) continue;
+        const result = await syncCardToAnki(this.settings.ankiConnectUrl, {
+          block,
+          vaultName,
+          notePath: file.path,
+          noteTitle: file.basename,
+          bookTitle,
+          chapter,
+          deckPrefix: this.settings.ankiDeckPrefix,
+          modelName: this.settings.ankiModelName,
+          frontField: this.settings.ankiFrontField,
+          backField: this.settings.ankiBackField
+        });
+
+        if (result.created) createdCount++;
+        else updatedCount++;
+
+        if (result.ankiId !== block.ankiId) {
+          content = updateMarginBlockAnkiId(content, block.index, result.ankiId);
+        }
+      }
+
+      await this.app.vault.modify(file, content);
+      new Notice(
+        `AnkiConnect: Created ${createdCount} cards, updated ${updatedCount} cards (no duplicates).`
+      );
+      await this.refreshBookViews();
+    } catch (err) {
+      new Notice(
+        `AnkiConnect sync failed (${this.settings.ankiConnectUrl}): ${(err as Error).message}. Make sure Anki Desktop is running with AnkiConnect.`
+      );
+    }
+  }
+
+  async activateBookView(tab?: SidebarTab, focusInput = false): Promise<void> {
+    const { workspace } = this.app;
+    let leaf = workspace.getLeavesOfType(BOOK_VIEW_TYPE)[0];
+    if (!leaf) {
+      const rightLeaf = workspace.getRightLeaf(false);
+      if (!rightLeaf) return;
+      leaf = rightLeaf;
+      await leaf.setViewState({ type: BOOK_VIEW_TYPE, active: true });
+    }
+    await workspace.revealLeaf(leaf);
+    if (tab && leaf.view instanceof BookLibraryView) {
+      await leaf.view.setTab(tab, focusInput);
+    }
+  }
+
+  async refreshBookViews(): Promise<void> {
+    const leaves = this.app.workspace.getLeavesOfType(BOOK_VIEW_TYPE);
+    for (const leaf of leaves) {
+      if (leaf.view instanceof BookLibraryView) {
+        await leaf.view.render();
+      }
+    }
+  }
+
+  async loadSettings(): Promise<void> {
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+}

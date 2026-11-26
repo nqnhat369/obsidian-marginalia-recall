@@ -1,0 +1,245 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildAnkiCard,
+  buildDeckName,
+  buildLibraryIndex,
+  computeBookProgress,
+  countWords,
+  detectPaperBookNote,
+  filterLibraryIndex,
+  formatMarginCallout,
+  getLockedPriorChapters,
+  normalizeWikiTarget,
+  parseMarginBlocks,
+  resolveCaptureMode,
+  updateMarginBlockAnkiId,
+  type NoteDescriptor
+} from "../src/core.ts";
+
+test("resolveCaptureMode respects explicit popup/sidebar and auto-detects mobile vs desktop", () => {
+  assert.equal(resolveCaptureMode("popup", false), "popup");
+  assert.equal(resolveCaptureMode("popup", true), "popup");
+  assert.equal(resolveCaptureMode("sidebar", false), "sidebar");
+  assert.equal(resolveCaptureMode("sidebar", true), "sidebar");
+  assert.equal(resolveCaptureMode("auto", false), "sidebar");
+  assert.equal(resolveCaptureMode("auto", true), "popup");
+});
+
+test("formatMarginCallout and parseMarginBlocks round-trip English Kaplan marginalia", () => {
+  const c1 = formatMarginCallout({
+    index: 1,
+    current: "Bill Gates was a math prodigy who left Harvard to found Microsoft."
+  });
+  const c3 = formatMarginCallout({
+    index: 3,
+    cumulative: "Gates was a wealthy prodigy at a private school with an 8th-grade computer club.",
+    current: "Parents pooled funds to buy a time-sharing terminal for the club.",
+    reflection: "Environmental advantage compounds with raw talent.",
+    question: "What rare opportunity let Bill Gates code in 8th grade?",
+    ankiId: 998877
+  });
+
+  const md = `---\nbook: "[[Outliers]]"\nchapter: 2\n---\n\nParagraph 1 text.\n\n${c1}\n\nParagraph 3 text.\n\n${c3}\n`;
+  const blocks = parseMarginBlocks(md);
+
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].title, "Paragraph 1");
+  assert.equal(blocks[0].current, "Bill Gates was a math prodigy who left Harvard to found Microsoft.");
+
+  assert.equal(blocks[1].cumulative, "Gates was a wealthy prodigy at a private school with an 8th-grade computer club.");
+  assert.equal(blocks[1].current, "Parents pooled funds to buy a time-sharing terminal for the club.");
+  assert.equal(blocks[1].reflection, "Environmental advantage compounds with raw talent.");
+  assert.equal(blocks[1].question, "What rare opportunity let Bill Gates code in 8th grade?");
+  assert.equal(blocks[1].ankiId, 998877);
+});
+
+test("parseMarginBlocks remains backward-compatible with legacy Vietnamese callout labels", () => {
+  const legacyMd = `> [!margin] Đoạn 3\n> - **Gộp đoạn 1–2:** Gates giỏi từ bé, nhà giàu.\n> - **Đoạn này:** Phụ huynh mua máy tính cho CLB.\n> - **Suy nghĩ:** Môi trường rất quan trọng.\n> - **Câu hỏi:** Lợi thế của Gates là gì?\n`;
+  const blocks = parseMarginBlocks(legacyMd);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].cumulative, "Gates giỏi từ bé, nhà giàu.");
+  assert.equal(blocks[0].current, "Phụ huynh mua máy tính cho CLB.");
+  assert.equal(blocks[0].reflection, "Môi trường rất quan trọng.");
+  assert.equal(blocks[0].question, "Lợi thế của Gates là gì?");
+});
+
+test("updateMarginBlockAnkiId inserts and updates hidden Anki ID without duplicating", () => {
+  const callout = formatMarginCallout({ index: 1, current: "Core idea 1." });
+  const md = `Paragraph 1\n\n${callout}\n`;
+
+  const withId = updateMarginBlockAnkiId(md, 1, 12345);
+  assert.match(withId, /%%anki:12345%%/);
+  assert.equal(parseMarginBlocks(withId)[0].ankiId, 12345);
+
+  const updatedId = updateMarginBlockAnkiId(withId, 1, 67890);
+  assert.doesNotMatch(updatedId, /12345/);
+  assert.equal((updatedId.match(/%%anki:/g) ?? []).length, 1);
+  assert.equal(parseMarginBlocks(updatedId)[0].ankiId, 67890);
+});
+
+test("detectPaperBookNote distinguishes paper-book margin-only notes from full-text notes", () => {
+  const paperMd = `---\nbook: "[[Deep Work]]"\nchapter: 1\n---\n# Chapter 1\n\n> [!margin] Page 12\n> - **Current:** Summary written from a physical book.\n`;
+  assert.equal(detectPaperBookNote(paperMd, parseMarginBlocks(paperMd)), true);
+
+  const digitalMd = `---\nbook: "[[Outliers]]"\nchapter: 1\n---\nFull original source paragraph text.\n\n> [!margin] Paragraph 1\n> - **Current:** Summary of paragraph 1.\n`;
+  assert.equal(detectPaperBookNote(digitalMd, parseMarginBlocks(digitalMd)), false);
+});
+
+test("buildLibraryIndex separates multiple books, split chapter parts, and standalone notes", () => {
+  assert.equal(normalizeWikiTarget("[[Books/Outliers|Outliers]]"), "Books/Outliers");
+
+  const notes: NoteDescriptor[] = [
+    {
+      path: "Books/Outliers.md",
+      basename: "Outliers",
+      summary: "Extraordinary success combines ability with rare 10,000-hour opportunities.",
+      isPaperBook: false,
+      margins: []
+    },
+    {
+      path: "Clips/Outliers-ch1.md",
+      basename: "Outliers-ch1",
+      book: "Outliers",
+      chapter: 1,
+      part: 1,
+      summary: "The Matthew Effect compounds early cutoff-date advantages.",
+      isPaperBook: false,
+      margins: []
+    },
+    {
+      path: "Clips/Outliers-ch2-p2.md",
+      basename: "Outliers-ch2-p2",
+      book: "Outliers",
+      chapter: 2,
+      part: 2,
+      isPaperBook: false,
+      margins: [{ index: 1, title: "Paragraph 2", startLine: 0, endLine: 2, cumulative: "Gates was brilliant and wealthy", current: "Hit 10,000 hours before founding Microsoft", reflection: "", question: "" }]
+    },
+    {
+      path: "Clips/Outliers-ch2-p1.md",
+      basename: "Outliers-ch2-p1",
+      book: "Outliers",
+      chapter: 2,
+      part: 1,
+      isPaperBook: false,
+      margins: [{ index: 1, title: "Paragraph 1", startLine: 0, endLine: 2, cumulative: "", current: "Attended private Lakeside School", reflection: "", question: "" }]
+    },
+    {
+      path: "Paper/DeepWork-ch1.md",
+      basename: "DeepWork-ch1",
+      book: "Deep Work",
+      chapter: 1,
+      isPaperBook: true,
+      margins: [{ index: 1, title: "Page 15", startLine: 0, endLine: 2, cumulative: "", current: "Deep work is increasingly rare and valuable.", reflection: "", question: "" }]
+    },
+    {
+      path: "Inbox/Reading Podcast Transcript.md",
+      basename: "Reading Podcast Transcript",
+      isPaperBook: false,
+      margins: [{ index: 1, title: "04:44", startLine: 0, endLine: 2, cumulative: "", current: "Progressive marginalia frees working memory.", reflection: "", question: "" }]
+    }
+  ];
+
+  const index = buildLibraryIndex(notes);
+  assert.equal(index.books.length, 2);
+  assert.equal(index.standalone.length, 1);
+
+  const outliers = index.books.find((b) => b.bookTitle === "Outliers")!;
+  assert.equal(outliers.rootNotePath, "Books/Outliers.md");
+  assert.equal(outliers.chapters.length, 2);
+  assert.equal(outliers.chapters[1].parts[0].basename, "Outliers-ch2-p1");
+  assert.equal(outliers.chapters[1].parts[1].basename, "Outliers-ch2-p2");
+
+  const locked = getLockedPriorChapters(outliers, 3, 1);
+  assert.deepEqual(locked.map((c) => c.chapter), [1, 2]);
+  assert.deepEqual(getLockedPriorChapters(outliers, 2, 2), []);
+});
+
+test("buildAnkiCard constructs hierarchical English deck, escaped HTML, and obsidian deep link", () => {
+  assert.equal(buildDeckName("Books", "Outliers", 2), "Books::Outliers::Chapter 2");
+  assert.equal(buildDeckName("Books"), "Books::Standalone Notes");
+
+  const card = buildAnkiCard({
+    block: {
+      index: 3,
+      title: "Paragraph 3",
+      startLine: 10,
+      endLine: 14,
+      cumulative: "Gates was brilliant & wealthy",
+      current: "Logged <10,000 hours> in 7 years",
+      reflection: "",
+      question: "How did Gates reach 10,000 hours early?",
+      ankiId: 42
+    },
+    vaultName: "Second Brain",
+    notePath: "Books/Outliers Ch2.md",
+    noteTitle: "Outliers Ch2",
+    bookTitle: "Outliers",
+    chapter: 2,
+    deckPrefix: "Books",
+    modelName: "Basic",
+    frontField: "Front",
+    backField: "Back"
+  });
+
+  assert.equal(card.deckName, "Books::Outliers::Chapter 2");
+  assert.equal(card.ankiId, 42);
+  assert.match(card.frontHtml, /How did Gates reach 10,000 hours early\?/);
+  assert.match(card.backHtml, /&lt;10,000 hours&gt;/);
+  assert.match(card.backHtml, /Open in Obsidian/);
+  assert.match(card.backHtml, /obsidian:\/\/open\?vault=Second%20Brain&file=Books%2FOutliers%20Ch2\.md/);
+});
+
+test("computeBookProgress, countWords, and filterLibraryIndex power v3 UI accurately", () => {
+  assert.equal(countWords(""), 0);
+  assert.equal(countWords("  Bill Gates   logged 10,000 hours "), 5);
+
+  const notes: NoteDescriptor[] = [
+    {
+      path: "Outliers-ch1.md",
+      basename: "Outliers-ch1",
+      book: "Outliers",
+      chapter: 1,
+      summary: "Cutoff dates shape elite hockey rosters.",
+      isPaperBook: false,
+      margins: [
+        { index: 1, title: "P1", startLine: 0, endLine: 2, cumulative: "", current: "Matthew Effect", reflection: "", question: "", ankiId: 101 }
+      ]
+    },
+    {
+      path: "Outliers-ch2.md",
+      basename: "Outliers-ch2",
+      book: "Outliers",
+      chapter: 2,
+      isPaperBook: false,
+      margins: []
+    },
+    {
+      path: "Podcast.md",
+      basename: "Huberman Focus Podcast",
+      isPaperBook: false,
+      margins: [
+        { index: 1, title: "03:15", startLine: 0, endLine: 2, cumulative: "", current: "Physiological sigh calms autonomic arousal", reflection: "", question: "" }
+      ]
+    }
+  ];
+
+  const index = buildLibraryIndex(notes);
+  const outliers = index.books[0];
+  const progress = computeBookProgress(outliers);
+  assert.equal(progress.totalChapters, 2);
+  assert.equal(progress.summarizedChapters, 1);
+  assert.equal(progress.totalNotes, 1);
+  assert.equal(progress.syncedNotes, 1);
+  assert.equal(progress.percent, 50);
+
+  const q1 = filterLibraryIndex(index, "matthew");
+  assert.equal(q1.books.length, 1);
+  assert.equal(q1.books[0].chapters.length, 1);
+  assert.equal(q1.standalone.length, 0);
+
+  const q2 = filterLibraryIndex(index, "sigh");
+  assert.equal(q2.books.length, 0);
+  assert.equal(q2.standalone.length, 1);
+});

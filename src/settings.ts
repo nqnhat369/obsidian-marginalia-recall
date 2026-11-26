@@ -1,0 +1,162 @@
+import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import type MarginaliaRecallPlugin from "./main";
+import { pingAnkiConnect } from "./anki";
+
+export class MarginaliaSettingTab extends PluginSettingTab {
+  private plugin: MarginaliaRecallPlugin;
+
+  constructor(app: App, plugin: MarginaliaRecallPlugin) {
+    super(app, plugin);
+    this.plugin = plugin;
+  }
+
+  display(): void {
+    const { containerEl } = this;
+    containerEl.empty();
+
+    containerEl.createEl("h2", { text: "Marginalia Recall — Settings" });
+
+    containerEl.createEl("h3", { text: "Margin capture interface" });
+    new Setting(containerEl)
+      .setName("Capture mode for [!margin] notes")
+      .setDesc("Default is Popup. Choose 'Right sidebar' to take margin notes without covering the text, or 'Auto' (Desktop: Right sidebar • Mobile: Popup).")
+      .addDropdown((dd) =>
+        dd
+          .addOption("popup", "Popup modal (Default)")
+          .addOption("sidebar", "Right sidebar (Margin Pad)")
+          .addOption("auto", "Auto-detect device (Desktop: Sidebar • Mobile: Popup)")
+          .setValue(this.plugin.settings.captureMode)
+          .onChange(async (v) => {
+            this.plugin.settings.captureMode = v as "popup" | "sidebar" | "auto";
+            await this.plugin.saveSettings();
+          })
+      );
+
+    containerEl.createEl("h3", { text: "1. Focus Session (Attention preparation)" });
+    new Setting(containerEl)
+      .setName("Visual gaze duration (seconds)")
+      .setDesc("Default 60 seconds of fixed-point visual focus before reading.")
+      .addText((t) =>
+        t.setValue(String(this.plugin.settings.gazeSeconds)).onChange(async (v) => {
+          const n = Number.parseInt(v, 10);
+          if (Number.isFinite(n) && n >= 5) {
+            this.plugin.settings.gazeSeconds = n;
+            await this.plugin.saveSettings();
+          }
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Physiological sigh cycles")
+      .setDesc("Default 3–5 cycles (Andrew Huberman breathing protocol).")
+      .addText((t) =>
+        t.setValue(String(this.plugin.settings.sighCount)).onChange(async (v) => {
+          const n = Number.parseInt(v, 10);
+          if (Number.isFinite(n) && n >= 1 && n <= 10) {
+            this.plugin.settings.sighCount = n;
+            await this.plugin.saveSettings();
+          }
+        })
+      );
+
+    containerEl.createEl("h3", { text: "2. Book / Chapter / Part structure (Frontmatter)" });
+    new Setting(containerEl)
+      .setName("Enable Chapter Chain Gate")
+      .setDesc("Require recalling prior chapters before unlocking the next chapter in Library view.")
+      .addToggle((tg) =>
+        tg.setValue(this.plugin.settings.enforceChapterGate).onChange(async (v) => {
+          this.plugin.settings.enforceChapterGate = v;
+          await this.plugin.saveSettings();
+          await this.plugin.refreshBookViews();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Book frontmatter key")
+      .setDesc("e.g. `book` (value pointing to `[[Book Title]]`)")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.bookField).onChange(async (v) => {
+          this.plugin.settings.bookField = v.trim() || "book";
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Chapter & Part frontmatter keys")
+      .setDesc("Defaults: `chapter` and `part`")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.chapterField).onChange(async (v) => {
+          this.plugin.settings.chapterField = v.trim() || "chapter";
+          await this.plugin.saveSettings();
+        })
+      )
+      .addText((t) =>
+        t.setValue(this.plugin.settings.partField).onChange(async (v) => {
+          this.plugin.settings.partField = v.trim() || "part";
+          await this.plugin.saveSettings();
+        })
+      );
+
+    containerEl.createEl("h3", { text: "3. Anki Sync (AnkiConnect)" });
+    new Setting(containerEl)
+      .setName("AnkiConnect URL")
+      .setDesc("Keep Anki Desktop running with the AnkiConnect add-on installed (code: 2055492159).")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.ankiConnectUrl).onChange(async (v) => {
+          this.plugin.settings.ankiConnectUrl = v.trim() || "http://127.0.0.1:8765";
+          await this.plugin.saveSettings();
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("Test connection").onClick(async () => {
+          try {
+            const ver = await pingAnkiConnect(this.plugin.settings.ankiConnectUrl);
+            new Notice(`Connected to AnkiConnect (v${ver}).`);
+          } catch (err) {
+            new Notice(`Could not connect to AnkiConnect: ${(err as Error).message}`);
+          }
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Root Anki deck")
+      .setDesc("Creates hierarchical decks: `<Root>::<Book Title>::Chapter <N>`")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.ankiDeckPrefix).onChange(async (v) => {
+          this.plugin.settings.ankiDeckPrefix = v.trim() || "Books";
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Note type & field names (Front / Back)")
+      .setDesc("Defaults to Anki's built-in 'Basic' note type with 'Front' and 'Back' fields.")
+      .addText((t) =>
+        t
+          .setPlaceholder("Basic")
+          .setValue(this.plugin.settings.ankiModelName)
+          .onChange(async (v) => {
+            this.plugin.settings.ankiModelName = v.trim() || "Basic";
+            await this.plugin.saveSettings();
+          })
+      )
+      .addText((t) =>
+        t
+          .setPlaceholder("Front")
+          .setValue(this.plugin.settings.ankiFrontField)
+          .onChange(async (v) => {
+            this.plugin.settings.ankiFrontField = v.trim() || "Front";
+            await this.plugin.saveSettings();
+          })
+      )
+      .addText((t) =>
+        t
+          .setPlaceholder("Back")
+          .setValue(this.plugin.settings.ankiBackField)
+          .onChange(async (v) => {
+            this.plugin.settings.ankiBackField = v.trim() || "Back";
+            await this.plugin.saveSettings();
+          })
+      );
+  }
+}
