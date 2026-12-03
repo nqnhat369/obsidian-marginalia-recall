@@ -14,10 +14,11 @@ Most readers forget 90% of a book within a week because working memory overflows
 
 1. **Prepare Attention — Focus Studio**  
    A 60-second SVG visual gaze timer paired with guided **3-phase physiological sighs** (*deep nasal inhale → short top-up nasal inhale → long mouth exhale*) to calm the nervous system and prime focus before reading.
-2. **Progressive Marginalia — Jeffrey Kaplan Method**  
-   Summarize each paragraph in one sentence inside a standard `> [!margin]` callout (automatically floated into a dedicated right margin rail on wide reading panes). Starting at paragraph 3, the plugin prompts you to merge prior summaries (`1..N-1`) into **one sentence** before summarizing the current paragraph—then applies the same fractal rollup from **Paragraph → File (Part) → Chapter → Book**.
-3. **Active Recall — Fog of War & Chapter Chain Gate**  
+2. **Progressive Marginalia — Jeffrey Kaplan Method (v3.1)**  
+   Summarize each paragraph in **one sentence** inside a standard `> [!margin]` callout (automatically floated into a dedicated right margin rail on wide reading panes). Includes a **live 1-sentence & anti-copy coach** (with optional **Strict Kaplan Mode** in Settings), a focused **Merge 2 → 1** prompt from paragraph 3 onward, and a dedicated **Concrete Everyday Example** field (`- **Example:**`, inspired by Kaplan's *Economics / Beach Sand* technique).
+3. **Active Recall — Fog of War, Margin Digest & Pop Quiz**  
    - **Fog of War**: Blur the source text while keeping your `[!margin]` rail sharp. Explain ideas aloud from your margin clues, click or press `Enter` on any blurred block to verify, and track progress with the floating **Fog Recall HUD**.
+   - **Margin-Only Digest & Pop Quiz**: Review only your 1-sentence margin chain without rereading the book (with 1-click **Copy Digest as Markdown**), or run a 1-question **Surprise Pop Quiz** across your active note, book, or entire library.
    - **Book Library & Chapter Chain Gate**: Organizes multi-book vaults, split chapter files, standalone web/video transcripts, and physical paper books with live search, progress meters, and chapter accordions. Opening Chapter `N` prompts you to recall Chapters `1..N-1` first.
 4. **Spaced Repetition — Direct AnkiConnect Sync**  
    Push `[!margin]` notes straight to your local Anki Desktop app with automatic hierarchical decks (`Books::<Book Title>::Chapter <N>`), `obsidian://open` deep links, and hidden `%%anki:<id>%%` tracking so edits update existing cards without duplicates.

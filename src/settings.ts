@@ -32,6 +32,17 @@ export class MarginaliaSettingTab extends PluginSettingTab {
           })
       );
 
+    new Setting(containerEl)
+      .setName("Strict Kaplan Mode")
+      .setDesc("By default, 1-sentence and copy-paste checks show a soft amber nudge. Enable Strict Mode to block saving >1 sentence, >60% source copy overlap, or skipping the cumulative rollup from Paragraph 3+.")
+      .addToggle((tg) =>
+        tg.setValue(this.plugin.settings.strictKaplanMode).onChange(async (v) => {
+          this.plugin.settings.strictKaplanMode = v;
+          await this.plugin.saveSettings();
+          await this.plugin.refreshBookViews();
+        })
+      );
+
     containerEl.createEl("h3", { text: "1. Focus Session (Attention preparation)" });
     new Setting(containerEl)
       .setName("Visual gaze duration (seconds)")

@@ -2,10 +2,13 @@ import { ItemView, setIcon, WorkspaceLeaf } from "obsidian";
 import type MarginaliaRecallPlugin from "./main";
 import {
   computeBookProgress,
+  computeCopyOverlap,
+  countSentences,
   countWords,
   filterLibraryIndex,
   formatMarginCallout,
   getLockedPriorChapters,
+  getMergePair,
   parseMarginBlocks,
   type BookTree,
   type NoteDescriptor
@@ -61,7 +64,7 @@ export class BookLibraryView extends ItemView {
     brandIcon.setAttr("aria-hidden", "true");
     setIcon(brandIcon, "feather");
     brandRow.createEl("h3", { text: "Marginalia Recall" });
-    brandRow.createSpan({ cls: "mr-version-pill", text: "v3" });
+    brandRow.createSpan({ cls: "mr-version-pill", text: "v3.1" });
 
     // Quick Action Toolbar
     const quickBar = container.createDiv({ cls: "mr-quick-bar" });
@@ -76,7 +79,7 @@ export class BookLibraryView extends ItemView {
     const fogBtn = this.createActionButton(
       quickBar,
       "cloud-fog",
-      this.plugin.isFogActive() ? "Exit Fog" : "Fog Mode",
+      this.plugin.isFogActive() ? "Exit Fog" : "Fog",
       "Toggle Fog of War active recall mode",
       () => {
         this.plugin.toggleFogOfWar();
@@ -87,8 +90,18 @@ export class BookLibraryView extends ItemView {
 
     this.createActionButton(
       quickBar,
+      "help-circle",
+      "Quiz",
+      "Open Margin Digest & Surprise Pop Quiz",
+      () => {
+        void this.plugin.openReviewDigestModal("quiz");
+      }
+    );
+
+    this.createActionButton(
+      quickBar,
       "upload-cloud",
-      "Sync Anki",
+      "Anki",
       "Sync [!margin] notes from the active note to Anki",
       () => {
         void this.plugin.syncActiveNoteToAnki();
@@ -151,6 +164,9 @@ export class BookLibraryView extends ItemView {
     const blocks = parseMarginBlocks(raw);
     const nextIndex = blocks.length + 1;
     const needsCumulative = blocks.length >= 2;
+    const strict = this.plugin.settings.strictKaplanMode;
+    const sourceParagraph = await this.plugin.getPrecedingParagraphForFile(file);
+    const mergePair = getMergePair(blocks);
     const syncedCount = blocks.filter((b) => Boolean(b.ankiId)).length;
 
     // Active Note Banner
@@ -184,6 +200,9 @@ export class BookLibraryView extends ItemView {
           item.createDiv({ cls: "mr-timeline-cum", text: `Rollup: ${b.cumulative}` });
         }
         item.createDiv({ cls: "mr-timeline-cur", text: b.current });
+        if (b.example) {
+          item.createDiv({ cls: "mr-digest-example", text: `Example: ${b.example}` });
+        }
         if (b.reflection) {
           item.createDiv({ cls: "mr-timeline-ref", text: b.reflection });
         }
@@ -194,13 +213,24 @@ export class BookLibraryView extends ItemView {
       }
     }
 
-    // Editorial Capture Composer
+    // Editorial Capture Composer (Kaplan v3.1)
     const composer = container.createDiv({ cls: "mr-composer-card" });
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
     compHead.createSpan({
       cls: "mr-kicker-text",
-      text: `New Margin Note • Paragraph ${nextIndex}`
+      text: `New Margin Note • Paragraph ${nextIndex}${strict ? " (Strict)" : ""}`
     });
+
+    if (mergePair) {
+      const mergeBox = composer.createDiv({ cls: "mr-merge-box" });
+      mergeBox.createDiv({ cls: "mr-kicker-text", text: "Merge these 2 into 1 sentence:" });
+      const r1 = mergeBox.createDiv({ cls: "mr-merge-row" });
+      r1.createSpan({ cls: "mr-context-tag", text: mergePair.priorLabel });
+      r1.createSpan({ cls: "mr-context-text", text: mergePair.priorText });
+      const r2 = mergeBox.createDiv({ cls: "mr-merge-row" });
+      r2.createSpan({ cls: "mr-context-tag", text: mergePair.lastLabel });
+      r2.createSpan({ cls: "mr-context-text", text: mergePair.lastText });
+    }
 
     const errorMsg = composer.createDiv({ cls: "mr-inline-error mr-hidden" });
     errorMsg.setAttr("role", "alert");
@@ -212,52 +242,76 @@ export class BookLibraryView extends ItemView {
     titleInput.value = `Paragraph ${nextIndex}`;
     titleInput.placeholder = "e.g. Paragraph 3, 07:45, Page 72";
 
+    const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
+      const words = countWords(text);
+      const sentences = countSentences(text);
+      const overlap = checkCopy && sourceParagraph ? computeCopyOverlap(text, sourceParagraph) : 0;
+      const warnings: string[] = [];
+      if (sentences > 1) warnings.push(`${sentences}s (aim 1)`);
+      if (overlap >= 0.6) warnings.push(`${Math.round(overlap * 100)}% copied`);
+      if (warnings.length > 0) {
+        el.setText(warnings.join(" • "));
+        el.addClass("is-warn");
+      } else {
+        el.setText(`${words}w`);
+        el.removeClass("is-warn");
+      }
+    };
+
     let cumInput: HTMLTextAreaElement | null = null;
     if (needsCumulative) {
       const cumRow = composer.createDiv({ cls: "mr-field-head" });
       const cumLbl = cumRow.createEl("label", {
         cls: "mr-pad-label",
-        text: `1. Condense 1–${nextIndex - 1} (one sentence)`
+        text: `1. Condense 1–${nextIndex - 1}${strict ? " *" : ""}`
       });
       cumLbl.setAttr("for", "mr-pad-cum");
-      const cumCount = cumRow.createSpan({ cls: "mr-word-counter", text: "0w" });
+      const cumCoach = cumRow.createSpan({ cls: "mr-word-counter", text: "0w" });
 
       cumInput = composer.createEl("textarea", { cls: "mr-editorial-textarea" });
       cumInput.id = "mr-pad-cum";
       cumInput.rows = 2;
-      cumInput.placeholder = "Merge prior summaries into one sentence...";
+      cumInput.placeholder = "Merge prior summaries into ONE sentence...";
       attachAutoGrow(cumInput, 180);
       cumInput.addEventListener("input", () => {
-        cumCount.setText(`${countWords(cumInput!.value)}w`);
+        updateCoach(cumCoach, cumInput!.value, false);
+        errorMsg.addClass("mr-hidden");
       });
     }
 
     const curRow = composer.createDiv({ cls: "mr-field-head" });
     const curLbl = curRow.createEl("label", {
       cls: "mr-pad-label",
-      text: needsCumulative ? `2. Paragraph ${nextIndex} Summary *` : `Paragraph ${nextIndex} Summary *`
+      text: needsCumulative ? `2. Paragraph ${nextIndex} (1 sentence) *` : `Paragraph ${nextIndex} (1 sentence) *`
     });
     curLbl.setAttr("for", "mr-pad-cur");
-    const curCount = curRow.createSpan({ cls: "mr-word-counter", text: "0w" });
+    const curCoach = curRow.createSpan({ cls: "mr-word-counter", text: "0w" });
 
     const curInput = composer.createEl("textarea", { cls: "mr-editorial-textarea" });
     curInput.id = "mr-pad-cur";
     curInput.rows = 2;
-    curInput.placeholder = "Distill the current paragraph in one sentence (Ctrl+Enter)...";
+    curInput.placeholder = "Rephrase the current paragraph in ONE sentence (Ctrl+Enter)...";
     attachAutoGrow(curInput, 180);
     curInput.addEventListener("input", () => {
-      const w = countWords(curInput.value);
-      curCount.setText(`${w}w`);
-      if (w > 0) errorMsg.addClass("mr-hidden");
+      updateCoach(curCoach, curInput.value, true);
+      if (countWords(curInput.value) > 0) errorMsg.addClass("mr-hidden");
     });
 
-    // Clean expandable secondary fields so sidebar stays uncluttered
+    // Expandable secondary fields: Concrete Example (Kaplan's Sand trick), Reflection, Anki Question
     const moreDetails = composer.createEl("details", { cls: "mr-pad-details" });
     moreDetails.createEl("summary", {
       cls: "mr-pad-details-summary",
-      text: "+ Add Reflection or Anki Question"
+      text: "+ Add Example, Reflection, or Pop Quiz Question"
     });
     const moreBody = moreDetails.createDiv({ cls: "mr-pad-details-body" });
+
+    const exLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Concrete Everyday Example" });
+    exLbl.setAttr("for", "mr-pad-ex");
+    const exInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
+    exInput.id = "mr-pad-ex";
+    exInput.rows = 2;
+    exInput.placeholder = "Invent 1 real-life example (like beach sand for scarcity)...";
+    attachAutoGrow(exInput, 140);
 
     const refLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Reflection / Critique" });
     refLbl.setAttr("for", "mr-pad-ref");
@@ -267,7 +321,7 @@ export class BookLibraryView extends ItemView {
     refInput.placeholder = "Agree/disagree? Personal connection...";
     attachAutoGrow(refInput, 140);
 
-    const qLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Anki Front Question" });
+    const qLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Pop Quiz / Anki Question" });
     qLbl.setAttr("for", "mr-pad-q");
     const qInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
     qInput.id = "mr-pad-q";
@@ -276,17 +330,42 @@ export class BookLibraryView extends ItemView {
     attachAutoGrow(qInput, 140);
 
     const submit = async () => {
-      if (!curInput.value.trim()) {
-        errorMsg.setText("Write at least one summary sentence or keyword phrase first.");
+      const fail = (msg: string, target: HTMLElement) => {
+        errorMsg.setText(msg);
         errorMsg.removeClass("mr-hidden");
-        curInput.focus();
+        target.focus();
+      };
+
+      if (!curInput.value.trim()) {
+        fail("Write at least one summary sentence first.", curInput);
         return;
       }
+
+      if (strict) {
+        if (needsCumulative && cumInput && !cumInput.value.trim()) {
+          fail("Strict Kaplan Mode: write Sentence 1 merging prior paragraphs.", cumInput);
+          return;
+        }
+        if (needsCumulative && cumInput && countSentences(cumInput.value) > 1) {
+          fail("Strict Kaplan Mode: Sentence 1 must be 1 sentence.", cumInput);
+          return;
+        }
+        if (countSentences(curInput.value) > 1) {
+          fail("Strict Kaplan Mode: condense into 1 sentence.", curInput);
+          return;
+        }
+        if (sourceParagraph && computeCopyOverlap(curInput.value, sourceParagraph) >= 0.6) {
+          fail("Strict Kaplan Mode: too closely copied—rephrase in your own words.", curInput);
+          return;
+        }
+      }
+
       const callout = formatMarginCallout({
         index: nextIndex,
         title: titleInput.value,
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
+        example: exInput.value,
         reflection: refInput.value,
         question: qInput.value
       });
@@ -301,7 +380,7 @@ export class BookLibraryView extends ItemView {
         void submit();
       }
     };
-    const inputs: Array<HTMLElement | null> = [titleInput, cumInput, curInput, refInput, qInput];
+    const inputs: Array<HTMLElement | null> = [titleInput, cumInput, curInput, exInput, refInput, qInput];
     inputs.forEach((el) => {
       if (el) el.addEventListener("keydown", onKeyDown);
     });
@@ -441,7 +520,18 @@ export class BookLibraryView extends ItemView {
       }
     });
 
-    const condenseBookBtn = titleRow.createEl("button", {
+    const bookActions = titleRow.createDiv({ cls: "mr-book-card-actions" });
+    const digestBookBtn = bookActions.createEl("button", {
+      cls: "mr-mini-btn",
+      text: "Digest"
+    });
+    digestBookBtn.setAttr("type", "button");
+    digestBookBtn.setAttr("aria-label", `Open Margin Digest for ${book.bookTitle}`);
+    digestBookBtn.addEventListener("click", () => {
+      void this.plugin.openReviewDigestModal("digest", book);
+    });
+
+    const condenseBookBtn = bookActions.createEl("button", {
       cls: "mr-mini-btn",
       text: "Synthesize"
     });

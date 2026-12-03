@@ -1,8 +1,14 @@
-import { App, Modal, setIcon } from "obsidian";
+import { App, Modal, Notice, setIcon } from "obsidian";
 import {
+  computeCopyOverlap,
+  countSentences,
   countWords,
+  formatDigestMarkdown,
   formatMarginCallout,
+  getMergePair,
+  pickPopQuizItem,
   type ChapterGroup,
+  type DigestEntry,
   type FormatMarginInput,
   type MarginBlock
 } from "./core";
@@ -251,15 +257,27 @@ export class FocusSessionModal extends Modal {
   }
 }
 
-// ─── Strategy 2: Editorial Marginalia Capture Modal ───
+export interface CaptureModalOptions {
+  strictKaplan?: boolean;
+  sourceParagraph?: string;
+}
+
+// ─── Strategy 2: Editorial Marginalia Capture Modal (Jeffrey Kaplan v3.1) ───
 export class AddMarginaliaModal extends Modal {
   private priorBlocks: MarginBlock[];
   private onSubmit: (calloutMarkdown: string) => void;
+  private options: CaptureModalOptions;
 
-  constructor(app: App, priorBlocks: MarginBlock[], onSubmit: (calloutMarkdown: string) => void) {
+  constructor(
+    app: App,
+    priorBlocks: MarginBlock[],
+    onSubmit: (calloutMarkdown: string) => void,
+    options: CaptureModalOptions = {}
+  ) {
     super(app);
     this.priorBlocks = priorBlocks;
     this.onSubmit = onSubmit;
+    this.options = options;
   }
 
   onOpen(): void {
@@ -270,38 +288,51 @@ export class AddMarginaliaModal extends Modal {
 
     const nextIndex = this.priorBlocks.length + 1;
     const needsCumulative = this.priorBlocks.length >= 2;
+    const strict = Boolean(this.options.strictKaplan);
+    const sourceParagraph = this.options.sourceParagraph ?? "";
+    const mergePair = getMergePair(this.priorBlocks);
 
     createModalHeader(
       contentEl,
       "feather",
-      `Strategy 2 • Jeffrey Kaplan Method`,
+      `Strategy 2 • Jeffrey Kaplan Method${strict ? " (Strict)" : ""}`,
       `Margin Note — Paragraph ${nextIndex}`,
       needsCumulative
-        ? `Merge Paragraphs 1–${nextIndex - 1} into one sentence, then distill Paragraph ${nextIndex} in one sentence.`
-        : "Pause 30 seconds to compress the core idea into your own words and free working memory."
+        ? `Merge the 2 prior ideas into ONE sentence (leave details out, decide what connects them), then summarize Paragraph ${nextIndex} in ONE sentence.`
+        : "Summarize in your own words (1 sentence)—copying text skips semantic processing."
     );
 
-    // Accessible focusable error summary (ui-ux-pro-max WCAG form validation rule)
+    // Accessible focusable error summary
     const errorBanner = contentEl.createDiv({ cls: "mr-error-summary mr-hidden" });
     errorBanner.setAttr("role", "alert");
     errorBanner.setAttr("tabindex", "-1");
 
-    // Collapsible prior notes context drawer
-    if (this.priorBlocks.length > 0) {
+    // Focused Merge 2 -> 1 card (Kaplan Paragraph 3+ procedure)
+    if (mergePair) {
+      const mergeBox = contentEl.createDiv({ cls: "mr-merge-box" });
+      mergeBox.createDiv({
+        cls: "mr-kicker-text",
+        text: `Merge these 2 into 1 sentence (leave details out — pick the connecting thread)`
+      });
+      const r1 = mergeBox.createDiv({ cls: "mr-merge-row" });
+      r1.createSpan({ cls: "mr-context-tag", text: mergePair.priorLabel });
+      r1.createSpan({ cls: "mr-context-text", text: mergePair.priorText });
+
+      const r2 = mergeBox.createDiv({ cls: "mr-merge-row" });
+      r2.createSpan({ cls: "mr-context-tag", text: mergePair.lastLabel });
+      r2.createSpan({ cls: "mr-context-text", text: mergePair.lastText });
+    } else if (this.priorBlocks.length > 0) {
       const details = contentEl.createEl("details", { cls: "mr-context-drawer" });
-      if (needsCumulative) details.open = true;
       const summary = details.createEl("summary", {
         cls: "mr-context-summary",
-        text: `Prior margin notes (${this.priorBlocks.length}) — review to condense`
+        text: `Prior margin note (${this.priorBlocks.length})`
       });
-      summary.setAttr("aria-label", `Review ${this.priorBlocks.length} prior margin notes`);
+      summary.setAttr("aria-label", `Review ${this.priorBlocks.length} prior margin note`);
       const list = details.createDiv({ cls: "mr-context-list" });
-      for (const b of this.priorBlocks.slice(-5)) {
-        const item = list.createDiv({ cls: "mr-context-item" });
-        item.createSpan({ cls: "mr-context-tag", text: b.title });
-        const body = b.cumulative ? `${b.cumulative} → ${b.current}` : b.current;
-        item.createSpan({ cls: "mr-context-text", text: body });
-      }
+      const b = this.priorBlocks[0];
+      const item = list.createDiv({ cls: "mr-context-item" });
+      item.createSpan({ cls: "mr-context-tag", text: b.title });
+      item.createSpan({ cls: "mr-context-text", text: b.current });
     }
 
     const form = contentEl.createDiv({ cls: "mr-editorial-form" });
@@ -321,27 +352,45 @@ export class AddMarginaliaModal extends Modal {
     titleInput.value = `Paragraph ${nextIndex}`;
     titleInput.placeholder = "e.g. Paragraph 3, 07:45, Page 72";
 
+    const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
+      const words = countWords(text);
+      const sentences = countSentences(text);
+      const overlap = checkCopy && sourceParagraph ? computeCopyOverlap(text, sourceParagraph) : 0;
+      const warnings: string[] = [];
+      if (sentences > 1) warnings.push(`${sentences} sentences — aim for 1`);
+      if (overlap >= 0.6) warnings.push(`${Math.round(overlap * 100)}% copied — rephrase in your own words`);
+      if (warnings.length > 0) {
+        el.setText(warnings.join(" • "));
+        el.addClass("is-warn");
+      } else {
+        el.setText(`${words} ${words === 1 ? "word" : "words"}`);
+        el.removeClass("is-warn");
+      }
+      return { words, sentences, overlap };
+    };
+
     let cumInput: HTMLTextAreaElement | null = null;
+    let cumGroup: HTMLElement | null = null;
     if (needsCumulative) {
-      const cumGroup = form.createDiv({ cls: "mr-field-card" });
+      cumGroup = form.createDiv({ cls: "mr-field-card" });
       const cumHead = cumGroup.createDiv({ cls: "mr-field-head" });
       const cumLabel = cumHead.createEl("label", {
         cls: "mr-field-label",
-        text: `Sentence 1 • Cumulative Rollup (1–${nextIndex - 1})`
+        text: `Sentence 1 • Cumulative Rollup 1–${nextIndex - 1}${strict ? " (Required)" : ""}`
       });
       cumLabel.setAttr("for", "mr-input-cum");
-      const cumCount = cumHead.createSpan({ cls: "mr-word-counter", text: "0 words" });
+      const cumCoach = cumHead.createSpan({ cls: "mr-word-counter", text: "0 words" });
 
       cumInput = cumGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
       cumInput.id = "mr-input-cum";
       cumInput.rows = 2;
       cumInput.placeholder =
-        "Condense all previous margin summaries into a single cohesive sentence...";
+        "Fuse everything above into ONE sentence—drop minor details and keep the core connection...";
       attachAutoGrow(cumInput);
       cumInput.addEventListener("input", () => {
-        const w = countWords(cumInput!.value);
-        cumCount.setText(`${w} ${w === 1 ? "word" : "words"}`);
-        cumCount.toggleClass("is-warn", w > 38);
+        updateCoach(cumCoach, cumInput!.value, false);
+        cumGroup?.removeClass("has-error");
+        errorBanner.addClass("mr-hidden");
       });
     }
 
@@ -351,17 +400,17 @@ export class AddMarginaliaModal extends Modal {
     const curLabel = curHead.createEl("label", {
       cls: "mr-field-label",
       text: needsCumulative
-        ? `Sentence 2 • Current Paragraph ${nextIndex} (Required)`
-        : `Core Summary • Paragraph ${nextIndex} (Required)`
+        ? `Sentence 2 • Current Paragraph ${nextIndex} (Required, 1 sentence)`
+        : `Core Summary • Paragraph ${nextIndex} (Required, 1 sentence)`
     });
     curLabel.setAttr("for", "mr-input-current");
-    const curCount = curHead.createSpan({ cls: "mr-word-counter", text: "0 words" });
+    const curCoach = curHead.createSpan({ cls: "mr-word-counter", text: "0 words" });
 
     const curInput = curGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
     curInput.id = "mr-input-current";
     curInput.rows = 2;
     curInput.placeholder =
-      "Distill the 5–10 sentences you just read into one sharp sentence or keyword chain...";
+      "Rephrase the central idea of this paragraph in ONE sentence of your own words...";
     curInput.setAttr("aria-describedby", "mr-current-error");
     attachAutoGrow(curInput);
 
@@ -371,62 +420,117 @@ export class AddMarginaliaModal extends Modal {
     curInlineErr.id = "mr-current-error";
 
     curInput.addEventListener("input", () => {
-      const w = countWords(curInput.value);
-      curCount.setText(`${w} ${w === 1 ? "word" : "words"}`);
-      curCount.toggleClass("is-warn", w > 35);
-      if (w > 0) {
+      const { words } = updateCoach(curCoach, curInput.value, true);
+      if (words > 0) {
         curGroup.removeClass("has-error");
         curInlineErr.addClass("mr-hidden");
         errorBanner.addClass("mr-hidden");
       }
     });
 
-    // Optional Collapsible / Clean Secondary Prompts (Reflection + Anki Question)
+    // Concrete Everyday Example (Kaplan's "Economics / Beach Sand" technique)
     const extrasGrid = form.createDiv({ cls: "mr-extras-stack" });
+
+    const exGroup = extrasGrid.createDiv({ cls: "mr-field-card" });
+    const exLabel = exGroup.createEl("label", {
+      cls: "mr-field-label",
+      text: "Concrete Everyday Example — Think It Through (Optional)"
+    });
+    exLabel.setAttr("for", "mr-input-example");
+    const exInput = exGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
+    exInput.id = "mr-input-example";
+    exInput.rows = 2;
+    exInput.placeholder =
+      "Kaplan's 'Sand' trick: invent 1 real-life example (e.g. beach sand is scarce for glass & sandboxes) to lock this idea in for years...";
+    attachAutoGrow(exInput);
 
     const refGroup = extrasGrid.createDiv({ cls: "mr-field-card" });
     const refLabel = refGroup.createEl("label", {
       cls: "mr-field-label",
-      text: "Dialogue with the Author — Reflection / Critique (Optional)"
+      text: "Reflection / Critique (Optional)"
     });
     refLabel.setAttr("for", "mr-input-ref");
     const refInput = refGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
     refInput.id = "mr-input-ref";
     refInput.rows = 2;
-    refInput.placeholder = "Do you agree or disagree? Connect this idea to your own life or another thinker...";
+    refInput.placeholder = "Agree or disagree? Connect this idea to another book or experience...";
     attachAutoGrow(refInput);
 
     const qGroup = extrasGrid.createDiv({ cls: "mr-field-card" });
     const qLabel = qGroup.createEl("label", {
       cls: "mr-field-label",
-      text: "Anki Front-Card Prompt (Optional)"
+      text: "Pop Quiz / Anki Front Question (Optional)"
     });
     qLabel.setAttr("for", "mr-input-q");
     const qInput = qGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
     qInput.id = "mr-input-q";
     qInput.rows = 2;
-    qInput.placeholder = "Write a question that forces your future self to recall this summary...";
+    qInput.placeholder = "e.g. What is economics? (Forces active recall in Pop Quiz & Anki)";
     attachAutoGrow(qInput);
+
+    const showError = (msg: string, targetEl: HTMLElement, fieldCard?: HTMLElement | null) => {
+      errorBanner.empty();
+      errorBanner.removeClass("mr-hidden");
+      const errLink = errorBanner.createEl("a", {
+        cls: "mr-error-link",
+        text: msg,
+        href: `#${targetEl.id}`
+      });
+      errLink.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        targetEl.focus();
+      });
+      fieldCard?.addClass("has-error");
+      if (targetEl === curInput) {
+        curInlineErr.setText(msg);
+        curInlineErr.removeClass("mr-hidden");
+      }
+      errorBanner.focus();
+    };
 
     const submit = () => {
       if (!curInput.value.trim()) {
-        const msg = "Summarize the current paragraph in at least one sentence or keyword phrase before saving.";
-        errorBanner.empty();
-        errorBanner.removeClass("mr-hidden");
-        const errLink = errorBanner.createEl("a", {
-          cls: "mr-error-link",
-          text: msg,
-          href: "#mr-input-current"
-        });
-        errLink.addEventListener("click", (ev) => {
-          ev.preventDefault();
-          curInput.focus();
-        });
-        curGroup.addClass("has-error");
-        curInlineErr.setText(msg);
-        curInlineErr.removeClass("mr-hidden");
-        errorBanner.focus();
+        showError(
+          "Summarize the current paragraph in at least one sentence before saving.",
+          curInput,
+          curGroup
+        );
         return;
+      }
+
+      if (strict) {
+        if (needsCumulative && cumInput && !cumInput.value.trim()) {
+          showError(
+            "Strict Kaplan Mode: write Sentence 1 merging all prior paragraphs before saving.",
+            cumInput,
+            cumGroup
+          );
+          return;
+        }
+        if (needsCumulative && cumInput && countSentences(cumInput.value) > 1) {
+          showError(
+            "Strict Kaplan Mode: Sentence 1 must be condensed into a single sentence.",
+            cumInput,
+            cumGroup
+          );
+          return;
+        }
+        if (countSentences(curInput.value) > 1) {
+          showError(
+            "Strict Kaplan Mode: condense the current paragraph into a single sentence.",
+            curInput,
+            curGroup
+          );
+          return;
+        }
+        if (sourceParagraph && computeCopyOverlap(curInput.value, sourceParagraph) >= 0.6) {
+          showError(
+            "Strict Kaplan Mode: too closely copied from the source paragraph—rephrase in your own words.",
+            curInput,
+            curGroup
+          );
+          return;
+        }
       }
 
       const payload: FormatMarginInput = {
@@ -434,6 +538,7 @@ export class AddMarginaliaModal extends Modal {
         title: titleInput.value,
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
+        example: exInput.value,
         reflection: refInput.value,
         question: qInput.value
       };
@@ -449,7 +554,8 @@ export class AddMarginaliaModal extends Modal {
         }
       });
     };
-    [titleInput, cumInput, curInput, refInput, qInput].forEach((el) => {
+    const inputs: Array<HTMLElement | null> = [titleInput, cumInput, curInput, exInput, refInput, qInput];
+    inputs.forEach((el) => {
       if (el) bindShortcut(el);
     });
 
@@ -689,6 +795,231 @@ export class ChapterGateModal extends Modal {
     });
 
     window.setTimeout(() => ta.focus(), 30);
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ─── Strategy 3c: 2-Hour Margin-Only Review Digest & Surprise Pop Quiz ───
+export class ReviewDigestModal extends Modal {
+  private titleText: string;
+  private entries: DigestEntry[];
+  private initialTab: "digest" | "quiz";
+  private onJump: (notePath: string, line: number) => void;
+  private activeTab: "digest" | "quiz";
+  private hideSummaries = false;
+  private currentQuiz: DigestEntry | null = null;
+  private quizRevealed = false;
+
+  constructor(
+    app: App,
+    titleText: string,
+    entries: DigestEntry[],
+    initialTab: "digest" | "quiz",
+    onJump: (notePath: string, line: number) => void
+  ) {
+    super(app);
+    this.titleText = titleText;
+    this.entries = entries;
+    this.initialTab = initialTab;
+    this.activeTab = initialTab;
+    this.onJump = onJump;
+  }
+
+  onOpen(): void {
+    this.modalEl.addClass("mr-modal-shell");
+    this.currentQuiz = pickPopQuizItem(this.entries);
+    this.render();
+  }
+
+  private render(): void {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.addClass("mr-modal");
+
+    createModalHeader(
+      contentEl,
+      this.activeTab === "quiz" ? "help-circle" : "scroll-text",
+      "Kaplan Rapid Review • No Rereading Needed",
+      `${this.titleText} (${this.entries.length} margin ${this.entries.length === 1 ? "note" : "notes"})`,
+      this.activeTab === "quiz"
+        ? "Pop Quiz: pause, answer aloud in your own words, then reveal to check your summary and concrete example."
+        : "Read only your 1-sentence margin chain to refresh an entire reading in minutes."
+    );
+
+    // Segmented Tab Bar
+    const tabBar = contentEl.createDiv({ cls: "mr-segmented" });
+    tabBar.setAttr("role", "tablist");
+    tabBar.setAttr("aria-label", "Review mode");
+
+    const digestBtn = tabBar.createEl("button", { cls: "mr-seg-btn" });
+    digestBtn.setAttr("type", "button");
+    digestBtn.setAttr("role", "tab");
+    digestBtn.setAttr("aria-selected", String(this.activeTab === "digest"));
+    digestBtn.setText("Margin Digest");
+    digestBtn.addEventListener("click", () => {
+      this.activeTab = "digest";
+      this.render();
+    });
+
+    const quizBtn = tabBar.createEl("button", { cls: "mr-seg-btn" });
+    quizBtn.setAttr("type", "button");
+    quizBtn.setAttr("role", "tab");
+    quizBtn.setAttr("aria-selected", String(this.activeTab === "quiz"));
+    quizBtn.setText("Pop Quiz (1 Question)");
+    quizBtn.addEventListener("click", () => {
+      this.activeTab = "quiz";
+      if (!this.currentQuiz) this.currentQuiz = pickPopQuizItem(this.entries);
+      this.render();
+    });
+
+    if (this.entries.length === 0) {
+      contentEl.createEl("p", {
+        cls: "mr-editorial-sub",
+        text: "No [!margin] notes found in this scope yet."
+      });
+      return;
+    }
+
+    if (this.activeTab === "digest") {
+      this.renderDigestTab(contentEl);
+    } else {
+      this.renderQuizTab(contentEl);
+    }
+  }
+
+  private renderDigestTab(parent: HTMLElement): void {
+    const toolbar = parent.createDiv({ cls: "mr-digest-toolbar" });
+    const hideBtn = toolbar.createEl("button", {
+      cls: "mr-btn mr-btn-secondary",
+      text: this.hideSummaries ? "Show All Summaries" : "Self-Test: Hide Summaries"
+    });
+    hideBtn.setAttr("type", "button");
+    hideBtn.addEventListener("click", () => {
+      this.hideSummaries = !this.hideSummaries;
+      this.render();
+    });
+
+    const copyBtn = toolbar.createEl("button", {
+      cls: "mr-btn mr-btn-primary",
+      text: "Copy Digest as Markdown"
+    });
+    copyBtn.setAttr("type", "button");
+    copyBtn.addEventListener("click", async () => {
+      const md = formatDigestMarkdown(this.titleText, this.entries);
+      try {
+        await navigator.clipboard.writeText(md);
+        new Notice("Copied Margin Digest as Markdown to clipboard.");
+      } catch {
+        new Notice("Could not access clipboard.");
+      }
+    });
+
+    const list = parent.createDiv({ cls: "mr-digest-list" });
+    let lastSection = "";
+
+    for (const entry of this.entries) {
+      if (entry.section && entry.section !== lastSection) {
+        lastSection = entry.section;
+        list.createEl("h4", { cls: "mr-section-title", text: entry.section });
+      }
+
+      const item = list.createDiv({ cls: "mr-digest-item" });
+      const top = item.createDiv({ cls: "mr-digest-item-head" });
+      top.createSpan({ cls: "mr-context-tag", text: entry.block.title });
+
+      const jumpBtn = top.createEl("button", { cls: "mr-mini-btn", text: "Jump" });
+      jumpBtn.setAttr("type", "button");
+      jumpBtn.addEventListener("click", () => {
+        this.close();
+        this.onJump(entry.notePath, entry.block.startLine);
+      });
+
+      const body = item.createDiv({
+        cls: `mr-digest-body${this.hideSummaries ? " is-masked" : ""}`
+      });
+      if (this.hideSummaries) {
+        body.setAttr("tabindex", "0");
+        body.setAttr("title", "Click to reveal");
+        body.addEventListener("click", () => body.toggleClass("is-masked", !body.hasClass("is-masked")));
+      }
+
+      if (entry.block.cumulative) {
+        body.createDiv({ cls: "mr-timeline-cum", text: `Rollup: ${entry.block.cumulative}` });
+      }
+      body.createDiv({ cls: "mr-timeline-cur", text: entry.block.current });
+      if (entry.block.example) {
+        body.createDiv({ cls: "mr-digest-example", text: `Example: ${entry.block.example}` });
+      }
+    }
+  }
+
+  private renderQuizTab(parent: HTMLElement): void {
+    const item = this.currentQuiz;
+    if (!item) return;
+
+    const card = parent.createDiv({ cls: "mr-quiz-card" });
+    card.createSpan({
+      cls: "mr-kicker-text",
+      text: `${item.section} • ${item.block.title}`
+    });
+
+    const prompt =
+      item.block.question ||
+      `Without looking at the text, explain aloud the core idea of "${item.block.title}" (${item.section}).`;
+    card.createEl("h3", { cls: "mr-quiz-prompt", text: prompt });
+
+    if (!this.quizRevealed) {
+      card.createEl("p", {
+        cls: "mr-editorial-sub",
+        text: "Pause for 10 seconds and say your answer out loud—including a concrete everyday example if you remember one."
+      });
+    } else {
+      const ans = card.createDiv({ cls: "mr-quiz-answer" });
+      if (item.block.cumulative) {
+        ans.createDiv({ cls: "mr-timeline-cum", text: `Cumulative: ${item.block.cumulative}` });
+      }
+      ans.createDiv({ cls: "mr-timeline-cur", text: item.block.current });
+      if (item.block.example) {
+        ans.createDiv({ cls: "mr-digest-example", text: `Example: ${item.block.example}` });
+      }
+      if (item.block.reflection) {
+        ans.createDiv({ cls: "mr-timeline-ref", text: `Reflection: ${item.block.reflection}` });
+      }
+    }
+
+    const actions = parent.createDiv({ cls: "mr-modal-actions" });
+    const jumpBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Open Source Note" });
+    jumpBtn.setAttr("type", "button");
+    jumpBtn.addEventListener("click", () => {
+      this.close();
+      this.onJump(item.notePath, item.block.startLine);
+    });
+
+    if (!this.quizRevealed) {
+      const revealBtn = actions.createEl("button", {
+        cls: "mr-btn mr-btn-primary",
+        text: "Reveal Answer"
+      });
+      revealBtn.setAttr("type", "button");
+      revealBtn.addEventListener("click", () => {
+        this.quizRevealed = true;
+        this.render();
+      });
+    } else {
+      const nextBtn = actions.createEl("button", {
+        cls: "mr-btn mr-btn-primary",
+        text: "Next Pop Quiz Question"
+      });
+      nextBtn.setAttr("type", "button");
+      nextBtn.addEventListener("click", () => {
+        this.currentQuiz = pickPopQuizItem(this.entries, item.key);
+        this.quizRevealed = false;
+        this.render();
+      });
+    }
   }
 
   onClose(): void {

@@ -6,6 +6,7 @@ import {
   DEFAULT_SETTINGS,
   detectPaperBookNote,
   displayTitleFromBookKey,
+  extractPrecedingParagraph,
   getLockedPriorChapters,
   latestCondensedSentence,
   normalizeWikiTarget,
@@ -15,6 +16,7 @@ import {
   updateMarginBlockAnkiId,
   type BookTree,
   type ChapterGroup,
+  type DigestEntry,
   type LibraryIndex,
   type MarginaliaSettings,
   type NoteDescriptor
@@ -23,7 +25,8 @@ import {
   AddMarginaliaModal,
   ChapterGateModal,
   CondenseLevelModal,
-  FocusSessionModal
+  FocusSessionModal,
+  ReviewDigestModal
 } from "./modals";
 import { MarginaliaSettingTab } from "./settings";
 
@@ -96,6 +99,15 @@ export default class MarginaliaRecallPlugin extends Plugin {
       name: "3b. Open Book Library sidebar",
       callback: () => {
         void this.activateBookView("library", false);
+      }
+    });
+
+    // Command 5b: Margin-Only Digest & Pop Quiz (Kaplan 2-hour review)
+    this.addCommand({
+      id: "open-review-digest",
+      name: "3c. Open Margin Digest & Pop Quiz (Kaplan rapid review)",
+      callback: () => {
+        void this.openReviewDigestModal("digest");
       }
     });
 
@@ -291,6 +303,20 @@ export default class MarginaliaRecallPlugin extends Plugin {
     ).open();
   }
 
+  async getPrecedingParagraphForFile(file: TFile): Promise<string> {
+    const content = await this.app.vault.cachedRead(file);
+    const mdLeaf = this.app.workspace
+      .getLeavesOfType("markdown")
+      .find((l) => l.view instanceof MarkdownView && l.view.file?.path === file.path);
+
+    if (mdLeaf && mdLeaf.view instanceof MarkdownView && mdLeaf.view.getMode() === "source") {
+      const cursorLine = mdLeaf.view.editor.getCursor("to").line;
+      return extractPrecedingParagraph(content, cursorLine);
+    }
+    const lineCount = content.split(/\r?\n/).length;
+    return extractPrecedingParagraph(content, Math.max(0, lineCount - 1));
+  }
+
   async triggerAddMarginalia(): Promise<void> {
     const file = this.getTargetMarkdownFile();
     if (!file) {
@@ -306,8 +332,94 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
     const content = await this.app.vault.cachedRead(file);
     const priorBlocks = parseMarginBlocks(content);
-    new AddMarginaliaModal(this.app, priorBlocks, (calloutMarkdown) => {
-      void this.insertMarginaliaIntoFile(file, calloutMarkdown);
+    const sourceParagraph = await this.getPrecedingParagraphForFile(file);
+    new AddMarginaliaModal(
+      this.app,
+      priorBlocks,
+      (calloutMarkdown) => {
+        void this.insertMarginaliaIntoFile(file, calloutMarkdown);
+      },
+      {
+        strictKaplan: this.settings.strictKaplanMode,
+        sourceParagraph
+      }
+    ).open();
+  }
+
+  async openReviewDigestModal(
+    initialTab: "digest" | "quiz" = "digest",
+    specificBook?: BookTree
+  ): Promise<void> {
+    const entries: DigestEntry[] = [];
+    let titleText = "Library Review";
+
+    if (specificBook) {
+      titleText = specificBook.bookTitle;
+      for (const ch of specificBook.chapters) {
+        for (const part of ch.parts) {
+          for (const b of part.margins) {
+            entries.push({
+              key: `${part.path}:${b.index}`,
+              section: `Chapter ${ch.chapter} — ${part.basename}`,
+              notePath: part.path,
+              block: b
+            });
+          }
+        }
+      }
+    } else {
+      const activeFile = this.getTargetMarkdownFile();
+      if (activeFile) {
+        const raw = await this.app.vault.cachedRead(activeFile);
+        const blocks = parseMarginBlocks(raw);
+        if (blocks.length > 0) {
+          titleText = activeFile.basename;
+          for (const b of blocks) {
+            entries.push({
+              key: `${activeFile.path}:${b.index}`,
+              section: activeFile.basename,
+              notePath: activeFile.path,
+              block: b
+            });
+          }
+        }
+      }
+
+      // Fall back to full library if active note has no [!margin] notes
+      if (entries.length === 0) {
+        const lib = await this.scanLibrary();
+        for (const book of lib.books) {
+          for (const ch of book.chapters) {
+            for (const part of ch.parts) {
+              for (const b of part.margins) {
+                entries.push({
+                  key: `${part.path}:${b.index}`,
+                  section: `${book.bookTitle} • Ch. ${ch.chapter}`,
+                  notePath: part.path,
+                  block: b
+                });
+              }
+            }
+          }
+        }
+        for (const note of lib.standalone) {
+          for (const b of note.margins) {
+            entries.push({
+              key: `${note.path}:${b.index}`,
+              section: note.basename,
+              notePath: note.path,
+              block: b
+            });
+          }
+        }
+      }
+    }
+
+    new ReviewDigestModal(this.app, titleText, entries, initialTab, (notePath, line) => {
+      const target = this.app.vault.getAbstractFileByPath(notePath);
+      if (target instanceof TFile) {
+        void this.jumpToLineInFile(target, line);
+      }
     }).open();
   }
 

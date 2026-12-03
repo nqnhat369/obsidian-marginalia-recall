@@ -5,15 +5,22 @@ import {
   buildDeckName,
   buildLibraryIndex,
   computeBookProgress,
+  computeCopyOverlap,
+  countSentences,
   countWords,
   detectPaperBookNote,
+  extractPrecedingParagraph,
   filterLibraryIndex,
+  formatDigestMarkdown,
   formatMarginCallout,
   getLockedPriorChapters,
+  getMergePair,
   normalizeWikiTarget,
   parseMarginBlocks,
+  pickPopQuizItem,
   resolveCaptureMode,
   updateMarginBlockAnkiId,
+  type DigestEntry,
   type NoteDescriptor
 } from "../src/core.ts";
 
@@ -242,4 +249,55 @@ test("computeBookProgress, countWords, and filterLibraryIndex power v3 UI accura
   const q2 = filterLibraryIndex(index, "sigh");
   assert.equal(q2.books.length, 0);
   assert.equal(q2.standalone.length, 1);
+});
+
+test("Kaplan v3.1 helpers: countSentences, computeCopyOverlap, extractPrecedingParagraph, and getMergePair", () => {
+  // 1-sentence detection ignores abbreviations & decimals
+  assert.equal(countSentences("Economics is the study of e.g. scarce resources like $3.50 sand."), 1);
+  assert.equal(countSentences("First sentence here. Second sentence here."), 2);
+  assert.equal(countSentences(""), 0);
+
+  // Anti-copy overlap: verbatim copy is high (>0.6), genuine rephrase is low (<0.4)
+  const source =
+    "Economics is the study of the allocation of scarce resources such as money or beach sand across competing needs.";
+  const verbatim = "Economics is the study of the allocation of scarce resources such as money.";
+  const rephrased = "It examines how societies divide limited supplies among people who want them.";
+  assert.ok(computeCopyOverlap(verbatim, source) >= 0.6);
+  assert.ok(computeCopyOverlap(rephrased, source) < 0.4);
+
+  // Preceding paragraph extraction skips frontmatter and callouts
+  const md = `---\nbook: "[[Intro Econ]]"\n---\n# Chapter 1\n\n${source}\n\n> [!margin] Paragraph 1\n> - **Current:** Summary.\n`;
+  assert.equal(extractPrecedingParagraph(md, 6), source);
+
+  // Merge 2 -> 1 pair + Example field round-trip
+  const c1 = formatMarginCallout({
+    index: 1,
+    current: "Economics studies scarce resource allocation.",
+    example: "Beach sand is limited and needed for glass and sandboxes."
+  });
+  const c2 = formatMarginCallout({
+    index: 2,
+    current: "Prices signal scarcity and guide who gets resources."
+  });
+  const parsed = parseMarginBlocks(`${c1}\n\n${c2}`);
+  assert.equal(parsed[0].example, "Beach sand is limited and needed for glass and sandboxes.");
+
+  const pair = getMergePair(parsed);
+  assert.ok(pair);
+  assert.equal(pair.priorText, "Economics studies scarce resource allocation.");
+  assert.equal(pair.lastText, "Prices signal scarcity and guide who gets resources.");
+
+  // Digest Markdown export & Pop Quiz prioritizes Example/Question entries
+  const entries: DigestEntry[] = [
+    { key: "a:1", section: "Chapter 1", notePath: "a.md", block: parsed[0] },
+    { key: "a:2", section: "Chapter 1", notePath: "a.md", block: parsed[1] }
+  ];
+  const digest = formatDigestMarkdown("Intro Econ", entries);
+  assert.match(digest, /# Intro Econ — Margin Digest/);
+  assert.match(digest, /\*Example:\* Beach sand is limited/);
+
+  const picked = pickPopQuizItem(entries, undefined, () => 0);
+  assert.equal(picked?.key, "a:1");
+  const nextPicked = pickPopQuizItem(entries, "a:1", () => 0);
+  assert.equal(nextPicked?.key, "a:2");
 });

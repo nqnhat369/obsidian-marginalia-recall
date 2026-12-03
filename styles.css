@@ -680,8 +680,114 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 
 .mr-quick-bar {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.mr-book-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ─── Kaplan v3.1: Merge 2->1 Box, Margin Digest & Pop Quiz ─── */
+.mr-merge-box {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+  padding: var(--mr-space-2) var(--mr-space-3);
+  border-radius: var(--mr-radius-md);
+  border: 1px dashed var(--mr-border-accent);
+  background: var(--mr-paper-bg);
+}
+
+.mr-merge-row {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding-left: var(--mr-space-2);
+  border-left: 2.5px solid var(--mr-accent);
+  font-size: 0.84em;
+}
+
+.mr-digest-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mr-space-2);
+  justify-content: space-between;
+  align-items: center;
+}
+
+.mr-digest-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mr-space-2);
+  max-height: 400px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.mr-digest-item {
+  border: 1px solid var(--mr-border-subtle);
+  border-left: 3px solid var(--mr-accent);
+  border-radius: var(--mr-radius-sm);
+  background: var(--mr-card-bg);
+  padding: var(--mr-space-2) var(--mr-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mr-digest-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mr-digest-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: filter var(--mr-duration) var(--mr-ease), opacity var(--mr-duration) var(--mr-ease);
+}
+
+.mr-digest-body.is-masked {
+  filter: blur(6px);
+  opacity: 0.45;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mr-digest-example {
+  font-size: 0.81em;
+  color: var(--mr-accent);
+  line-height: 1.4;
+}
+
+.mr-quiz-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mr-space-3);
+  padding: var(--mr-space-4);
+  border-radius: var(--mr-radius-md);
+  border: 1px solid var(--mr-border-accent);
+  background: var(--mr-paper-bg);
+}
+
+.mr-quiz-prompt {
+  margin: 0;
+  font-size: 1.12em;
+  line-height: 1.4;
+  color: var(--text-normal);
+}
+
+.mr-quiz-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: var(--mr-space-3);
+  border-top: 1px solid var(--mr-border-subtle);
 }
 
 .mr-action-btn {

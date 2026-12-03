@@ -2,6 +2,7 @@ export type MarginaliaCaptureMode = "popup" | "sidebar" | "auto";
 
 export interface MarginaliaSettings {
   captureMode: MarginaliaCaptureMode;
+  strictKaplanMode: boolean;
   ankiConnectUrl: string;
   ankiDeckPrefix: string;
   ankiModelName: string;
@@ -19,6 +20,7 @@ export interface MarginaliaSettings {
 
 export const DEFAULT_SETTINGS: MarginaliaSettings = {
   captureMode: "popup",
+  strictKaplanMode: false,
   ankiConnectUrl: "http://127.0.0.1:8765",
   ankiDeckPrefix: "Books",
   ankiModelName: "Basic",
@@ -47,6 +49,7 @@ export interface MarginBlock {
   endLine: number;
   cumulative: string;
   current: string;
+  example?: string;
   reflection: string;
   question: string;
   ankiId?: number;
@@ -128,6 +131,7 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
 
     let cumulative = "";
     let current = "";
+    let example = "";
     let reflection = "";
     let question = "";
     const freeLines: string[] = [];
@@ -143,11 +147,13 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
         // Supports both English and legacy Vietnamese callout labels
         const cumMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Cumulative|Gộp|Cô đọng)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
         const curMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Current|Summary|Đoạn này|Tóm tắt)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
+        const exMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Example|Analogy|Ví dụ)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
         const refMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Reflection|Thought|Suy nghĩ|Liên hệ)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
         const qMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Question|Q|Câu hỏi)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
 
         if (cumMatch) cumulative = cumMatch[1].trim();
         else if (curMatch) current = curMatch[1].trim();
+        else if (exMatch) example = exMatch[1].trim();
         else if (refMatch) reflection = refMatch[1].trim();
         else if (qMatch) question = qMatch[1].trim();
         else freeLines.push(clean);
@@ -166,6 +172,7 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
       endLine: i - 1,
       cumulative,
       current,
+      example: example || undefined,
       reflection,
       question,
       ankiId
@@ -180,6 +187,7 @@ export interface FormatMarginInput {
   title?: string;
   cumulative?: string;
   current: string;
+  example?: string;
   reflection?: string;
   question?: string;
   ankiId?: number;
@@ -192,11 +200,13 @@ export function formatMarginCallout(input: FormatMarginInput): string {
 
   const cum = oneLine(input.cumulative);
   const cur = oneLine(input.current);
+  const ex = oneLine(input.example);
   const ref = oneLine(input.reflection);
   const q = oneLine(input.question);
 
   if (cum) lines.push(`> - **Cumulative (1–${Math.max(1, input.index - 1)}):** ${cum}`);
   lines.push(`> - **Current:** ${cur}`);
+  if (ex) lines.push(`> - **Example:** ${ex}`);
   if (ref) lines.push(`> - **Reflection:** ${ref}`);
   if (q) lines.push(`> - **Question:** ${q}`);
   if (input.ankiId) lines.push(`> %%anki:${input.ankiId}%%`);
@@ -409,6 +419,9 @@ export function buildAnkiCard(input: AnkiCardPayloadInput): BuiltAnkiCard {
     backParts.push(`<div><em>Cumulative:</em> ${escapeHtml(input.block.cumulative)}</div>`);
   }
   backParts.push(`<div style="margin-top:4px;"><strong>Core idea:</strong> ${escapeHtml(input.block.current)}</div>`);
+  if (input.block.example) {
+    backParts.push(`<div style="margin-top:6px;"><em>Example:</em> ${escapeHtml(input.block.example)}</div>`);
+  }
   if (input.block.reflection) {
     backParts.push(`<div style="margin-top:6px;color:#444;"><em>Reflection:</em> ${escapeHtml(input.block.reflection)}</div>`);
   }
@@ -470,6 +483,7 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
         matchesText(m.title) ||
         matchesText(m.cumulative) ||
         matchesText(m.current) ||
+        matchesText(m.example) ||
         matchesText(m.reflection) ||
         matchesText(m.question)
     );
@@ -495,4 +509,159 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
 
   const standalone = index.standalone.filter(matchesPart);
   return { books, standalone };
+}
+
+// ─── Jeffrey Kaplan Method Helpers (v3.1.0) ───
+
+const ABBREV_RE = /\b(?:e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|st|ch|p|pp|fig|no|vol)\./gi;
+
+export function countSentences(text: string): number {
+  const cleaned = text
+    .trim()
+    .replace(ABBREV_RE, (m) => m.replace(/\./g, ""))
+    .replace(/\d+\.\d+/g, (m) => m.replace(".", ""));
+  if (!cleaned) return 0;
+  const parts = cleaned
+    .split(/[.!?…]+(?:\s+|$)/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  return Math.max(1, parts.length);
+}
+
+function tokenizeNormalized(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 2);
+}
+
+/**
+ * Estimates how heavily a summary copies directly from the source paragraph (0..1).
+ * Combines contiguous 3-word phrase overlap and raw word overlap so genuine rephrasing stays low.
+ */
+export function computeCopyOverlap(summary: string, sourceParagraph: string): number {
+  const sumTokens = tokenizeNormalized(summary);
+  const srcTokens = tokenizeNormalized(sourceParagraph);
+  if (sumTokens.length < 4 || srcTokens.length < 4) return 0;
+
+  const srcJoined = ` ${srcTokens.join(" ")} `;
+  let copiedTrigrams = 0;
+  const totalTrigrams = Math.max(1, sumTokens.length - 2);
+  for (let i = 0; i <= sumTokens.length - 3; i++) {
+    const trigram = ` ${sumTokens[i]} ${sumTokens[i + 1]} ${sumTokens[i + 2]} `;
+    if (srcJoined.includes(trigram)) copiedTrigrams++;
+  }
+  const trigramRatio = copiedTrigrams / totalTrigrams;
+
+  const srcSet = new Set(srcTokens.filter((w) => w.length >= 4));
+  const sumContent = sumTokens.filter((w) => w.length >= 4);
+  const wordRatio =
+    sumContent.length === 0
+      ? 0
+      : sumContent.filter((w) => srcSet.has(w)).length / sumContent.length;
+
+  // Weight contiguous phrase copying heavily while still catching near-verbatim copies
+  return Math.min(1, Number((trigramRatio * 0.75 + wordRatio * 0.25).toFixed(2)));
+}
+
+export function extractPrecedingParagraph(markdown: string, cursorLine: number): string {
+  const lines = markdown.split(/\r?\n/);
+  let end = Math.min(cursorLine, lines.length - 1);
+
+  // Determine frontmatter end so we never treat YAML as source prose
+  let fmEnd = -1;
+  if (lines[0]?.trim() === "---") {
+    for (let i = 1; i < lines.length; i++) {
+      if (lines[i].trim() === "---") {
+        fmEnd = i;
+        break;
+      }
+    }
+  }
+
+  while (end > fmEnd) {
+    const t = lines[end].trim();
+    if (t && !t.startsWith(">") && !t.startsWith("#")) break;
+    end--;
+  }
+  if (end <= fmEnd) return "";
+
+  const collected: string[] = [];
+  for (let i = end; i > fmEnd; i--) {
+    const t = lines[i].trim();
+    if (!t || t.startsWith(">") || t.startsWith("#")) break;
+    collected.unshift(t);
+  }
+  return collected.join(" ");
+}
+
+export interface MergePair {
+  priorLabel: string;
+  priorText: string;
+  lastLabel: string;
+  lastText: string;
+}
+
+export function getMergePair(priorBlocks: MarginBlock[]): MergePair | null {
+  if (priorBlocks.length < 2) return null;
+  if (priorBlocks.length === 2) {
+    return {
+      priorLabel: priorBlocks[0].title,
+      priorText: priorBlocks[0].current,
+      lastLabel: priorBlocks[1].title,
+      lastText: priorBlocks[1].current
+    };
+  }
+  const last = priorBlocks[priorBlocks.length - 1];
+  const prev = priorBlocks[priorBlocks.length - 2];
+  return {
+    priorLabel: `Rollup 1–${priorBlocks.length - 1}`,
+    priorText: last.cumulative || prev.current,
+    lastLabel: last.title,
+    lastText: last.current
+  };
+}
+
+export interface DigestEntry {
+  key: string;
+  section: string;
+  notePath: string;
+  block: MarginBlock;
+}
+
+export function formatDigestMarkdown(title: string, entries: DigestEntry[]): string {
+  const lines: string[] = [`# ${title} — Margin Digest`, ""];
+  let currentSection = "";
+
+  for (const entry of entries) {
+    if (entry.section && entry.section !== currentSection) {
+      currentSection = entry.section;
+      lines.push(`## ${currentSection}`, "");
+    }
+    const b = entry.block;
+    lines.push(`- **${b.title}:** ${b.current}`);
+    if (b.cumulative) lines.push(`  - *Cumulative:* ${b.cumulative}`);
+    if (b.example) lines.push(`  - *Example:* ${b.example}`);
+    if (b.reflection) lines.push(`  - *Reflection:* ${b.reflection}`);
+  }
+  lines.push("");
+  return lines.join("\n");
+}
+
+export function pickPopQuizItem(
+  entries: DigestEntry[],
+  excludeKey?: string,
+  rng: () => number = Math.random
+): DigestEntry | null {
+  if (entries.length === 0) return null;
+  const pool = entries.length > 1 && excludeKey
+    ? entries.filter((e) => e.key !== excludeKey)
+    : entries;
+
+  // Prefer cards with explicit Questions or Concrete Examples (Kaplan's Economics/Sand effect)
+  const rich = pool.filter((e) => Boolean(e.block.question || e.block.example));
+  const candidates = rich.length > 0 ? rich : pool;
+  const idx = Math.floor(rng() * candidates.length);
+  return candidates[Math.min(idx, candidates.length - 1)] ?? null;
 }
