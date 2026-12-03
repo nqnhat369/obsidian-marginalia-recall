@@ -133,8 +133,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
               const titleEl = calloutEl.querySelector(".callout-title-inner");
               const titleText = titleEl?.textContent?.trim() ?? "";
               const matched =
-                parsed.find((b) => b.title === titleText && b.ankiId) ??
-                (parsed[idx]?.ankiId ? parsed[idx] : undefined);
+                parsed.find((b) => {
+                  const fullTitle = b.symbol ? `${b.symbol} ${b.title}` : b.title;
+                  return Boolean(b.ankiId) && (fullTitle === titleText || b.title === titleText);
+                }) ?? (parsed[idx]?.ankiId ? parsed[idx] : undefined);
               if (matched && titleEl?.parentElement) {
                 const badge = titleEl.parentElement.createSpan({
                   cls: "mr-callout-anki-badge",

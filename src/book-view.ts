@@ -11,9 +11,10 @@ import {
   getMergePair,
   parseMarginBlocks,
   type BookTree,
+  type MarginSymbol,
   type NoteDescriptor
 } from "./core";
-import { attachAutoGrow } from "./modals";
+import { attachAutoGrow, renderSymbolPicker } from "./modals";
 
 export const BOOK_VIEW_TYPE = "marginalia-recall-book-view";
 export type SidebarTab = "margin" | "library";
@@ -64,7 +65,7 @@ export class BookLibraryView extends ItemView {
     brandIcon.setAttr("aria-hidden", "true");
     setIcon(brandIcon, "feather");
     brandRow.createEl("h3", { text: "Marginalia Recall" });
-    brandRow.createSpan({ cls: "mr-version-pill", text: "v3.1" });
+    brandRow.createSpan({ cls: "mr-version-pill", text: "v3.2" });
 
     // Quick Action Toolbar
     const quickBar = container.createDiv({ cls: "mr-quick-bar" });
@@ -187,7 +188,11 @@ export class BookLibraryView extends ItemView {
         item.setAttr("aria-label", `Jump to ${b.title}`);
 
         const head = item.createDiv({ cls: "mr-timeline-head" });
-        head.createSpan({ cls: "mr-timeline-tag", text: b.title });
+        const titleWrap = head.createDiv({ cls: "mr-title-with-sym" });
+        if (b.symbol) {
+          titleWrap.createSpan({ cls: "mr-sym-badge", text: b.symbol });
+        }
+        titleWrap.createSpan({ cls: "mr-timeline-tag", text: b.title });
         if (b.ankiId) {
           const syncBadge = head.createSpan({ cls: "mr-anki-chip" });
           const checkIcon = syncBadge.createSpan({ cls: "mr-btn-icon" });
@@ -213,12 +218,17 @@ export class BookLibraryView extends ItemView {
       }
     }
 
-    // Editorial Capture Composer (Kaplan v3.1)
+    // Editorial Capture Composer (Kaplan v3.2)
     const composer = container.createDiv({ cls: "mr-composer-card" });
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
     compHead.createSpan({
       cls: "mr-kicker-text",
       text: `New Margin Note • Paragraph ${nextIndex}${strict ? " (Strict)" : ""}`
+    });
+
+    let selectedSymbol: MarginSymbol | undefined;
+    renderSymbolPicker(composer, undefined, (sym) => {
+      selectedSymbol = sym;
     });
 
     if (mergePair) {
@@ -363,6 +373,7 @@ export class BookLibraryView extends ItemView {
       const callout = formatMarginCallout({
         index: nextIndex,
         title: titleInput.value,
+        symbol: selectedSymbol,
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
         example: exInput.value,

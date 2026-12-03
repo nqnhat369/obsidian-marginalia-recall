@@ -3,14 +3,17 @@ import {
   computeCopyOverlap,
   countSentences,
   countWords,
+  filterDigestBySymbol,
   formatDigestMarkdown,
   formatMarginCallout,
   getMergePair,
+  MARGIN_SYMBOLS,
   pickPopQuizItem,
   type ChapterGroup,
   type DigestEntry,
   type FormatMarginInput,
-  type MarginBlock
+  type MarginBlock,
+  type MarginSymbol
 } from "./core";
 
 export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
@@ -22,6 +25,37 @@ export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
   ta.addClass("mr-autogrow");
   ta.addEventListener("input", resize);
   window.setTimeout(resize, 0);
+}
+
+export function renderSymbolPicker(
+  parent: HTMLElement,
+  initial: MarginSymbol | undefined,
+  onChange: (symbol: MarginSymbol | undefined) => void
+): void {
+  let active = initial;
+  const bar = parent.createDiv({ cls: "mr-symbol-bar" });
+  bar.setAttr("role", "group");
+  bar.setAttr("aria-label", "Quick margin symbol");
+
+  const buttons: Array<{ symbol: MarginSymbol; btn: HTMLButtonElement }> = [];
+
+  for (const meta of MARGIN_SYMBOLS) {
+    const btn = bar.createEl("button", { cls: "mr-symbol-chip" });
+    btn.setAttr("type", "button");
+    btn.setAttr("title", `${meta.symbol} ${meta.label} — ${meta.hint}`);
+    btn.setAttr("aria-pressed", String(active === meta.symbol));
+    btn.createSpan({ cls: "mr-symbol-glyph", text: meta.symbol });
+    btn.createSpan({ cls: "mr-symbol-name", text: meta.label });
+
+    btn.addEventListener("click", () => {
+      active = active === meta.symbol ? undefined : meta.symbol;
+      for (const item of buttons) {
+        item.btn.setAttr("aria-pressed", String(active === item.symbol));
+      }
+      onChange(active);
+    });
+    buttons.push({ symbol: meta.symbol, btn });
+  }
 }
 
 function createModalHeader(
@@ -337,6 +371,14 @@ export class AddMarginaliaModal extends Modal {
 
     const form = contentEl.createDiv({ cls: "mr-editorial-form" });
 
+    // Quick Margin Symbol Picker (★ Core, ? Verify, ! Insight, → Action, e.g. Example)
+    let selectedSymbol: MarginSymbol | undefined;
+    const symWrap = form.createDiv({ cls: "mr-symbol-wrap" });
+    symWrap.createSpan({ cls: "mr-field-label", text: "Quick margin symbol (optional — scan in 10s later)" });
+    renderSymbolPicker(symWrap, undefined, (sym) => {
+      selectedSymbol = sym;
+    });
+
     // Row 1: Compact location chip input
     const metaRow = form.createDiv({ cls: "mr-field-inline" });
     const titleLabel = metaRow.createEl("label", {
@@ -536,6 +578,7 @@ export class AddMarginaliaModal extends Modal {
       const payload: FormatMarginInput = {
         index: nextIndex,
         title: titleInput.value,
+        symbol: selectedSymbol,
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
         example: exInput.value,
@@ -809,6 +852,7 @@ export class ReviewDigestModal extends Modal {
   private initialTab: "digest" | "quiz";
   private onJump: (notePath: string, line: number) => void;
   private activeTab: "digest" | "quiz";
+  private activeSymbol: MarginSymbol | "all" = "all";
   private hideSummaries = false;
   private currentQuiz: DigestEntry | null = null;
   private quizRevealed = false;
@@ -846,7 +890,7 @@ export class ReviewDigestModal extends Modal {
       `${this.titleText} (${this.entries.length} margin ${this.entries.length === 1 ? "note" : "notes"})`,
       this.activeTab === "quiz"
         ? "Pop Quiz: pause, answer aloud in your own words, then reveal to check your summary and concrete example."
-        : "Read only your 1-sentence margin chain to refresh an entire reading in minutes."
+        : "Filter by quick symbol (★ Core, → Action, ? Verify) or skim your 1-sentence chain in 10 seconds."
     );
 
     // Segmented Tab Bar
@@ -891,6 +935,36 @@ export class ReviewDigestModal extends Modal {
   }
 
   private renderDigestTab(parent: HTMLElement): void {
+    // 1-Tap Symbol Filter Pills
+    const filterBar = parent.createDiv({ cls: "mr-symbol-bar" });
+    filterBar.setAttr("role", "group");
+    filterBar.setAttr("aria-label", "Filter digest by symbol");
+
+    const allBtn = filterBar.createEl("button", { cls: "mr-symbol-chip" });
+    allBtn.setAttr("type", "button");
+    allBtn.setAttr("aria-pressed", String(this.activeSymbol === "all"));
+    allBtn.setText(`All (${this.entries.length})`);
+    allBtn.addEventListener("click", () => {
+      this.activeSymbol = "all";
+      this.render();
+    });
+
+    for (const meta of MARGIN_SYMBOLS) {
+      const count = filterDigestBySymbol(this.entries, meta.symbol).length;
+      const btn = filterBar.createEl("button", { cls: "mr-symbol-chip" });
+      btn.setAttr("type", "button");
+      btn.setAttr("title", `${meta.symbol} ${meta.label} — ${meta.hint}`);
+      btn.setAttr("aria-pressed", String(this.activeSymbol === meta.symbol));
+      btn.createSpan({ cls: "mr-symbol-glyph", text: meta.symbol });
+      btn.createSpan({ cls: "mr-symbol-name", text: `${meta.label} (${count})` });
+      btn.addEventListener("click", () => {
+        this.activeSymbol = this.activeSymbol === meta.symbol ? "all" : meta.symbol;
+        this.render();
+      });
+    }
+
+    const visibleEntries = filterDigestBySymbol(this.entries, this.activeSymbol);
+
     const toolbar = parent.createDiv({ cls: "mr-digest-toolbar" });
     const hideBtn = toolbar.createEl("button", {
       cls: "mr-btn mr-btn-secondary",
@@ -904,11 +978,12 @@ export class ReviewDigestModal extends Modal {
 
     const copyBtn = toolbar.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: "Copy Digest as Markdown"
+      text: this.activeSymbol === "all" ? "Copy Digest as Markdown" : `Copy ${this.activeSymbol} as Markdown`
     });
     copyBtn.setAttr("type", "button");
     copyBtn.addEventListener("click", async () => {
-      const md = formatDigestMarkdown(this.titleText, this.entries);
+      const titleSuffix = this.activeSymbol === "all" ? this.titleText : `${this.titleText} (${this.activeSymbol})`;
+      const md = formatDigestMarkdown(titleSuffix, visibleEntries);
       try {
         await navigator.clipboard.writeText(md);
         new Notice("Copied Margin Digest as Markdown to clipboard.");
@@ -917,10 +992,18 @@ export class ReviewDigestModal extends Modal {
       }
     });
 
+    if (visibleEntries.length === 0) {
+      parent.createEl("p", {
+        cls: "mr-editorial-sub",
+        text: `No margin notes tagged with ${this.activeSymbol} yet.`
+      });
+      return;
+    }
+
     const list = parent.createDiv({ cls: "mr-digest-list" });
     let lastSection = "";
 
-    for (const entry of this.entries) {
+    for (const entry of visibleEntries) {
       if (entry.section && entry.section !== lastSection) {
         lastSection = entry.section;
         list.createEl("h4", { cls: "mr-section-title", text: entry.section });
@@ -928,7 +1011,11 @@ export class ReviewDigestModal extends Modal {
 
       const item = list.createDiv({ cls: "mr-digest-item" });
       const top = item.createDiv({ cls: "mr-digest-item-head" });
-      top.createSpan({ cls: "mr-context-tag", text: entry.block.title });
+      const titleWrap = top.createDiv({ cls: "mr-title-with-sym" });
+      if (entry.block.symbol) {
+        titleWrap.createSpan({ cls: "mr-sym-badge", text: entry.block.symbol });
+      }
+      titleWrap.createSpan({ cls: "mr-context-tag", text: entry.block.title });
 
       const jumpBtn = top.createEl("button", { cls: "mr-mini-btn", text: "Jump" });
       jumpBtn.setAttr("type", "button");
@@ -961,9 +1048,10 @@ export class ReviewDigestModal extends Modal {
     if (!item) return;
 
     const card = parent.createDiv({ cls: "mr-quiz-card" });
+    const symPrefix = item.block.symbol ? `${item.block.symbol} ` : "";
     card.createSpan({
       cls: "mr-kicker-text",
-      text: `${item.section} • ${item.block.title}`
+      text: `${item.section} • ${symPrefix}${item.block.title}`
     });
 
     const prompt =

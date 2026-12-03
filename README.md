@@ -1,7 +1,7 @@
 # Marginalia Recall for Obsidian
 
-[![CI](https://github.com/alann5245-crypto/obsidian-marginalia-recall/actions/workflows/ci.yml/badge.svg)](https://github.com/alann5245-crypto/obsidian-marginalia-recall/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/alann5245-crypto/obsidian-marginalia-recall)](https://github.com/alann5245-crypto/obsidian-marginalia-recall/releases/latest)
+[![CI](https://github.com/nqnhat369/obsidian-marginalia-recall/actions/workflows/ci.yml/badge.svg)](https://github.com/nqnhat369/obsidian-marginalia-recall/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/nqnhat369/obsidian-marginalia-recall)](https://github.com/nqnhat369/obsidian-marginalia-recall/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg)](./LICENSE)
 
 Turn passive reading into lasting understanding with a **4-strategy deep reading & active recall workflow** built directly on plain-text Markdown callouts (`> [!margin]`) and native Anki sync—zero external runtime dependencies, 100% offline-first.
@@ -14,21 +14,35 @@ Most readers forget 90% of a book within a week because working memory overflows
 
 1. **Prepare Attention — Focus Studio**  
    A 60-second SVG visual gaze timer paired with guided **3-phase physiological sighs** (*deep nasal inhale → short top-up nasal inhale → long mouth exhale*) to calm the nervous system and prime focus before reading.
-2. **Progressive Marginalia — Jeffrey Kaplan Method (v3.1)**  
-   Summarize each paragraph in **one sentence** inside a standard `> [!margin]` callout (automatically floated into a dedicated right margin rail on wide reading panes). Includes a **live 1-sentence & anti-copy coach** (with optional **Strict Kaplan Mode** in Settings), a focused **Merge 2 → 1** prompt from paragraph 3 onward, and a dedicated **Concrete Everyday Example** field (`- **Example:**`, inspired by Kaplan's *Economics / Beach Sand* technique).
+2. **Progressive Marginalia — Jeffrey Kaplan Method & Quick Symbols**  
+   Summarize each paragraph in **one sentence** inside a standard `> [!margin]` callout (automatically floated into a dedicated right margin rail on wide reading panes). Includes a **live 1-sentence & anti-copy coach** (with optional **Strict Kaplan Mode** in Settings), a focused **Merge 2 → 1** prompt from paragraph 3 onward, a dedicated **Concrete Everyday Example** field (`- **Example:**`, inspired by Kaplan's *Economics / Beach Sand* technique), and **1-tap quick margin symbols** so 6 months later you can scan the margin in 10 seconds without rereading a single paragraph.
 3. **Active Recall — Fog of War, Margin Digest & Pop Quiz**  
    - **Fog of War**: Blur the source text while keeping your `[!margin]` rail sharp. Explain ideas aloud from your margin clues, click or press `Enter` on any blurred block to verify, and track progress with the floating **Fog Recall HUD**.
-   - **Margin-Only Digest & Pop Quiz**: Review only your 1-sentence margin chain without rereading the book (with 1-click **Copy Digest as Markdown**), or run a 1-question **Surprise Pop Quiz** across your active note, book, or entire library.
+   - **Margin-Only Digest & Pop Quiz**: Filter by quick symbol (`★` Core, `→` Action, `?` Verify) to review only your 1-sentence margin chain without rereading the book (with 1-click **Copy Digest as Markdown**), or run a 1-question **Surprise Pop Quiz** across your active note, book, or entire library.
    - **Book Library & Chapter Chain Gate**: Organizes multi-book vaults, split chapter files, standalone web/video transcripts, and physical paper books with live search, progress meters, and chapter accordions. Opening Chapter `N` prompts you to recall Chapters `1..N-1` first.
 4. **Spaced Repetition — Direct AnkiConnect Sync**  
    Push `[!margin]` notes straight to your local Anki Desktop app with automatic hierarchical decks (`Books::<Book Title>::Chapter <N>`), `obsidian://open` deep links, and hidden `%%anki:<id>%%` tracking so edits update existing cards without duplicates.
 
 ---
 
+## Quick Margin Symbols (10-Second Scan)
+
+Tap any symbol chip in the Popup Modal or Right-Sidebar Margin Pad to tag a margin note (`> [!margin] ★ Paragraph 3`), then filter by symbol in **Margin Digest** or **Library Search**:
+
+| Symbol | Meaning | Use For |
+|---|---|---|
+| **`★`** | **Core** | Core thesis of the paragraph or chapter |
+| **`?`** | **Verify** | Unclear point, skepticism, or claim to fact-check |
+| **`!`** | **Insight** | Memorable insight, surprise, or quotable line |
+| **`→`** | **Action** | Actionable takeaway to apply immediately |
+| **`e.g.`** | **Example** | Illustrative example supporting the point above (also parses `VD`) |
+
+---
+
 ## Capture Modes (Desktop & Mobile)
 
 Choose your preferred capture flow in **Settings → Marginalia Recall → Capture mode**:
-- **Popup modal (Default)** — Editorial card layout with full-width auto-growing inputs, live word counters, and `Ctrl/Cmd + Enter` submit.
+- **Popup modal (Default)** — Editorial card layout with full-width auto-growing inputs, live Kaplan coach, and `Ctrl/Cmd + Enter` submit.
 - **Right sidebar (Margin Pad)** — Keep your book text unobstructed on the left while capturing margin notes on the right; click any prior note to jump straight to its line.
 - **Auto-detect device** — Uses the Right Sidebar on Desktop and Popup on Mobile (`Platform.isMobile`).
 
@@ -58,12 +72,12 @@ summary: "Bill Gates combined math talent with rare 8th-grade access to computer
 1. Install the **BRAT** community plugin in Obsidian.
 2. Open **BRAT → Add Beta plugin** and enter:
    ```text
-   alann5245-crypto/obsidian-marginalia-recall
+   nqnhat369/obsidian-marginalia-recall
    ```
 3. Enable **Marginalia Recall** in **Settings → Community plugins**.
 
 ### Option 2: Manual Install from GitHub Releases
-1. Download `main.js`, `manifest.json`, and `styles.css` from the [Latest Release](https://github.com/alann5245-crypto/obsidian-marginalia-recall/releases/latest).
+1. Download `main.js`, `manifest.json`, and `styles.css` from the [Latest Release](https://github.com/nqnhat369/obsidian-marginalia-recall/releases/latest).
 2. Place them in `<Your Vault>/.obsidian/plugins/marginalia-recall/`.
 3. Reload plugins and enable **Marginalia Recall**.
 
@@ -86,7 +100,7 @@ npm run build   # Type-check and bundle main.js
 1. Update `version` in `manifest.json`, `package.json`, and `versions.json`.
 2. Commit and push a semver tag **without** a `v` prefix (required by Obsidian):
    ```bash
-   git tag 3.0.1 && git push origin 3.0.1
+   git tag 3.2.1 && git push origin 3.2.1
    ```
 3. GitHub Actions automatically runs tests, builds `main.js`, and publishes the GitHub Release with `main.js`, `manifest.json`, and `styles.css`.
 

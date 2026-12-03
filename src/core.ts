@@ -42,9 +42,42 @@ export function resolveCaptureMode(mode: MarginaliaCaptureMode, isMobile: boolea
   return isMobile ? "popup" : "sidebar";
 }
 
+export type MarginSymbol = "★" | "?" | "!" | "→" | "e.g.";
+
+export interface MarginSymbolMeta {
+  symbol: MarginSymbol;
+  label: string;
+  hint: string;
+}
+
+export const MARGIN_SYMBOLS: readonly MarginSymbolMeta[] = [
+  { symbol: "★", label: "Core", hint: "Core thesis of the paragraph or chapter" },
+  { symbol: "?", label: "Verify", hint: "Unclear, questionable, or needs verification" },
+  { symbol: "!", label: "Insight", hint: "Memorable insight, surprise, or quote" },
+  { symbol: "→", label: "Action", hint: "Actionable takeaway to apply immediately" },
+  { symbol: "e.g.", label: "Example", hint: "Illustrative example for the point above" }
+] as const;
+
+export function parseMarginSymbol(rawTitle: string): { symbol?: MarginSymbol; cleanTitle: string } {
+  const trimmed = rawTitle.trim();
+  const match = trimmed.match(/^(★|\?|!|→|->|e\.g\.|eg\.|VD:?)\s*(.*)$/i);
+  if (!match) return { cleanTitle: trimmed };
+
+  const token = match[1].toLowerCase();
+  let symbol: MarginSymbol;
+  if (token === "★") symbol = "★";
+  else if (token === "?") symbol = "?";
+  else if (token === "!") symbol = "!";
+  else if (token === "→" || token === "->") symbol = "→";
+  else symbol = "e.g.";
+
+  return { symbol, cleanTitle: match[2].trim() };
+}
+
 export interface MarginBlock {
   index: number;
   title: string;
+  symbol?: MarginSymbol;
   startLine: number;
   endLine: number;
   cumulative: string;
@@ -124,7 +157,8 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
     }
 
     const startLine = i;
-    const rawTitle = headerMatch[1].replace(ANKI_ID_RE, "").trim();
+    const rawHeader = headerMatch[1].replace(ANKI_ID_RE, "").trim();
+    const { symbol, cleanTitle } = parseMarginSymbol(rawHeader);
     let ankiId: number | undefined;
     const headerIdMatch = headerMatch[1].match(ANKI_ID_RE);
     if (headerIdMatch) ankiId = Number.parseInt(headerIdMatch[1], 10);
@@ -167,7 +201,8 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
 
     blocks.push({
       index: blocks.length + 1,
-      title: rawTitle || `Paragraph ${blocks.length + 1}`,
+      title: cleanTitle || `Paragraph ${blocks.length + 1}`,
+      symbol,
       startLine,
       endLine: i - 1,
       cumulative,
@@ -185,6 +220,7 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
 export interface FormatMarginInput {
   index: number;
   title?: string;
+  symbol?: MarginSymbol;
   cumulative?: string;
   current: string;
   example?: string;
@@ -195,8 +231,9 @@ export interface FormatMarginInput {
 
 export function formatMarginCallout(input: FormatMarginInput): string {
   const oneLine = (s?: string) => (s ?? "").replace(/\r?\n+/g, " ").trim();
-  const label = oneLine(input.title) || `Paragraph ${input.index}`;
-  const lines = [`> [!margin] ${label}`];
+  const baseLabel = oneLine(input.title) || `Paragraph ${input.index}`;
+  const headerLabel = input.symbol ? `${input.symbol} ${baseLabel}` : baseLabel;
+  const lines = [`> [!margin] ${headerLabel}`];
 
   const cum = oneLine(input.cumulative);
   const cur = oneLine(input.current);
@@ -480,6 +517,7 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
     matchesText(n.summary) ||
     n.margins.some(
       (m) =>
+        matchesText(m.symbol) ||
         matchesText(m.title) ||
         matchesText(m.cumulative) ||
         matchesText(m.current) ||
@@ -640,13 +678,22 @@ export function formatDigestMarkdown(title: string, entries: DigestEntry[]): str
       lines.push(`## ${currentSection}`, "");
     }
     const b = entry.block;
-    lines.push(`- **${b.title}:** ${b.current}`);
+    const prefix = b.symbol ? `${b.symbol} ` : "";
+    lines.push(`- **${prefix}${b.title}:** ${b.current}`);
     if (b.cumulative) lines.push(`  - *Cumulative:* ${b.cumulative}`);
     if (b.example) lines.push(`  - *Example:* ${b.example}`);
     if (b.reflection) lines.push(`  - *Reflection:* ${b.reflection}`);
   }
   lines.push("");
   return lines.join("\n");
+}
+
+export function filterDigestBySymbol(
+  entries: DigestEntry[],
+  symbol: MarginSymbol | "all"
+): DigestEntry[] {
+  if (symbol === "all") return entries;
+  return entries.filter((e) => e.block.symbol === symbol);
 }
 
 export function pickPopQuizItem(

@@ -790,6 +790,72 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   border-top: 1px solid var(--mr-border-subtle);
 }
 
+/* ─── Quick Margin Symbols (★ ? ! → e.g.) ─── */
+.mr-symbol-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mr-symbol-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.mr-symbol-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 9px;
+  border-radius: var(--mr-radius-pill);
+  border: 1px solid var(--mr-border-subtle);
+  background: var(--mr-paper-elevated);
+  color: var(--text-muted);
+  font-size: 0.78em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--mr-duration) var(--mr-ease), border-color var(--mr-duration) var(--mr-ease), color var(--mr-duration) var(--mr-ease);
+}
+
+.mr-symbol-chip:hover {
+  border-color: var(--mr-accent);
+  color: var(--text-normal);
+}
+
+.mr-symbol-chip[aria-pressed="true"] {
+  background: var(--mr-accent);
+  border-color: var(--mr-accent);
+  color: var(--mr-accent-fg);
+}
+
+.mr-symbol-glyph {
+  font-weight: 700;
+}
+
+.mr-title-with-sym {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mr-sym-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--mr-radius-pill);
+  background: var(--mr-paper-bg);
+  border: 1px solid var(--mr-border-accent);
+  color: var(--mr-accent);
+  font-size: 0.76em;
+  font-weight: 700;
+}
+
 .mr-action-btn {
   display: inline-flex;
   align-items: center;

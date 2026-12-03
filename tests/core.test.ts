@@ -10,6 +10,7 @@ import {
   countWords,
   detectPaperBookNote,
   extractPrecedingParagraph,
+  filterDigestBySymbol,
   filterLibraryIndex,
   formatDigestMarkdown,
   formatMarginCallout,
@@ -17,6 +18,7 @@ import {
   getMergePair,
   normalizeWikiTarget,
   parseMarginBlocks,
+  parseMarginSymbol,
   pickPopQuizItem,
   resolveCaptureMode,
   updateMarginBlockAnkiId,
@@ -300,4 +302,35 @@ test("Kaplan v3.1 helpers: countSentences, computeCopyOverlap, extractPrecedingP
   assert.equal(picked?.key, "a:1");
   const nextPicked = pickPopQuizItem(entries, "a:1", () => 0);
   assert.equal(nextPicked?.key, "a:2");
+});
+
+test("Quick margin symbols (★, ?, !, →, e.g.) round-trip, normalize VD/->, and filter Digest", () => {
+  assert.deepEqual(parseMarginSymbol("★ Paragraph 1"), { symbol: "★", cleanTitle: "Paragraph 1" });
+  assert.deepEqual(parseMarginSymbol("-> Page 42"), { symbol: "→", cleanTitle: "Page 42" });
+  assert.deepEqual(parseMarginSymbol("VD: Beach sand"), { symbol: "e.g.", cleanTitle: "Beach sand" });
+  assert.deepEqual(parseMarginSymbol("Paragraph 2"), { cleanTitle: "Paragraph 2" });
+
+  const cCore = formatMarginCallout({ index: 1, symbol: "★", current: "Core claim of chapter." });
+  const cAct = formatMarginCallout({ index: 2, symbol: "→", current: "Apply 60s gaze before reading." });
+  const cQ = formatMarginCallout({ index: 3, symbol: "?", current: "Verify whether 10,000 hours applies to jazz." });
+  const parsed = parseMarginBlocks(`${cCore}\n\n${cAct}\n\n${cQ}`);
+
+  assert.equal(parsed[0].symbol, "★");
+  assert.equal(parsed[0].title, "Paragraph 1");
+  assert.equal(parsed[1].symbol, "→");
+  assert.equal(parsed[2].symbol, "?");
+
+  const entries: DigestEntry[] = parsed.map((block, idx) => ({
+    key: `n:${idx}`,
+    section: "Chapter 1",
+    notePath: "n.md",
+    block
+  }));
+
+  assert.equal(filterDigestBySymbol(entries, "all").length, 3);
+  assert.equal(filterDigestBySymbol(entries, "→").length, 1);
+  assert.equal(filterDigestBySymbol(entries, "→")[0].block.current, "Apply 60s gaze before reading.");
+
+  const md = formatDigestMarkdown("Test Book", filterDigestBySymbol(entries, "★"));
+  assert.match(md, /- \*\*★ Paragraph 1:\*\* Core claim of chapter\./);
 });
