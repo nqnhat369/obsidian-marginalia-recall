@@ -130,6 +130,18 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Selective Anki sync")
+      .setDesc(
+        "Recommended: only sync [!margin] notes that have a Question or a key symbol (★, !, →), plus notes already in Anki."
+      )
+      .addToggle((tg) =>
+        tg.setValue(this.plugin.settings.ankiSelectiveSync).onChange(async (v) => {
+          this.plugin.settings.ankiSelectiveSync = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
       .setName("Root Anki deck")
       .setDesc("Creates hierarchical decks: `<Root>::<Book Title>::Chapter <N>`")
       .addText((t) =>

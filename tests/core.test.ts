@@ -8,20 +8,25 @@ import {
   computeCopyOverlap,
   countSentences,
   countWords,
+  defaultLocationLabel,
   detectPaperBookNote,
   extractPrecedingParagraph,
+  extractTimestamp,
   filterDigestBySymbol,
   filterLibraryIndex,
   formatDigestMarkdown,
   formatMarginCallout,
   getLockedPriorChapters,
   getMergePair,
+  inferChapterNumber,
   normalizeWikiTarget,
   parseMarginBlocks,
   parseMarginSymbol,
   pickPopQuizItem,
   resolveCaptureMode,
+  shouldSyncToAnki,
   updateMarginBlockAnkiId,
+  validateMarginDraft,
   type DigestEntry,
   type NoteDescriptor
 } from "../src/core.ts";
@@ -334,3 +339,93 @@ test("Quick margin symbols (★, ?, !, →, e.g.) round-trip, normalize VD/->, a
   const md = formatDigestMarkdown("Test Book", filterDigestBySymbol(entries, "★"));
   assert.match(md, /- \*\*★ Paragraph 1:\*\* Core claim of chapter\./);
 });
+
+test("v3.3.0 parser fixes: Vietnamese free-text starting with Q/Currently and VDS title stay intact", () => {
+  const md = [
+    "> [!margin] VDS overview",
+    "> Quan trọng nhất là chú ý.",
+    "",
+    "> [!margin] Trang 12",
+    "> Currently the author argues for active recall."
+  ].join("\n");
+
+  const blocks = parseMarginBlocks(md);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].symbol, undefined);
+  assert.equal(blocks[0].title, "VDS overview");
+  assert.equal(blocks[0].current, "Quan trọng nhất là chú ý.");
+  assert.equal(blocks[0].question, "");
+
+  assert.equal(blocks[1].current, "Currently the author argues for active recall.");
+});
+
+test("v3.3.0 Vietnamese abbreviations count as a single sentence", () => {
+  assert.equal(countSentences("Tác giả cho rằng TS. Nguyễn đúng."), 1);
+  assert.equal(countSentences("Kinh tế là sự khan hiếm, vd. cát biển."), 1);
+  assert.equal(countSentences("Xem thêm tr. 42 về phương pháp này."), 1);
+});
+
+test("v3.3.0 selective Anki sync & rollup context on question-less card front", () => {
+  const blocks = parseMarginBlocks(
+    [
+      formatMarginCallout({ index: 1, current: "Plain summary without symbol." }),
+      formatMarginCallout({ index: 2, symbol: "★", cumulative: "Prior idea.", current: "Core thesis." }),
+      formatMarginCallout({ index: 3, current: "Has question.", question: "Why does it matter?" }),
+      formatMarginCallout({ index: 4, current: "Already synced.", ankiId: 999 })
+    ].join("\n\n")
+  );
+
+  assert.equal(shouldSyncToAnki(blocks[0], true), false);
+  assert.equal(shouldSyncToAnki(blocks[0], false), true);
+  assert.equal(shouldSyncToAnki(blocks[1], true), true);
+  assert.equal(shouldSyncToAnki(blocks[2], true), true);
+  assert.equal(shouldSyncToAnki(blocks[3], true), true);
+
+  const card = buildAnkiCard({
+    block: blocks[1],
+    vaultName: "Second Brain",
+    notePath: "Books/Ch1.md",
+    noteTitle: "Ch1",
+    deckPrefix: "Books",
+    modelName: "Basic",
+    frontField: "Front",
+    backField: "Back"
+  });
+  assert.match(card.frontHtml, /So far:/);
+  assert.match(card.frontHtml, /Prior idea\./);
+  assert.doesNotMatch(card.backHtml, /Cumulative:/);
+});
+
+test("v3.3.0 timestamp extraction, shared draft validation, and chapter inference", () => {
+  assert.equal(extractTimestamp("Intro (01:20) and later (07:45) explained."), "07:45");
+  assert.equal(extractTimestamp("Long lecture [1:02:15] key point."), "1:02:15");
+  assert.equal(defaultLocationLabel(3, "No stamp here."), "Paragraph 3");
+  assert.equal(defaultLocationLabel(3, "At (07:45) he explains it."), "07:45");
+
+  assert.equal(
+    validateMarginDraft({
+      cumulative: "",
+      current: "One clean sentence.",
+      needsCumulative: true,
+      strict: true,
+      sourceParagraph: ""
+    })?.field,
+    "cumulative"
+  );
+  assert.equal(
+    validateMarginDraft({
+      cumulative: "Merged prior.",
+      current: "One clean sentence.",
+      needsCumulative: true,
+      strict: true,
+      sourceParagraph: "Completely different source text about another topic."
+    }),
+    null
+  );
+
+  assert.equal(inferChapterNumber("Chương 4 - Trí nhớ", [1, 2]), 4);
+  assert.equal(inferChapterNumber("03 Deep Work", [1, 2]), 3);
+  assert.equal(inferChapterNumber("Ghi chú mới", [1, 2, 5]), 6);
+  assert.equal(inferChapterNumber("Ghi chú đầu tiên", []), 1);
+});
+

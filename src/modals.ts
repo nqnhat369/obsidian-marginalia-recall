@@ -1,8 +1,10 @@
 import { App, Modal, Notice, setIcon } from "obsidian";
 import {
   computeCopyOverlap,
+  COPY_THRESHOLD,
   countSentences,
   countWords,
+  defaultLocationLabel,
   filterDigestBySymbol,
   formatDigestMarkdown,
   formatMarginCallout,
@@ -13,7 +15,8 @@ import {
   type DigestEntry,
   type FormatMarginInput,
   type MarginBlock,
-  type MarginSymbol
+  type MarginSymbol,
+  validateMarginDraft
 } from "./core";
 
 export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
@@ -391,7 +394,7 @@ export class AddMarginaliaModal extends Modal {
       type: "text"
     });
     titleInput.id = "mr-input-title";
-    titleInput.value = `Paragraph ${nextIndex}`;
+    titleInput.value = defaultLocationLabel(nextIndex, sourceParagraph);
     titleInput.placeholder = "e.g. Paragraph 3, 07:45, Page 72";
 
     const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
@@ -400,7 +403,7 @@ export class AddMarginaliaModal extends Modal {
       const overlap = checkCopy && sourceParagraph ? computeCopyOverlap(text, sourceParagraph) : 0;
       const warnings: string[] = [];
       if (sentences > 1) warnings.push(`${sentences} sentences — aim for 1`);
-      if (overlap >= 0.6) warnings.push(`${Math.round(overlap * 100)}% copied — rephrase in your own words`);
+      if (overlap >= COPY_THRESHOLD) warnings.push(`${Math.round(overlap * 100)}% copied — rephrase in your own words`);
       if (warnings.length > 0) {
         el.setText(warnings.join(" • "));
         el.addClass("is-warn");
@@ -531,48 +534,17 @@ export class AddMarginaliaModal extends Modal {
     };
 
     const submit = () => {
-      if (!curInput.value.trim()) {
-        showError(
-          "Summarize the current paragraph in at least one sentence before saving.",
-          curInput,
-          curGroup
-        );
+      const err = validateMarginDraft({
+        cumulative: cumInput?.value ?? "",
+        current: curInput.value,
+        needsCumulative,
+        strict,
+        sourceParagraph
+      });
+      if (err) {
+        if (err.field === "cumulative" && cumInput) showError(err.message, cumInput, cumGroup);
+        else showError(err.message, curInput, curGroup);
         return;
-      }
-
-      if (strict) {
-        if (needsCumulative && cumInput && !cumInput.value.trim()) {
-          showError(
-            "Strict Kaplan Mode: write Sentence 1 merging all prior paragraphs before saving.",
-            cumInput,
-            cumGroup
-          );
-          return;
-        }
-        if (needsCumulative && cumInput && countSentences(cumInput.value) > 1) {
-          showError(
-            "Strict Kaplan Mode: Sentence 1 must be condensed into a single sentence.",
-            cumInput,
-            cumGroup
-          );
-          return;
-        }
-        if (countSentences(curInput.value) > 1) {
-          showError(
-            "Strict Kaplan Mode: condense the current paragraph into a single sentence.",
-            curInput,
-            curGroup
-          );
-          return;
-        }
-        if (sourceParagraph && computeCopyOverlap(curInput.value, sourceParagraph) >= 0.6) {
-          showError(
-            "Strict Kaplan Mode: too closely copied from the source paragraph—rephrase in your own words.",
-            curInput,
-            curGroup
-          );
-          return;
-        }
       }
 
       const payload: FormatMarginInput = {

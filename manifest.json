@@ -1,7 +1,7 @@
 {
   "id": "marginalia-recall",
   "name": "Marginalia Recall",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "minAppVersion": "1.5.0",
   "description": "4-strategy deep reading workflow: Focus Studio (60s gaze + physiological sigh), progressive marginalia with quick symbols, Fog of War & Margin Digest, and AnkiConnect sync.",
   "author": "nqnhat369",

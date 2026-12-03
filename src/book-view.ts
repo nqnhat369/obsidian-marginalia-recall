@@ -3,13 +3,16 @@ import type MarginaliaRecallPlugin from "./main";
 import {
   computeBookProgress,
   computeCopyOverlap,
+  COPY_THRESHOLD,
   countSentences,
   countWords,
+  defaultLocationLabel,
   filterLibraryIndex,
   formatMarginCallout,
   getLockedPriorChapters,
   getMergePair,
   parseMarginBlocks,
+  validateMarginDraft,
   type BookTree,
   type MarginSymbol,
   type NoteDescriptor
@@ -19,12 +22,23 @@ import { attachAutoGrow, renderSymbolPicker } from "./modals";
 export const BOOK_VIEW_TYPE = "marginalia-recall-book-view";
 export type SidebarTab = "margin" | "library";
 
+interface PadDraft {
+  symbol?: MarginSymbol;
+  title?: string;
+  cumulative: string;
+  current: string;
+  example: string;
+  reflection: string;
+  question: string;
+}
+
 export class BookLibraryView extends ItemView {
   private plugin: MarginaliaRecallPlugin;
   private activeTab: SidebarTab = "library";
   private focusPending = false;
   private searchQuery = "";
   private expandedChapters = new Set<string>();
+  private drafts = new Map<string, PadDraft>();
 
   constructor(leaf: WorkspaceLeaf, plugin: MarginaliaRecallPlugin) {
     super(leaf);
@@ -65,7 +79,7 @@ export class BookLibraryView extends ItemView {
     brandIcon.setAttr("aria-hidden", "true");
     setIcon(brandIcon, "feather");
     brandRow.createEl("h3", { text: "Marginalia Recall" });
-    brandRow.createSpan({ cls: "mr-version-pill", text: "v3.2" });
+    brandRow.createSpan({ cls: "mr-version-pill", text: `v${this.plugin.manifest.version}` });
 
     // Quick Action Toolbar
     const quickBar = container.createDiv({ cls: "mr-quick-bar" });
@@ -218,7 +232,7 @@ export class BookLibraryView extends ItemView {
       }
     }
 
-    // Editorial Capture Composer (Kaplan v3.2)
+    // Editorial Capture Composer (Kaplan v3.3)
     const composer = container.createDiv({ cls: "mr-composer-card" });
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
     compHead.createSpan({
@@ -226,9 +240,20 @@ export class BookLibraryView extends ItemView {
       text: `New Margin Note • Paragraph ${nextIndex}${strict ? " (Strict)" : ""}`
     });
 
-    let selectedSymbol: MarginSymbol | undefined;
-    renderSymbolPicker(composer, undefined, (sym) => {
+    const draft: PadDraft = this.drafts.get(file.path) ?? {
+      cumulative: "",
+      current: "",
+      example: "",
+      reflection: "",
+      question: ""
+    };
+    const saveDraft = () => this.drafts.set(file.path, draft);
+
+    let selectedSymbol: MarginSymbol | undefined = draft.symbol;
+    renderSymbolPicker(composer, draft.symbol, (sym) => {
       selectedSymbol = sym;
+      draft.symbol = sym;
+      saveDraft();
     });
 
     if (mergePair) {
@@ -249,8 +274,12 @@ export class BookLibraryView extends ItemView {
     locLabel.setAttr("for", "mr-pad-loc");
     const titleInput = composer.createEl("input", { cls: "mr-input-pill", type: "text" });
     titleInput.id = "mr-pad-loc";
-    titleInput.value = `Paragraph ${nextIndex}`;
+    titleInput.value = draft.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
     titleInput.placeholder = "e.g. Paragraph 3, 07:45, Page 72";
+    titleInput.addEventListener("input", () => {
+      draft.title = titleInput.value;
+      saveDraft();
+    });
 
     const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
       const words = countWords(text);
@@ -258,7 +287,7 @@ export class BookLibraryView extends ItemView {
       const overlap = checkCopy && sourceParagraph ? computeCopyOverlap(text, sourceParagraph) : 0;
       const warnings: string[] = [];
       if (sentences > 1) warnings.push(`${sentences}s (aim 1)`);
-      if (overlap >= 0.6) warnings.push(`${Math.round(overlap * 100)}% copied`);
+      if (overlap >= COPY_THRESHOLD) warnings.push(`${Math.round(overlap * 100)}% copied`);
       if (warnings.length > 0) {
         el.setText(warnings.join(" • "));
         el.addClass("is-warn");
@@ -281,9 +310,13 @@ export class BookLibraryView extends ItemView {
       cumInput = composer.createEl("textarea", { cls: "mr-editorial-textarea" });
       cumInput.id = "mr-pad-cum";
       cumInput.rows = 2;
+      cumInput.value = draft.cumulative;
       cumInput.placeholder = "Merge prior summaries into ONE sentence...";
       attachAutoGrow(cumInput, 180);
+      if (draft.cumulative) updateCoach(cumCoach, draft.cumulative, false);
       cumInput.addEventListener("input", () => {
+        draft.cumulative = cumInput!.value;
+        saveDraft();
         updateCoach(cumCoach, cumInput!.value, false);
         errorMsg.addClass("mr-hidden");
       });
@@ -300,15 +333,20 @@ export class BookLibraryView extends ItemView {
     const curInput = composer.createEl("textarea", { cls: "mr-editorial-textarea" });
     curInput.id = "mr-pad-cur";
     curInput.rows = 2;
+    curInput.value = draft.current;
     curInput.placeholder = "Rephrase the current paragraph in ONE sentence (Ctrl+Enter)...";
     attachAutoGrow(curInput, 180);
+    if (draft.current) updateCoach(curCoach, draft.current, true);
     curInput.addEventListener("input", () => {
+      draft.current = curInput.value;
+      saveDraft();
       updateCoach(curCoach, curInput.value, true);
       if (countWords(curInput.value) > 0) errorMsg.addClass("mr-hidden");
     });
 
     // Expandable secondary fields: Concrete Example (Kaplan's Sand trick), Reflection, Anki Question
     const moreDetails = composer.createEl("details", { cls: "mr-pad-details" });
+    if (draft.example || draft.reflection || draft.question) moreDetails.open = true;
     moreDetails.createEl("summary", {
       cls: "mr-pad-details-summary",
       text: "+ Add Example, Reflection, or Pop Quiz Question"
@@ -320,54 +358,53 @@ export class BookLibraryView extends ItemView {
     const exInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
     exInput.id = "mr-pad-ex";
     exInput.rows = 2;
+    exInput.value = draft.example;
     exInput.placeholder = "Invent 1 real-life example (like beach sand for scarcity)...";
     attachAutoGrow(exInput, 140);
+    exInput.addEventListener("input", () => {
+      draft.example = exInput.value;
+      saveDraft();
+    });
 
     const refLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Reflection / Critique" });
     refLbl.setAttr("for", "mr-pad-ref");
     const refInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
     refInput.id = "mr-pad-ref";
     refInput.rows = 2;
+    refInput.value = draft.reflection;
     refInput.placeholder = "Agree/disagree? Personal connection...";
     attachAutoGrow(refInput, 140);
+    refInput.addEventListener("input", () => {
+      draft.reflection = refInput.value;
+      saveDraft();
+    });
 
     const qLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Pop Quiz / Anki Question" });
     qLbl.setAttr("for", "mr-pad-q");
     const qInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
     qInput.id = "mr-pad-q";
     qInput.rows = 2;
+    qInput.value = draft.question;
     qInput.placeholder = "Prompt question for your future self...";
     attachAutoGrow(qInput, 140);
+    qInput.addEventListener("input", () => {
+      draft.question = qInput.value;
+      saveDraft();
+    });
 
     const submit = async () => {
-      const fail = (msg: string, target: HTMLElement) => {
-        errorMsg.setText(msg);
+      const err = validateMarginDraft({
+        cumulative: cumInput?.value ?? "",
+        current: curInput.value,
+        needsCumulative,
+        strict,
+        sourceParagraph
+      });
+      if (err) {
+        errorMsg.setText(err.message);
         errorMsg.removeClass("mr-hidden");
-        target.focus();
-      };
-
-      if (!curInput.value.trim()) {
-        fail("Write at least one summary sentence first.", curInput);
+        (err.field === "cumulative" && cumInput ? cumInput : curInput).focus();
         return;
-      }
-
-      if (strict) {
-        if (needsCumulative && cumInput && !cumInput.value.trim()) {
-          fail("Strict Kaplan Mode: write Sentence 1 merging prior paragraphs.", cumInput);
-          return;
-        }
-        if (needsCumulative && cumInput && countSentences(cumInput.value) > 1) {
-          fail("Strict Kaplan Mode: Sentence 1 must be 1 sentence.", cumInput);
-          return;
-        }
-        if (countSentences(curInput.value) > 1) {
-          fail("Strict Kaplan Mode: condense into 1 sentence.", curInput);
-          return;
-        }
-        if (sourceParagraph && computeCopyOverlap(curInput.value, sourceParagraph) >= 0.6) {
-          fail("Strict Kaplan Mode: too closely copied—rephrase in your own words.", curInput);
-          return;
-        }
       }
 
       const callout = formatMarginCallout({
@@ -380,6 +417,7 @@ export class BookLibraryView extends ItemView {
         reflection: refInput.value,
         question: qInput.value
       });
+      this.drafts.delete(file.path);
       await this.plugin.insertMarginaliaIntoFile(file, callout);
       this.focusPending = true;
       await this.render();

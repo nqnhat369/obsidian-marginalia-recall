@@ -15,6 +15,7 @@ export interface MarginaliaSettings {
   gazeSeconds: number;
   sighCount: number;
   enforceChapterGate: boolean;
+  ankiSelectiveSync: boolean;
   unlockedChapters: Record<string, number>;
 }
 
@@ -32,7 +33,8 @@ export const DEFAULT_SETTINGS: MarginaliaSettings = {
   summaryField: "summary",
   gazeSeconds: 60,
   sighCount: 3,
-  enforceChapterGate: true,
+  enforceChapterGate: false,
+  ankiSelectiveSync: true,
   unlockedChapters: {}
 };
 
@@ -60,7 +62,7 @@ export const MARGIN_SYMBOLS: readonly MarginSymbolMeta[] = [
 
 export function parseMarginSymbol(rawTitle: string): { symbol?: MarginSymbol; cleanTitle: string } {
   const trimmed = rawTitle.trim();
-  const match = trimmed.match(/^(★|\?|!|→|->|e\.g\.|eg\.|VD:?)\s*(.*)$/i);
+  const match = trimmed.match(/^(★|\?|!|→|->|e\.g\.|eg\.|VD(?=[:\s]|$):?)\s*(.*)$/i);
   if (!match) return { cleanTitle: trimmed };
 
   const token = match[1].toLowerCase();
@@ -121,6 +123,17 @@ export interface LibraryIndex {
 const MARGIN_HEADER_RE = /^>\s*\[!margin\][+-]?\s*(.*)$/i;
 const ANKI_ID_RE = /%%anki:(\d+)%%/;
 
+// English + legacy Vietnamese labels; the colon is required so free text starting with "Q…" or "Current…" stays prose
+const labelRe = (names: string) =>
+  new RegExp(`^(?:[-*]\\s+)?(?:\\*\\*)?(?:${names})(?!\\p{L})[^:*]*(?:\\*\\*)?:(?:\\*\\*)?\\s*(.+)$`, "iu");
+const LABEL_RE = {
+  cumulative: labelRe("Cumulative|Gộp|Cô đọng"),
+  current: labelRe("Current|Summary|Đoạn này|Tóm tắt"),
+  example: labelRe("Example|Analogy|Ví dụ"),
+  reflection: labelRe("Reflection|Thought|Suy nghĩ|Liên hệ"),
+  question: labelRe("Question|Q|Câu hỏi")
+};
+
 export function normalizeWikiTarget(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const trimmed = raw.trim();
@@ -178,12 +191,11 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
       const clean = stripped.replace(ANKI_ID_RE, "").trim();
 
       if (clean) {
-        // Supports both English and legacy Vietnamese callout labels
-        const cumMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Cumulative|Gộp|Cô đọng)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
-        const curMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Current|Summary|Đoạn này|Tóm tắt)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
-        const exMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Example|Analogy|Ví dụ)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
-        const refMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Reflection|Thought|Suy nghĩ|Liên hệ)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
-        const qMatch = clean.match(/^(?:[-*]\s+)?(?:\*\*)?(?:Question|Q|Câu hỏi)[^:*]*:?(?:\*\*)?:?\s+(.+)$/i);
+        const cumMatch = clean.match(LABEL_RE.cumulative);
+        const curMatch = clean.match(LABEL_RE.current);
+        const exMatch = clean.match(LABEL_RE.example);
+        const refMatch = clean.match(LABEL_RE.reflection);
+        const qMatch = clean.match(LABEL_RE.question);
 
         if (cumMatch) cumulative = cumMatch[1].trim();
         else if (curMatch) current = curMatch[1].trim();
@@ -446,13 +458,21 @@ export function buildAnkiCard(input: AnkiCardPayloadInput): BuiltAnkiCard {
 
   const promptText =
     input.block.question ||
-    `Recall and explain aloud the core idea of ${contextLabel}:`;
+    (input.block.cumulative
+      ? `What idea comes next in ${contextLabel}?`
+      : `Recall and explain aloud the core idea of ${contextLabel}:`);
+  // Without an explicit question, the rollup gives the front enough context to be answerable
+  const contextOnFront = !input.block.question && Boolean(input.block.cumulative);
 
-  const frontHtml = `<div><strong>${escapeHtml(promptText)}</strong></div><div style="color:#666;font-size:0.85em;margin-top:6px;">${escapeHtml(contextLabel)}</div>`;
+  let frontHtml = `<div><strong>${escapeHtml(promptText)}</strong></div>`;
+  if (contextOnFront) {
+    frontHtml += `<div style="margin-top:6px;"><em>So far:</em> ${escapeHtml(input.block.cumulative)}</div>`;
+  }
+  frontHtml += `<div style="color:#666;font-size:0.85em;margin-top:6px;">${escapeHtml(contextLabel)}</div>`;
 
   const uri = `obsidian://open?vault=${encodeURIComponent(input.vaultName)}&file=${encodeURIComponent(input.notePath)}`;
   const backParts: string[] = [];
-  if (input.block.cumulative) {
+  if (input.block.cumulative && !contextOnFront) {
     backParts.push(`<div><em>Cumulative:</em> ${escapeHtml(input.block.cumulative)}</div>`);
   }
   backParts.push(`<div style="margin-top:4px;"><strong>Core idea:</strong> ${escapeHtml(input.block.current)}</div>`);
@@ -551,7 +571,7 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
 
 // ─── Jeffrey Kaplan Method Helpers (v3.1.0) ───
 
-const ABBREV_RE = /\b(?:e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|st|ch|p|pp|fig|no|vol)\./gi;
+const ABBREV_RE = /\b(?:e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|st|ch|p|pp|fig|no|vol|vd|tr|ts|ths|pgs|gs|tp)\./gi;
 
 export function countSentences(text: string): number {
   const cleaned = text
@@ -711,4 +731,61 @@ export function pickPopQuizItem(
   const candidates = rich.length > 0 ? rich : pool;
   const idx = Math.floor(rng() * candidates.length);
   return candidates[Math.min(idx, candidates.length - 1)] ?? null;
+}
+
+// ─── v3.3.0 personal-use helpers ───
+
+const KEY_SYMBOLS: ReadonlySet<MarginSymbol> = new Set<MarginSymbol>(["★", "!", "→"]);
+
+/** Selective mode keeps Anki lean: only notes with a question or a key symbol, plus anything already synced. */
+export function shouldSyncToAnki(block: MarginBlock, selective: boolean): boolean {
+  if (!block.current) return false;
+  if (!selective || block.ankiId) return true;
+  return Boolean(block.question) || (block.symbol !== undefined && KEY_SYMBOLS.has(block.symbol));
+}
+
+/** Last `(mm:ss)`, `(h:mm:ss)` or `[mm:ss]` stamp in a transcript paragraph. */
+export function extractTimestamp(paragraph: string): string | undefined {
+  const all = [...paragraph.matchAll(/[([](\d{1,2}:\d{2}(?::\d{2})?)[)\]]/g)];
+  return all.length > 0 ? all[all.length - 1][1] : undefined;
+}
+
+export function defaultLocationLabel(index: number, sourceParagraph: string): string {
+  return extractTimestamp(sourceParagraph) ?? `Paragraph ${index}`;
+}
+
+export const COPY_THRESHOLD = 0.6;
+
+export interface MarginDraft {
+  cumulative: string;
+  current: string;
+  needsCumulative: boolean;
+  strict: boolean;
+  sourceParagraph: string;
+}
+
+/** Shared by the popup and the Margin Pad so both enforce identical rules. */
+export function validateMarginDraft(d: MarginDraft): { field: "cumulative" | "current"; message: string } | null {
+  if (!d.current.trim()) return { field: "current", message: "Write at least one summary sentence first." };
+  if (!d.strict) return null;
+  if (d.needsCumulative && !d.cumulative.trim()) {
+    return { field: "cumulative", message: "Strict Kaplan Mode: write Sentence 1 merging all prior paragraphs." };
+  }
+  if (d.needsCumulative && countSentences(d.cumulative) > 1) {
+    return { field: "cumulative", message: "Strict Kaplan Mode: Sentence 1 must be a single sentence." };
+  }
+  if (countSentences(d.current) > 1) {
+    return { field: "current", message: "Strict Kaplan Mode: condense the current paragraph into a single sentence." };
+  }
+  if (d.sourceParagraph && computeCopyOverlap(d.current, d.sourceParagraph) >= COPY_THRESHOLD) {
+    return { field: "current", message: "Strict Kaplan Mode: too closely copied—rephrase in your own words." };
+  }
+  return null;
+}
+
+/** Chapter from a leading number or "Chapter/Chương N" in the file name, else next after the siblings. */
+export function inferChapterNumber(basename: string, siblingChapters: number[]): number {
+  const m = basename.match(/^(?:(?:chapter|chương|ch\.?)\s*)?(\d{1,3})(?!\d)/i);
+  if (m) return Number.parseInt(m[1], 10);
+  return siblingChapters.length > 0 ? Math.max(...siblingChapters) + 1 : 1;
 }
