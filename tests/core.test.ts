@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  applyAnkiIdUpdates,
   buildAnkiCard,
   buildDeckName,
   buildLibraryIndex,
@@ -8,12 +9,15 @@ import {
   computeCopyOverlap,
   countSentences,
   countWords,
+  DEFAULT_SETTINGS,
   defaultLocationLabel,
   detectPaperBookNote,
   extractPrecedingParagraph,
   extractTimestamp,
   filterDigestBySymbol,
   filterLibraryIndex,
+  findMarginBlockAtLine,
+  findMarginBlocksInRange,
   formatDigestMarkdown,
   formatMarginCallout,
   getLockedPriorChapters,
@@ -23,6 +27,7 @@ import {
   parseMarginBlocks,
   parseMarginSymbol,
   pickPopQuizItem,
+  resolveAnkiTargetBlock,
   resolveCaptureMode,
   shouldSyncToAnki,
   updateMarginBlockAnkiId,
@@ -428,4 +433,91 @@ test("v3.3.0 timestamp extraction, shared draft validation, and chapter inferenc
   assert.equal(inferChapterNumber("Ghi chú mới", [1, 2, 5]), 6);
   assert.equal(inferChapterNumber("Ghi chú đầu tiên", []), 1);
 });
+
+test("v3.3.1 safe Anki ID writeback survives upstream insertions, skips ambiguity, and handles recreated notes", () => {
+  const b1 = formatMarginCallout({ index: 1, current: "Original block 1." });
+  const b2 = formatMarginCallout({ index: 2, current: "Original block 2." });
+  const inserted = formatMarginCallout({ index: 1, current: "Newly inserted above during sync." });
+
+  // 1) Block inserted above while Anki sync is in flight → writes ID to shifted block matching expectedCurrent
+  const shiftedMd = `Intro\n\n${inserted}\n\n${b1}\n`;
+  const resolvedMd = updateMarginBlockAnkiId(shiftedMd, 1, 55555, {
+    expectedCurrent: "Original block 1."
+  });
+  const afterShift = parseMarginBlocks(resolvedMd);
+  assert.equal(afterShift.length, 2);
+  assert.equal(afterShift[0].current, "Newly inserted above during sync.");
+  assert.equal(afterShift[0].ankiId, undefined);
+  assert.equal(afterShift[1].current, "Original block 1.");
+  assert.equal(afterShift[1].ankiId, 55555);
+
+  // 2) Ambiguous shift (two unsynced blocks have identical current text) → skips instead of guessing
+  const dup1 = formatMarginCallout({ index: 1, current: "Duplicate summary." });
+  const dup2 = formatMarginCallout({ index: 2, current: "Duplicate summary." });
+  const ambiguousMd = `${inserted}\n\n${dup1}\n\n${dup2}\n`;
+  const ambiguousRes = applyAnkiIdUpdates(ambiguousMd, [
+    { index: 1, ankiId: 77777, expectedCurrent: "Duplicate summary." }
+  ]);
+  assert.equal(ambiguousRes.skipped.length, 1);
+  assert.equal(ambiguousRes.text, ambiguousMd);
+
+  // 3) Deleted-in-Anki recreation (block already had previousAnkiId and also shifted index)
+  const recreatedBlock = formatMarginCallout({
+    index: 1,
+    current: "Recreated idea.",
+    ankiId: 11111
+  });
+  const recreatedMd = `${inserted}\n\n${recreatedBlock}\n`;
+  const recreatedRes = applyAnkiIdUpdates(recreatedMd, [
+    { index: 1, ankiId: 22222, expectedCurrent: "Recreated idea.", previousAnkiId: 11111 }
+  ]);
+  assert.equal(recreatedRes.skipped.length, 0);
+  const recreatedParsed = parseMarginBlocks(recreatedRes.text);
+  assert.equal(recreatedParsed[0].ankiId, undefined);
+  assert.equal(recreatedParsed[1].ankiId, 22222);
+  assert.equal((recreatedRes.text.match(/%%anki:/g) ?? []).length, 1);
+
+  // 4) Multiple sequential updates adjust cleanly as %%anki%% lines shift downstream offsets
+  const b3 = formatMarginCallout({ index: 3, current: "Original block 3." });
+  const multiMd = `${b1}\n\n${b2}\n\n${b3}\n`;
+  const batchRes = applyAnkiIdUpdates(multiMd, [
+    { index: 1, ankiId: 1001, expectedCurrent: "Original block 1." },
+    { index: 2, ankiId: 1002, expectedCurrent: "Original block 2." },
+    { index: 3, ankiId: 1003, expectedCurrent: "Original block 3." }
+  ]);
+  assert.equal(batchRes.skipped.length, 0);
+  const batchParsed = parseMarginBlocks(batchRes.text);
+  assert.deepEqual(
+    batchParsed.map((b) => b.ankiId),
+    [1001, 1002, 1003]
+  );
+
+  // Explicit check of resolveAnkiTargetBlock when index matches expectedCurrent
+  assert.equal(
+    resolveAnkiTargetBlock(batchParsed, {
+      index: 2,
+      ankiId: 1002,
+      expectedCurrent: "Original block 2."
+    })?.index,
+    2
+  );
+});
+
+test("v3.3.1 post-processor line matching and opt-in selectionPopover default", () => {
+  const b1 = formatMarginCallout({ index: 1, title: "Same Title", current: "First note." });
+  const b2 = formatMarginCallout({ index: 2, title: "Same Title", current: "Second note.", ankiId: 888 });
+  const md = `Paragraph A\n\n${b1}\n\nParagraph B\n\n${b2}\n`;
+  const blocks = parseMarginBlocks(md);
+
+  assert.equal(findMarginBlockAtLine(blocks, blocks[0].startLine)?.index, 1);
+  assert.equal(findMarginBlockAtLine(blocks, blocks[1].endLine)?.ankiId, 888);
+  assert.equal(findMarginBlockAtLine(blocks, 0), undefined);
+  assert.deepEqual(
+    findMarginBlocksInRange(blocks, blocks[1].startLine, blocks[1].endLine).map((b) => b.index),
+    [2]
+  );
+
+  assert.equal(DEFAULT_SETTINGS.selectionPopover, false);
+});
+
 

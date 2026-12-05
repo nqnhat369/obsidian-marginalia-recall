@@ -16,6 +16,7 @@ export interface MarginaliaSettings {
   sighCount: number;
   enforceChapterGate: boolean;
   ankiSelectiveSync: boolean;
+  selectionPopover: boolean;
   unlockedChapters: Record<string, number>;
 }
 
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: MarginaliaSettings = {
   sighCount: 3,
   enforceChapterGate: false,
   ankiSelectiveSync: true,
+  selectionPopover: false,
   unlockedChapters: {}
 };
 
@@ -263,11 +265,52 @@ export function formatMarginCallout(input: FormatMarginInput): string {
   return lines.join("\n");
 }
 
-export function updateMarginBlockAnkiId(markdown: string, blockIndex: number, ankiId: number): string {
-  const blocks = parseMarginBlocks(markdown);
-  const target = blocks.find((b) => b.index === blockIndex);
-  if (!target) return markdown;
+export function findMarginBlockAtLine(blocks: MarginBlock[], line: number): MarginBlock | undefined {
+  return blocks.find((b) => line >= b.startLine && line <= b.endLine);
+}
 
+export function findMarginBlocksInRange(
+  blocks: MarginBlock[],
+  lineStart: number,
+  lineEnd: number
+): MarginBlock[] {
+  return blocks.filter((b) => b.startLine <= lineEnd && b.endLine >= lineStart);
+}
+
+export interface AnkiIdUpdate {
+  index: number;
+  ankiId: number;
+  expectedCurrent?: string;
+  previousAnkiId?: number;
+}
+
+export function resolveAnkiTargetBlock(
+  blocks: MarginBlock[],
+  update: AnkiIdUpdate
+): MarginBlock | undefined {
+  if (update.previousAnkiId) {
+    const byId = blocks.filter((b) => b.ankiId === update.previousAnkiId);
+    if (byId.length === 1) return byId[0];
+  }
+
+  if (update.expectedCurrent === undefined) {
+    return blocks.find((b) => b.index === update.index);
+  }
+
+  const atIndex = blocks.find((b) => b.index === update.index);
+  if (atIndex && atIndex.current === update.expectedCurrent) {
+    return atIndex;
+  }
+
+  const candidates = blocks.filter(
+    (b) =>
+      b.current === update.expectedCurrent &&
+      (!b.ankiId || b.ankiId === update.previousAnkiId)
+  );
+  return candidates.length === 1 ? candidates[0] : undefined;
+}
+
+function writeAnkiIdToBlock(markdown: string, target: MarginBlock, ankiId: number): string {
   const lines = markdown.split(/\r?\n/);
   const slice = lines.slice(target.startLine, target.endLine + 1);
   let replaced = false;
@@ -286,6 +329,41 @@ export function updateMarginBlockAnkiId(markdown: string, blockIndex: number, an
 
   lines.splice(target.startLine, target.endLine - target.startLine + 1, ...updatedSlice);
   return lines.join("\n");
+}
+
+export function updateMarginBlockAnkiId(
+  markdown: string,
+  blockIndex: number,
+  ankiId: number,
+  options: { expectedCurrent?: string; previousAnkiId?: number } = {}
+): string {
+  const blocks = parseMarginBlocks(markdown);
+  const target = resolveAnkiTargetBlock(blocks, {
+    index: blockIndex,
+    ankiId,
+    expectedCurrent: options.expectedCurrent,
+    previousAnkiId: options.previousAnkiId
+  });
+  if (!target) return markdown;
+  return writeAnkiIdToBlock(markdown, target, ankiId);
+}
+
+export function applyAnkiIdUpdates(
+  markdown: string,
+  updates: AnkiIdUpdate[]
+): { text: string; skipped: AnkiIdUpdate[] } {
+  let text = markdown;
+  const skipped: AnkiIdUpdate[] = [];
+  for (const update of updates) {
+    const blocks = parseMarginBlocks(text);
+    const target = resolveAnkiTargetBlock(blocks, update);
+    if (!target) {
+      skipped.push(update);
+      continue;
+    }
+    text = writeAnkiIdToBlock(text, target, update.ankiId);
+  }
+  return { text, skipped };
 }
 
 export function detectPaperBookNote(markdown: string, margins: MarginBlock[]): boolean {
@@ -769,16 +847,16 @@ export function validateMarginDraft(d: MarginDraft): { field: "cumulative" | "cu
   if (!d.current.trim()) return { field: "current", message: "Write at least one summary sentence first." };
   if (!d.strict) return null;
   if (d.needsCumulative && !d.cumulative.trim()) {
-    return { field: "cumulative", message: "Strict Kaplan Mode: write Sentence 1 merging all prior paragraphs." };
+    return { field: "cumulative", message: "Strict Kaplan mode: write Sentence 1 merging all prior paragraphs." };
   }
   if (d.needsCumulative && countSentences(d.cumulative) > 1) {
-    return { field: "cumulative", message: "Strict Kaplan Mode: Sentence 1 must be a single sentence." };
+    return { field: "cumulative", message: "Strict Kaplan mode: Sentence 1 must be a single sentence." };
   }
   if (countSentences(d.current) > 1) {
-    return { field: "current", message: "Strict Kaplan Mode: condense the current paragraph into a single sentence." };
+    return { field: "current", message: "Strict Kaplan mode: condense the current paragraph into a single sentence." };
   }
   if (d.sourceParagraph && computeCopyOverlap(d.current, d.sourceParagraph) >= COPY_THRESHOLD) {
-    return { field: "current", message: "Strict Kaplan Mode: too closely copied—rephrase in your own words." };
+    return { field: "current", message: "Strict Kaplan mode: too closely copied—rephrase in your own words." };
   }
   return null;
 }

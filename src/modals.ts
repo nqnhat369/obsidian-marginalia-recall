@@ -297,6 +297,7 @@ export class FocusSessionModal extends Modal {
 export interface CaptureModalOptions {
   strictKaplan?: boolean;
   sourceParagraph?: string;
+  sourceFromSelection?: boolean;
 }
 
 // ─── Strategy 2: Editorial Marginalia Capture Modal (Jeffrey Kaplan v3.1) ───
@@ -338,6 +339,13 @@ export class AddMarginaliaModal extends Modal {
         ? `Merge the 2 prior ideas into ONE sentence (leave details out, decide what connects them), then summarize Paragraph ${nextIndex} in ONE sentence.`
         : "Summarize in your own words (1 sentence)—copying text skips semantic processing."
     );
+
+    if (this.options.sourceFromSelection && sourceParagraph) {
+      const srcChip = contentEl.createDiv({ cls: "mr-source-chip" });
+      srcChip.createSpan({
+        text: `Source: selection (${countWords(sourceParagraph)} words)`
+      });
+    }
 
     // Accessible focusable error summary
     const errorBanner = contentEl.createDiv({ cls: "mr-error-summary mr-hidden" });

@@ -23,12 +23,23 @@ export async function pingAnkiConnect(url: string): Promise<number> {
   return invokeAnki<number>(url, "version");
 }
 
+export async function ensureDeck(
+  url: string,
+  deckName: string,
+  ensuredDecks: Set<string> = new Set()
+): Promise<void> {
+  if (ensuredDecks.has(deckName)) return;
+  await invokeAnki(url, "createDeck", { deck: deckName });
+  ensuredDecks.add(deckName);
+}
+
 export async function syncCardToAnki(
   url: string,
-  input: AnkiCardPayloadInput
+  input: AnkiCardPayloadInput,
+  ensuredDecks: Set<string> = new Set()
 ): Promise<{ ankiId: number; created: boolean }> {
   const card = buildAnkiCard(input);
-  await invokeAnki(url, "createDeck", { deck: card.deckName });
+  await ensureDeck(url, card.deckName, ensuredDecks);
 
   const fields: Record<string, string> = {
     [input.frontField]: card.frontHtml,

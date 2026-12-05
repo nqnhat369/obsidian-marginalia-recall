@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, Platform, PluginSettingTab, Setting } from "obsidian";
 import type MarginaliaRecallPlugin from "./main";
 import { pingAnkiConnect } from "./anki";
 
@@ -14,9 +14,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "Marginalia Recall — Settings" });
-
-    containerEl.createEl("h3", { text: "Margin capture interface" });
+    new Setting(containerEl).setName("Margin capture").setHeading();
     new Setting(containerEl)
       .setName("Capture mode for [!margin] notes")
       .setDesc("Default is Popup. Choose 'Right sidebar' to take margin notes without covering the text, or 'Auto' (Desktop: Right sidebar • Mobile: Popup).")
@@ -33,8 +31,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Strict Kaplan Mode")
-      .setDesc("By default, 1-sentence and copy-paste checks show a soft amber nudge. Enable Strict Mode to block saving >1 sentence, >60% source copy overlap, or skipping the cumulative rollup from Paragraph 3+.")
+      .setName("Strict Kaplan mode")
+      .setDesc("By default, 1-sentence and copy-paste checks show a soft amber nudge. Enable strict mode to block saving >1 sentence, >60% source copy overlap, or skipping the cumulative rollup from paragraph 3+.")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.strictKaplanMode).onChange(async (v) => {
           this.plugin.settings.strictKaplanMode = v;
@@ -43,7 +41,20 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    containerEl.createEl("h3", { text: "1. Focus Session (Attention preparation)" });
+    if (!Platform.isMobile) {
+      new Setting(containerEl)
+        .setName("Selection popover")
+        .setDesc("Show a minimal '+ Margin' pill near text selections of 20+ characters in the editor (desktop only).")
+        .addToggle((tg) =>
+          tg.setValue(this.plugin.settings.selectionPopover).onChange(async (v) => {
+            this.plugin.settings.selectionPopover = v;
+            await this.plugin.saveSettings();
+            this.plugin.refreshSelectionPopover();
+          })
+        );
+    }
+
+    new Setting(containerEl).setName("1. Focus session").setHeading();
     new Setting(containerEl)
       .setName("Visual gaze duration (seconds)")
       .setDesc("Default 60 seconds of fixed-point visual focus before reading.")
@@ -70,9 +81,9 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    containerEl.createEl("h3", { text: "2. Book / Chapter / Part structure (Frontmatter)" });
+    new Setting(containerEl).setName("2. Book structure (frontmatter)").setHeading();
     new Setting(containerEl)
-      .setName("Enable Chapter Chain Gate")
+      .setName("Enable chapter chain gate")
       .setDesc("Require recalling prior chapters before unlocking the next chapter in Library view.")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.enforceChapterGate).onChange(async (v) => {
@@ -93,7 +104,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName("Chapter & Part frontmatter keys")
+      .setName("Chapter & part frontmatter keys")
       .setDesc("Defaults: `chapter` and `part`")
       .addText((t) =>
         t.setValue(this.plugin.settings.chapterField).onChange(async (v) => {
@@ -108,7 +119,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    containerEl.createEl("h3", { text: "3. Anki Sync (AnkiConnect)" });
+    new Setting(containerEl).setName("3. Anki sync (AnkiConnect)").setHeading();
     new Setting(containerEl)
       .setName("AnkiConnect URL")
       .setDesc("Keep Anki Desktop running with the AnkiConnect add-on installed (code: 2055492159).")

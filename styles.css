@@ -1348,6 +1348,69 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   color: var(--mr-accent);
 }
 
+/* ─── Selection Popover Pill & Selection Source Chip ─── */
+.mr-selection-pill {
+  position: fixed;
+  left: var(--mr-pill-x, 0px);
+  top: var(--mr-pill-y, 0px);
+  z-index: var(--layer-popover, 60);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  background: var(--mr-accent);
+  color: var(--mr-accent-fg);
+  border: none;
+  border-radius: var(--mr-radius-pill);
+  font-size: 0.78em;
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: var(--mr-shadow-hud);
+  cursor: pointer;
+  transition: background var(--mr-duration) var(--mr-ease), transform var(--mr-duration) var(--mr-ease);
+}
+
+.mr-selection-pill:hover {
+  background: var(--mr-accent-hover);
+}
+
+.mr-selection-pill .mr-btn-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mr-source-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mr-space-2);
+  padding: 4px 8px;
+  margin-bottom: var(--mr-space-2);
+  border-radius: var(--mr-radius-sm);
+  border: 1px solid var(--mr-border-accent);
+  background: var(--mr-paper-bg);
+  color: var(--mr-accent);
+  font-size: 0.78em;
+  font-weight: 500;
+}
+
+.mr-source-chip-clear {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--mr-accent);
+  font-size: 1.15em;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+  border-radius: var(--mr-radius-sm);
+}
+
+.mr-source-chip-clear:hover {
+  background: rgba(180, 83, 9, 0.12);
+}
+
 /* ─── Accessibility: WCAG 2.2 Focus Rings & Reduced Motion ─── */
 .mr-sidebar button:focus-visible,
 .mr-sidebar input:focus-visible,
@@ -1359,7 +1422,9 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 .mr-modal summary:focus-visible,
 .mr-error-summary:focus-visible,
 .mr-fog-hud button:focus-visible,
-.mr-fog-target:focus-visible {
+.mr-fog-target:focus-visible,
+.mr-selection-pill:focus-visible,
+.mr-source-chip-clear:focus-visible {
   outline: 2px solid var(--mr-accent) !important;
   outline-offset: 2px !important;
 }
@@ -1373,6 +1438,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   .mr-seg-btn,
   .mr-timeline-card,
   .mr-hud-btn,
+  .mr-selection-pill,
   body.mr-fog-of-war .mr-fog-target {
     transition: none !important;
   }

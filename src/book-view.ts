@@ -22,6 +22,11 @@ import { attachAutoGrow, renderSymbolPicker } from "./modals";
 export const BOOK_VIEW_TYPE = "marginalia-recall-book-view";
 export type SidebarTab = "margin" | "library";
 
+export interface PendingMarginSource {
+  path: string;
+  text: string;
+}
+
 interface PadDraft {
   symbol?: MarginSymbol;
   title?: string;
@@ -39,6 +44,7 @@ export class BookLibraryView extends ItemView {
   private searchQuery = "";
   private expandedChapters = new Set<string>();
   private drafts = new Map<string, PadDraft>();
+  private pendingSource: PendingMarginSource | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: MarginaliaRecallPlugin) {
     super(leaf);
@@ -61,9 +67,16 @@ export class BookLibraryView extends ItemView {
     await this.render();
   }
 
-  async setTab(tab: SidebarTab, focusInput = false): Promise<void> {
+  async setTab(
+    tab: SidebarTab,
+    focusInput = false,
+    pendingSource?: PendingMarginSource | null
+  ): Promise<void> {
     this.activeTab = tab;
     this.focusPending = focusInput;
+    if (pendingSource !== undefined) {
+      this.pendingSource = pendingSource;
+    }
     await this.render();
   }
 
@@ -180,7 +193,15 @@ export class BookLibraryView extends ItemView {
     const nextIndex = blocks.length + 1;
     const needsCumulative = blocks.length >= 2;
     const strict = this.plugin.settings.strictKaplanMode;
-    const sourceParagraph = await this.plugin.getPrecedingParagraphForFile(file);
+    if (this.pendingSource && this.pendingSource.path !== file.path) {
+      this.pendingSource = null;
+    }
+    const usingSelection = Boolean(
+      this.pendingSource && this.pendingSource.path === file.path && this.pendingSource.text
+    );
+    const sourceParagraph = usingSelection
+      ? this.pendingSource!.text
+      : await this.plugin.getPrecedingParagraphForFile(file);
     const mergePair = getMergePair(blocks);
     const syncedCount = blocks.filter((b) => Boolean(b.ankiId)).length;
 
@@ -239,6 +260,23 @@ export class BookLibraryView extends ItemView {
       cls: "mr-kicker-text",
       text: `New Margin Note • Paragraph ${nextIndex}${strict ? " (Strict)" : ""}`
     });
+
+    if (usingSelection) {
+      const srcChip = composer.createDiv({ cls: "mr-source-chip" });
+      srcChip.createSpan({
+        text: `Source: selection (${countWords(sourceParagraph)} words)`
+      });
+      const clearBtn = srcChip.createEl("button", {
+        cls: "mr-source-chip-clear",
+        text: "×"
+      });
+      clearBtn.setAttr("type", "button");
+      clearBtn.setAttr("aria-label", "Clear selection source");
+      clearBtn.addEventListener("click", () => {
+        this.pendingSource = null;
+        void this.render();
+      });
+    }
 
     const draft: PadDraft = this.drafts.get(file.path) ?? {
       cumulative: "",
@@ -418,6 +456,7 @@ export class BookLibraryView extends ItemView {
         question: qInput.value
       });
       this.drafts.delete(file.path);
+      this.pendingSource = null;
       await this.plugin.insertMarginaliaIntoFile(file, callout);
       this.focusPending = true;
       await this.render();
