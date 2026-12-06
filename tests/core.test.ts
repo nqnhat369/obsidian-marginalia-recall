@@ -16,6 +16,7 @@ import {
   extractTimestamp,
   filterDigestBySymbol,
   filterLibraryIndex,
+  findInsertLineAfterSnippet,
   findMarginBlockAtLine,
   findMarginBlocksInRange,
   formatDigestMarkdown,
@@ -28,6 +29,7 @@ import {
   parseMarginBlocks,
   parseMarginSymbol,
   pickPopQuizItem,
+  replaceMarginBlock,
   resolveAnkiTargetBlock,
   resolveCaptureMode,
   shouldSyncToAnki,
@@ -552,7 +554,110 @@ test("v3.3.1 post-processor line matching, Source-mode [!margin] detection, and 
   assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 8, 8), false);
 
   assert.equal(DEFAULT_SETTINGS.selectionPopover, false);
+  assert.equal(DEFAULT_SETTINGS.enforceChapterGateVaultWide, false);
 });
+
+test("v3.4.0 WP1: Vietnamese copy overlap (bigrams + stopwords), closing-quote sentences, and multi-line callouts", () => {
+  const vnSource =
+    "Đọc sâu giúp não ghi nhớ kiến thức bền vững hơn nhiều so với việc đọc lướt thụ động qua từng trang sách.";
+  const vnCopied = "Đọc sâu giúp não ghi nhớ kiến thức bền vững hơn việc đọc lướt thụ động.";
+  const vnRephrased = "Muốn giữ lại ý chính lâu dài thì phải chủ động tóm tắt thay vì chỉ nhìn mặt chữ.";
+  assert.ok(computeCopyOverlap(vnCopied, vnSource) >= 0.6);
+  assert.ok(computeCopyOverlap(vnRephrased, vnSource) < 0.6);
+  assert.equal(computeCopyOverlap("Ngắn quá", vnSource), 0);
+
+  // Closing quotes/parens + Vietnamese abbreviations (v.v., stt., tức., đ., q.) + decimals
+  assert.equal(countSentences("Tác giả liệt kê sách, bút, v.v. với giá 3.14 đ. mỗi món."), 1);
+  assert.equal(countSentences('Anh nói: "Mình đọc xong rồi." Câu thứ hai bắt đầu ngay sau đó.'), 2);
+  assert.equal(countSentences("Xem mục (stt. 2, q. 1) để đối chiếu."), 1);
+
+  // Multi-line continuation inside > [!margin] + ignore fenced code block examples
+  const multiMd = [
+    "```markdown",
+    "> [!margin] Example inside code fence",
+    "> - **Current:** Must be ignored by parser.",
+    "```",
+    "",
+    "> [!margin] ★ Paragraph 2",
+    "> - **Current:** Dòng đầu của câu tóm tắt",
+    "> nối tiếp sang dòng thứ hai mượt mà.",
+    "> - **Example:** Ví dụ thực tế kéo dài",
+    "> qua dòng hai",
+    "> và dòng ba.",
+    "> %%anki:445566%%"
+  ].join("\n");
+
+  const blocks = parseMarginBlocks(multiMd);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].symbol, "★");
+  assert.equal(
+    blocks[0].current,
+    "Dòng đầu của câu tóm tắt nối tiếp sang dòng thứ hai mượt mà."
+  );
+  assert.equal(blocks[0].example, "Ví dụ thực tế kéo dài qua dòng hai và dòng ba.");
+  assert.equal(blocks[0].ankiId, 445566);
+});
+
+test("v3.4.0 WP2 & WP3: Reading-View findInsertLineAfterSnippet and replaceMarginBlock preserving %%anki:<id>%%", () => {
+  const doc = [
+    "---",
+    'book: "[[Outliers]]"',
+    "chapter: 2",
+    "---",
+    "# Chapter 2",
+    "",
+    "Bill Gates had **rare early access** to a [[Time-sharing|time-sharing terminal]] at *Lakeside School*.",
+    "",
+    formatMarginCallout({
+      index: 1,
+      symbol: "★",
+      current: "Early terminal access gave Gates thousands of practice hours.",
+      ankiId: 778899
+    }),
+    "",
+    "Second paragraph with plain text that appears once.",
+    "",
+    "Repeated line.",
+    "",
+    "Repeated line."
+  ].join("\n");
+
+  // Matches rendered Reading-View text even when source has **bold**, *italic*, and [[wikilink|alias]]
+  const lineAfterFirst = findInsertLineAfterSnippet(
+    doc,
+    "rare early access to a time-sharing terminal at Lakeside School"
+  );
+  assert.equal(lineAfterFirst, 6);
+
+  // Ambiguous duplicate paragraph returns null so caller falls back safely
+  assert.equal(findInsertLineAfterSnippet(doc, "Repeated line."), null);
+  // Margin callout text itself is ignored as an anchor target
+  assert.equal(findInsertLineAfterSnippet(doc, "Early terminal access gave Gates"), null);
+
+  // replaceMarginBlock updates text & symbol while keeping hidden %%anki:778899%% intact even if omitted
+  const edited = replaceMarginBlock(
+    doc,
+    1,
+    {
+      index: 1,
+      title: "Paragraph 1 (Edited)",
+      symbol: "→",
+      current: "Gates logged thousands of hours thanks to Lakeside's terminal.",
+      example: "8th-grade computer club."
+    },
+    { expectedCurrent: "Early terminal access gave Gates thousands of practice hours." }
+  );
+
+  const reparsed = parseMarginBlocks(edited);
+  assert.equal(reparsed.length, 1);
+  assert.equal(reparsed[0].symbol, "→");
+  assert.equal(reparsed[0].title, "Paragraph 1 (Edited)");
+  assert.equal(reparsed[0].current, "Gates logged thousands of hours thanks to Lakeside's terminal.");
+  assert.equal(reparsed[0].example, "8th-grade computer club.");
+  assert.equal(reparsed[0].ankiId, 778899);
+  assert.equal((edited.match(/%%anki:778899%%/g) ?? []).length, 1);
+});
+
 
 
 

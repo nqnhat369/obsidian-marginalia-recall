@@ -45,6 +45,7 @@ export class BookLibraryView extends ItemView {
   private expandedChapters = new Set<string>();
   private drafts = new Map<string, PadDraft>();
   private pendingSource: PendingMarginSource | null = null;
+  private renderSeq = 0;
 
   constructor(leaf: WorkspaceLeaf, plugin: MarginaliaRecallPlugin) {
     super(leaf);
@@ -81,6 +82,7 @@ export class BookLibraryView extends ItemView {
   }
 
   async render(): Promise<void> {
+    const seq = ++this.renderSeq;
     const container = this.containerEl.children[1] as HTMLElement;
     container.empty();
     container.addClass("mr-sidebar");
@@ -111,7 +113,6 @@ export class BookLibraryView extends ItemView {
       "Toggle Fog of War active recall mode",
       () => {
         this.plugin.toggleFogOfWar();
-        void this.render();
       }
     );
     fogBtn.setAttr("aria-pressed", String(this.plugin.isFogActive()));
@@ -169,14 +170,14 @@ export class BookLibraryView extends ItemView {
     panel.setAttr("role", "tabpanel");
 
     if (this.activeTab === "margin") {
-      await this.renderMarginPad(panel);
+      await this.renderMarginPad(panel, seq);
       return;
     }
 
-    await this.renderLibrary(panel);
+    await this.renderLibrary(panel, seq);
   }
 
-  private async renderMarginPad(container: HTMLElement): Promise<void> {
+  private async renderMarginPad(container: HTMLElement, seq: number): Promise<void> {
     const file = this.plugin.getTargetMarkdownFile();
     if (!file) {
       this.renderEmptyCard(
@@ -189,6 +190,7 @@ export class BookLibraryView extends ItemView {
     }
 
     const raw = await this.app.vault.cachedRead(file);
+    if (seq !== this.renderSeq) return;
     const blocks = parseMarginBlocks(raw);
     const nextIndex = blocks.length + 1;
     const needsCumulative = blocks.length >= 2;
@@ -202,6 +204,7 @@ export class BookLibraryView extends ItemView {
     const sourceParagraph = usingSelection
       ? this.pendingSource!.text
       : await this.plugin.getPrecedingParagraphForFile(file);
+    if (seq !== this.renderSeq) return;
     const mergePair = getMergePair(blocks);
     const syncedCount = blocks.filter((b) => Boolean(b.ankiId)).length;
 
@@ -218,8 +221,9 @@ export class BookLibraryView extends ItemView {
     if (blocks.length > 0) {
       const timeline = container.createDiv({ cls: "mr-timeline" });
       for (const b of blocks) {
-        const item = timeline.createEl("button", { cls: "mr-timeline-card" });
-        item.setAttr("type", "button");
+        const item = timeline.createDiv({ cls: "mr-timeline-card" });
+        item.setAttr("role", "button");
+        item.setAttr("tabindex", "0");
         item.setAttr("aria-label", `Jump to ${b.title}`);
 
         const head = item.createDiv({ cls: "mr-timeline-head" });
@@ -228,13 +232,24 @@ export class BookLibraryView extends ItemView {
           titleWrap.createSpan({ cls: "mr-sym-badge", text: b.symbol });
         }
         titleWrap.createSpan({ cls: "mr-timeline-tag", text: b.title });
+
+        const rightMeta = head.createDiv({ cls: "mr-item-actions" });
         if (b.ankiId) {
-          const syncBadge = head.createSpan({ cls: "mr-anki-chip" });
+          const syncBadge = rightMeta.createSpan({ cls: "mr-anki-chip" });
           const checkIcon = syncBadge.createSpan({ cls: "mr-btn-icon" });
           checkIcon.setAttr("aria-hidden", "true");
           setIcon(checkIcon, "check");
           syncBadge.createSpan({ text: "Anki" });
         }
+        const editBtn = rightMeta.createEl("button", { cls: "mr-mini-btn mr-icon-mini-btn" });
+        editBtn.setAttr("type", "button");
+        editBtn.setAttr("aria-label", "Edit margin note");
+        editBtn.setAttr("title", "Edit margin note");
+        setIcon(editBtn, "pencil");
+        editBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          void this.plugin.openEditMarginaliaModal(file, b);
+        });
 
         if (b.cumulative) {
           item.createDiv({ cls: "mr-timeline-cum", text: `Rollup: ${b.cumulative}` });
@@ -247,13 +262,21 @@ export class BookLibraryView extends ItemView {
           item.createDiv({ cls: "mr-timeline-ref", text: b.reflection });
         }
 
-        item.addEventListener("click", () => {
+        const jump = () => {
           void this.plugin.jumpToLineInFile(file, b.startLine);
+        };
+        item.addEventListener("click", jump);
+        item.addEventListener("keydown", (ev: KeyboardEvent) => {
+          if (ev.target !== item) return;
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            jump();
+          }
         });
       }
     }
 
-    // Editorial Capture Composer (Kaplan v3.3)
+    // Editorial Capture Composer (Kaplan v3.4)
     const composer = container.createDiv({ cls: "mr-composer-card" });
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
     compHead.createSpan({
@@ -276,6 +299,12 @@ export class BookLibraryView extends ItemView {
         this.pendingSource = null;
         void this.render();
       });
+    } else if (sourceParagraph) {
+      const previewEl = composer.createDiv({
+        cls: "mr-source-preview",
+        text: sourceParagraph
+      });
+      previewEl.setAttr("title", "Source paragraph used for anti-copy check");
     }
 
     const draft: PadDraft = this.drafts.get(file.path) ?? {
@@ -455,9 +484,10 @@ export class BookLibraryView extends ItemView {
         reflection: refInput.value,
         question: qInput.value
       });
+      const snippetForAnchor = usingSelection ? sourceParagraph : undefined;
       this.drafts.delete(file.path);
       this.pendingSource = null;
-      await this.plugin.insertMarginaliaIntoFile(file, callout);
+      await this.plugin.insertMarginaliaIntoFile(file, callout, snippetForAnchor);
       this.focusPending = true;
       await this.render();
     };
@@ -488,8 +518,14 @@ export class BookLibraryView extends ItemView {
     }
   }
 
-  private async renderLibrary(container: HTMLElement): Promise<void> {
+  hasFocusedComposerInput(): boolean {
+    const active = document.activeElement;
+    return Boolean(active && this.containerEl.contains(active) && (active.tagName === "TEXTAREA" || active.tagName === "INPUT"));
+  }
+
+  private async renderLibrary(container: HTMLElement, seq: number): Promise<void> {
     const fullLibrary = await this.plugin.scanLibrary();
+    if (seq !== this.renderSeq) return;
 
     if (fullLibrary.books.length === 0 && fullLibrary.standalone.length === 0) {
       this.renderEmptyCard(

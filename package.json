@@ -1,6 +1,6 @@
 {
   "name": "marginalia-recall",
-  "version": "3.3.1",
+  "version": "3.4.0",
   "description": "Deep reading & active recall Obsidian plugin: Focus Session, Kaplan progressive marginalia, Fog of War, Chapter Chain Gate, and AnkiConnect sync.",
   "private": true,
   "type": "module",

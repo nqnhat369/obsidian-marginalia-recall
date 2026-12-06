@@ -298,6 +298,8 @@ export interface CaptureModalOptions {
   strictKaplan?: boolean;
   sourceParagraph?: string;
   sourceFromSelection?: boolean;
+  initialBlock?: MarginBlock;
+  onSubmitPayload?: (payload: FormatMarginInput) => void;
 }
 
 // ─── Strategy 2: Editorial Marginalia Capture Modal (Jeffrey Kaplan v3.1) ───
@@ -324,17 +326,19 @@ export class AddMarginaliaModal extends Modal {
     contentEl.empty();
     contentEl.addClass("mr-modal");
 
-    const nextIndex = this.priorBlocks.length + 1;
-    const needsCumulative = this.priorBlocks.length >= 2;
+    const initial = this.options.initialBlock;
+    const isEditing = Boolean(initial);
+    const nextIndex = initial ? initial.index : this.priorBlocks.length + 1;
+    const needsCumulative = this.priorBlocks.length >= 2 || Boolean(initial?.cumulative);
     const strict = Boolean(this.options.strictKaplan);
     const sourceParagraph = this.options.sourceParagraph ?? "";
     const mergePair = getMergePair(this.priorBlocks);
 
     createModalHeader(
       contentEl,
-      "feather",
+      isEditing ? "pencil" : "feather",
       `Strategy 2 • Jeffrey Kaplan Method${strict ? " (Strict)" : ""}`,
-      `Margin Note — Paragraph ${nextIndex}`,
+      isEditing ? `Edit Margin Note — Paragraph ${nextIndex}` : `Margin Note — Paragraph ${nextIndex}`,
       needsCumulative
         ? `Merge the 2 prior ideas into ONE sentence (leave details out, decide what connects them), then summarize Paragraph ${nextIndex} in ONE sentence.`
         : "Summarize in your own words (1 sentence)—copying text skips semantic processing."
@@ -383,10 +387,10 @@ export class AddMarginaliaModal extends Modal {
     const form = contentEl.createDiv({ cls: "mr-editorial-form" });
 
     // Quick Margin Symbol Picker (★ Core, ? Verify, ! Insight, → Action, e.g. Example)
-    let selectedSymbol: MarginSymbol | undefined;
+    let selectedSymbol: MarginSymbol | undefined = initial?.symbol;
     const symWrap = form.createDiv({ cls: "mr-symbol-wrap" });
     symWrap.createSpan({ cls: "mr-field-label", text: "Quick margin symbol (optional — scan in 10s later)" });
-    renderSymbolPicker(symWrap, undefined, (sym) => {
+    renderSymbolPicker(symWrap, initial?.symbol, (sym) => {
       selectedSymbol = sym;
     });
 
@@ -402,7 +406,7 @@ export class AddMarginaliaModal extends Modal {
       type: "text"
     });
     titleInput.id = "mr-input-title";
-    titleInput.value = defaultLocationLabel(nextIndex, sourceParagraph);
+    titleInput.value = initial?.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
     titleInput.placeholder = "e.g. Paragraph 3, 07:45, Page 72";
 
     const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
@@ -429,7 +433,7 @@ export class AddMarginaliaModal extends Modal {
       const cumHead = cumGroup.createDiv({ cls: "mr-field-head" });
       const cumLabel = cumHead.createEl("label", {
         cls: "mr-field-label",
-        text: `Sentence 1 • Cumulative Rollup 1–${nextIndex - 1}${strict ? " (Required)" : ""}`
+        text: `Sentence 1 • Cumulative Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " (Required)" : ""}`
       });
       cumLabel.setAttr("for", "mr-input-cum");
       const cumCoach = cumHead.createSpan({ cls: "mr-word-counter", text: "0 words" });
@@ -437,9 +441,11 @@ export class AddMarginaliaModal extends Modal {
       cumInput = cumGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
       cumInput.id = "mr-input-cum";
       cumInput.rows = 2;
+      cumInput.value = initial?.cumulative ?? "";
       cumInput.placeholder =
         "Fuse everything above into ONE sentence—drop minor details and keep the core connection...";
       attachAutoGrow(cumInput);
+      if (cumInput.value) updateCoach(cumCoach, cumInput.value, false);
       cumInput.addEventListener("input", () => {
         updateCoach(cumCoach, cumInput!.value, false);
         cumGroup?.removeClass("has-error");
@@ -462,10 +468,12 @@ export class AddMarginaliaModal extends Modal {
     const curInput = curGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
     curInput.id = "mr-input-current";
     curInput.rows = 2;
+    curInput.value = initial?.current ?? "";
     curInput.placeholder =
       "Rephrase the central idea of this paragraph in ONE sentence of your own words...";
     curInput.setAttr("aria-describedby", "mr-current-error");
     attachAutoGrow(curInput);
+    if (curInput.value) updateCoach(curCoach, curInput.value, true);
 
     const curInlineErr = curGroup.createDiv({
       cls: "mr-inline-error mr-hidden"
@@ -493,6 +501,7 @@ export class AddMarginaliaModal extends Modal {
     const exInput = exGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
     exInput.id = "mr-input-example";
     exInput.rows = 2;
+    exInput.value = initial?.example ?? "";
     exInput.placeholder =
       "Kaplan's 'Sand' trick: invent 1 real-life example (e.g. beach sand is scarce for glass & sandboxes) to lock this idea in for years...";
     attachAutoGrow(exInput);
@@ -506,6 +515,7 @@ export class AddMarginaliaModal extends Modal {
     const refInput = refGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
     refInput.id = "mr-input-ref";
     refInput.rows = 2;
+    refInput.value = initial?.reflection ?? "";
     refInput.placeholder = "Agree or disagree? Connect this idea to another book or experience...";
     attachAutoGrow(refInput);
 
@@ -518,6 +528,7 @@ export class AddMarginaliaModal extends Modal {
     const qInput = qGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
     qInput.id = "mr-input-q";
     qInput.rows = 2;
+    qInput.value = initial?.question ?? "";
     qInput.placeholder = "e.g. What is economics? (Forces active recall in Pop Quiz & Anki)";
     attachAutoGrow(qInput);
 
@@ -545,7 +556,7 @@ export class AddMarginaliaModal extends Modal {
       const err = validateMarginDraft({
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
-        needsCumulative,
+        needsCumulative: this.priorBlocks.length >= 2,
         strict,
         sourceParagraph
       });
@@ -563,8 +574,10 @@ export class AddMarginaliaModal extends Modal {
         current: curInput.value,
         example: exInput.value,
         reflection: refInput.value,
-        question: qInput.value
+        question: qInput.value,
+        ankiId: initial?.ankiId
       };
+      this.options.onSubmitPayload?.(payload);
       this.onSubmit(formatMarginCallout(payload));
       this.close();
     };
@@ -583,7 +596,10 @@ export class AddMarginaliaModal extends Modal {
     });
 
     const footer = contentEl.createDiv({ cls: "mr-modal-footer" });
-    footer.createSpan({ cls: "mr-kbd-hint", text: "Tip: Press Ctrl/Cmd + Enter to insert" });
+    footer.createSpan({
+      cls: "mr-kbd-hint",
+      text: isEditing ? "Tip: Press Ctrl/Cmd + Enter to update" : "Tip: Press Ctrl/Cmd + Enter to insert"
+    });
 
     const actions = footer.createDiv({ cls: "mr-modal-actions" });
     const cancelBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Cancel" });
@@ -592,12 +608,12 @@ export class AddMarginaliaModal extends Modal {
 
     const saveBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: "Insert [!margin]"
+      text: isEditing ? "Update [!margin]" : "Insert [!margin]"
     });
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", submit);
 
-    window.setTimeout(() => (cumInput ?? curInput).focus(), 30);
+    window.setTimeout(() => (isEditing ? curInput : cumInput ?? curInput).focus(), 30);
   }
 
   onClose(): void {
@@ -829,8 +845,8 @@ export class ChapterGateModal extends Modal {
 export class ReviewDigestModal extends Modal {
   private titleText: string;
   private entries: DigestEntry[];
-  private initialTab: "digest" | "quiz";
   private onJump: (notePath: string, line: number) => void;
+  private onEdit?: (entry: DigestEntry) => void;
   private activeTab: "digest" | "quiz";
   private activeSymbol: MarginSymbol | "all" = "all";
   private hideSummaries = false;
@@ -842,14 +858,15 @@ export class ReviewDigestModal extends Modal {
     titleText: string,
     entries: DigestEntry[],
     initialTab: "digest" | "quiz",
-    onJump: (notePath: string, line: number) => void
+    onJump: (notePath: string, line: number) => void,
+    onEdit?: (entry: DigestEntry) => void
   ) {
     super(app);
     this.titleText = titleText;
     this.entries = entries;
-    this.initialTab = initialTab;
     this.activeTab = initialTab;
     this.onJump = onJump;
+    this.onEdit = onEdit;
   }
 
   onOpen(): void {
@@ -997,7 +1014,20 @@ export class ReviewDigestModal extends Modal {
       }
       titleWrap.createSpan({ cls: "mr-context-tag", text: entry.block.title });
 
-      const jumpBtn = top.createEl("button", { cls: "mr-mini-btn", text: "Jump" });
+      const actionsWrap = top.createDiv({ cls: "mr-item-actions" });
+      if (this.onEdit) {
+        const editBtn = actionsWrap.createEl("button", { cls: "mr-mini-btn mr-icon-mini-btn" });
+        editBtn.setAttr("type", "button");
+        editBtn.setAttr("aria-label", "Edit margin note");
+        editBtn.setAttr("title", "Edit margin note");
+        setIcon(editBtn, "pencil");
+        editBtn.addEventListener("click", () => {
+          this.close();
+          this.onEdit?.(entry);
+        });
+      }
+
+      const jumpBtn = actionsWrap.createEl("button", { cls: "mr-mini-btn", text: "Jump" });
       jumpBtn.setAttr("type", "button");
       jumpBtn.addEventListener("click", () => {
         this.close();
@@ -1008,9 +1038,16 @@ export class ReviewDigestModal extends Modal {
         cls: `mr-digest-body${this.hideSummaries ? " is-masked" : ""}`
       });
       if (this.hideSummaries) {
+        const flipMask = () => body.toggleClass("is-masked", !body.hasClass("is-masked"));
         body.setAttr("tabindex", "0");
-        body.setAttr("title", "Click to reveal");
-        body.addEventListener("click", () => body.toggleClass("is-masked", !body.hasClass("is-masked")));
+        body.setAttr("title", "Click or press Enter/Space to reveal");
+        body.addEventListener("click", flipMask);
+        body.addEventListener("keydown", (ev: KeyboardEvent) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            flipMask();
+          }
+        });
       }
 
       if (entry.block.cumulative) {

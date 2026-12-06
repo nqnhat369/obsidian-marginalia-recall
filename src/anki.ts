@@ -6,17 +6,36 @@ interface AnkiConnectResponse<T> {
   error: string | null;
 }
 
-async function invokeAnki<T>(url: string, action: string, params: Record<string, unknown> = {}): Promise<T> {
-  const res = await requestUrl({
-    url,
-    method: "POST",
-    contentType: "application/json",
-    body: JSON.stringify({ action, version: 6, params })
+const DEFAULT_ANKI_TIMEOUT_MS = 5000;
+
+async function invokeAnki<T>(
+  url: string,
+  action: string,
+  params: Record<string, unknown> = {},
+  timeoutMs = DEFAULT_ANKI_TIMEOUT_MS
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("AnkiConnect request timed out")), timeoutMs);
   });
 
-  const data = res.json as AnkiConnectResponse<T>;
-  if (data.error) throw new Error(data.error);
-  return data.result;
+  try {
+    const res = await Promise.race([
+      requestUrl({
+        url,
+        method: "POST",
+        contentType: "application/json",
+        body: JSON.stringify({ action, version: 6, params })
+      }),
+      timeoutPromise
+    ]);
+
+    const data = res.json as AnkiConnectResponse<T>;
+    if (data.error) throw new Error(data.error);
+    return data.result;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 export async function pingAnkiConnect(url: string): Promise<number> {

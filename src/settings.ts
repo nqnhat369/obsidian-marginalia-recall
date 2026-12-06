@@ -44,7 +44,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
     if (!Platform.isMobile) {
       new Setting(containerEl)
         .setName("Selection popover")
-        .setDesc("Show a minimal '+ Margin' pill near text selections of 20+ characters in the editor (desktop only).")
+        .setDesc("Show a minimal '+ Margin' pill near text selections of 20+ characters in both editor and Reading View (desktop only).")
         .addToggle((tg) =>
           tg.setValue(this.plugin.settings.selectionPopover).onChange(async (v) => {
             this.plugin.settings.selectionPopover = v;
@@ -89,9 +89,22 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         tg.setValue(this.plugin.settings.enforceChapterGate).onChange(async (v) => {
           this.plugin.settings.enforceChapterGate = v;
           await this.plugin.saveSettings();
+          this.display();
           await this.plugin.refreshBookViews();
         })
       );
+
+    if (this.plugin.settings.enforceChapterGate) {
+      new Setting(containerEl)
+        .setName("Enforce chapter gate vault-wide")
+        .setDesc("Also prompt prior-chapter recall when opening a locked chapter from Quick Switcher, File Explorer, or links.")
+        .addToggle((tg) =>
+          tg.setValue(this.plugin.settings.enforceChapterGateVaultWide).onChange(async (v) => {
+            this.plugin.settings.enforceChapterGateVaultWide = v;
+            await this.plugin.saveSettings();
+          })
+        );
+    }
 
     new Setting(containerEl)
       .setName("Book frontmatter key")

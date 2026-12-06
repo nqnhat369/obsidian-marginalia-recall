@@ -15,6 +15,7 @@ export interface MarginaliaSettings {
   gazeSeconds: number;
   sighCount: number;
   enforceChapterGate: boolean;
+  enforceChapterGateVaultWide: boolean;
   ankiSelectiveSync: boolean;
   selectionPopover: boolean;
   unlockedChapters: Record<string, number>;
@@ -35,6 +36,7 @@ export const DEFAULT_SETTINGS: MarginaliaSettings = {
   gazeSeconds: 60,
   sighCount: 3,
   enforceChapterGate: false,
+  enforceChapterGateVaultWide: false,
   ankiSelectiveSync: true,
   selectionPopover: false,
   unlockedChapters: {}
@@ -124,6 +126,7 @@ export interface LibraryIndex {
 
 const MARGIN_HEADER_RE = /^>\s*\[!margin\][+-]?\s*(.*)$/i;
 const ANKI_ID_RE = /%%anki:(\d+)%%/;
+const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 
 // English + legacy Vietnamese labels; the colon is required so free text starting with "Q…" or "Current…" stays prose
 const labelRe = (names: string) =>
@@ -159,12 +162,28 @@ export function parsePositiveInt(raw: unknown): number | undefined {
   return undefined;
 }
 
+type MarginFieldKey = "cumulative" | "current" | "example" | "reflection" | "question";
+
 export function parseMarginBlocks(markdown: string): MarginBlock[] {
   const lines = markdown.split(/\r?\n/);
   const blocks: MarginBlock[] = [];
+  let inFence: string | null = null;
   let i = 0;
 
   while (i < lines.length) {
+    const fenceMatch = lines[i].match(FENCE_RE);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) inFence = marker;
+      else if (inFence === marker) inFence = null;
+      i++;
+      continue;
+    }
+    if (inFence) {
+      i++;
+      continue;
+    }
+
     const headerMatch = lines[i].match(MARGIN_HEADER_RE);
     if (!headerMatch) {
       i++;
@@ -178,11 +197,14 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
     const headerIdMatch = headerMatch[1].match(ANKI_ID_RE);
     if (headerIdMatch) ankiId = Number.parseInt(headerIdMatch[1], 10);
 
-    let cumulative = "";
-    let current = "";
-    let example = "";
-    let reflection = "";
-    let question = "";
+    const fields: Record<MarginFieldKey, string> = {
+      cumulative: "",
+      current: "",
+      example: "",
+      reflection: "",
+      question: ""
+    };
+    let lastField: MarginFieldKey | null = null;
     const freeLines: string[] = [];
 
     i++;
@@ -199,18 +221,32 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
         const refMatch = clean.match(LABEL_RE.reflection);
         const qMatch = clean.match(LABEL_RE.question);
 
-        if (cumMatch) cumulative = cumMatch[1].trim();
-        else if (curMatch) current = curMatch[1].trim();
-        else if (exMatch) example = exMatch[1].trim();
-        else if (refMatch) reflection = refMatch[1].trim();
-        else if (qMatch) question = qMatch[1].trim();
-        else freeLines.push(clean);
+        if (cumMatch) {
+          fields.cumulative = cumMatch[1].trim();
+          lastField = "cumulative";
+        } else if (curMatch) {
+          fields.current = curMatch[1].trim();
+          lastField = "current";
+        } else if (exMatch) {
+          fields.example = exMatch[1].trim();
+          lastField = "example";
+        } else if (refMatch) {
+          fields.reflection = refMatch[1].trim();
+          lastField = "reflection";
+        } else if (qMatch) {
+          fields.question = qMatch[1].trim();
+          lastField = "question";
+        } else if (lastField !== null) {
+          fields[lastField] = fields[lastField] ? `${fields[lastField]} ${clean}` : clean;
+        } else {
+          freeLines.push(clean);
+        }
       }
       i++;
     }
 
-    if (!current && freeLines.length > 0) {
-      current = freeLines.join(" ");
+    if (!fields.current && freeLines.length > 0) {
+      fields.current = freeLines.join(" ");
     }
 
     blocks.push({
@@ -219,11 +255,11 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
       symbol,
       startLine,
       endLine: i - 1,
-      cumulative,
-      current,
-      example: example || undefined,
-      reflection,
-      question,
+      cumulative: fields.cumulative,
+      current: fields.current,
+      example: fields.example || undefined,
+      reflection: fields.reflection,
+      question: fields.question,
       ankiId
     });
   }
@@ -677,9 +713,27 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
   return { books, standalone };
 }
 
-// ─── Jeffrey Kaplan Method Helpers (v3.1.0) ───
+// ─── Jeffrey Kaplan Method Helpers (v3.1.0 + v3.4.0 Vietnamese NLP) ───
 
-const ABBREV_RE = /\b(?:e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|st|ch|p|pp|fig|no|vol|vd|tr|ts|ths|pgs|gs|tp)\./gi;
+const ABBREV_RE =
+  /(?<!\p{L})(?:v\.v|e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|st|ch|p|pp|fig|no|vol|vd|tr|ts|ths|pgs|gs|tp|stt|tức|đ|q)\./giu;
+
+const STOPWORDS: ReadonlySet<string> = new Set([
+  // English function words
+  "the", "and", "for", "that", "this", "with", "from", "are", "was", "were", "been", "being",
+  "have", "has", "had", "not", "but", "what", "when", "where", "who", "which", "why", "how",
+  "into", "onto", "than", "then", "them", "they", "their", "there", "these", "those", "such",
+  "can", "will", "would", "could", "should", "may", "might", "must", "about", "over", "under",
+  "between", "through", "during", "before", "after", "above", "below", "also", "only", "very",
+  "just", "more", "most", "other", "some", "any", "each", "every", "both", "its", "our", "your",
+  "his", "her", "out", "off", "per", "via",
+  // Vietnamese function words
+  "là", "và", "của", "có", "những", "các", "một", "trong", "được", "cho", "với", "không",
+  "này", "đó", "khi", "để", "như", "từ", "về", "hay", "hoặc", "nhưng", "mà", "thì", "bị",
+  "do", "bởi", "theo", "tại", "trên", "dưới", "giữa", "sau", "trước", "đang", "đã", "sẽ",
+  "vẫn", "còn", "cũng", "rất", "quá", "hơn", "nhất", "nếu", "vì", "nên", "tuy", "dù", "rằng",
+  "việc", "sự", "cách", "điều", "người", "cái", "chiếc", "nhiều", "ít", "mọi", "mỗi", "khác"
+]);
 
 export function countSentences(text: string): number {
   const cleaned = text
@@ -688,7 +742,7 @@ export function countSentences(text: string): number {
     .replace(/\d+\.\d+/g, (m) => m.replace(".", ""));
   if (!cleaned) return 0;
   const parts = cleaned
-    .split(/[.!?…]+(?:\s+|$)/)
+    .split(/[.!?…]+["'”’)\]]*(?:\s+|$)/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
   return Math.max(1, parts.length);
@@ -704,7 +758,8 @@ function tokenizeNormalized(text: string): string[] {
 
 /**
  * Estimates how heavily a summary copies directly from the source paragraph (0..1).
- * Combines contiguous 3-word phrase overlap and raw word overlap so genuine rephrasing stays low.
+ * Combines contiguous 3-word phrase overlap, 2-word compound overlap (vital for Vietnamese
+ * disyllabic terms), and non-stopword lexical overlap so genuine rephrasing stays low.
  */
 export function computeCopyOverlap(summary: string, sourceParagraph: string): number {
   const sumTokens = tokenizeNormalized(summary);
@@ -712,6 +767,7 @@ export function computeCopyOverlap(summary: string, sourceParagraph: string): nu
   if (sumTokens.length < 4 || srcTokens.length < 4) return 0;
 
   const srcJoined = ` ${srcTokens.join(" ")} `;
+
   let copiedTrigrams = 0;
   const totalTrigrams = Math.max(1, sumTokens.length - 2);
   for (let i = 0; i <= sumTokens.length - 3; i++) {
@@ -720,15 +776,23 @@ export function computeCopyOverlap(summary: string, sourceParagraph: string): nu
   }
   const trigramRatio = copiedTrigrams / totalTrigrams;
 
-  const srcSet = new Set(srcTokens.filter((w) => w.length >= 4));
-  const sumContent = sumTokens.filter((w) => w.length >= 4);
+  let copiedBigrams = 0;
+  const totalBigrams = Math.max(1, sumTokens.length - 1);
+  for (let i = 0; i <= sumTokens.length - 2; i++) {
+    const bigram = ` ${sumTokens[i]} ${sumTokens[i + 1]} `;
+    if (srcJoined.includes(bigram)) copiedBigrams++;
+  }
+  const bigramRatio = copiedBigrams / totalBigrams;
+
+  const isContentWord = (w: string) => w.length >= 2 && !STOPWORDS.has(w);
+  const srcSet = new Set(srcTokens.filter(isContentWord));
+  const sumContent = sumTokens.filter(isContentWord);
   const wordRatio =
     sumContent.length === 0
       ? 0
       : sumContent.filter((w) => srcSet.has(w)).length / sumContent.length;
 
-  // Weight contiguous phrase copying heavily while still catching near-verbatim copies
-  return Math.min(1, Number((trigramRatio * 0.75 + wordRatio * 0.25).toFixed(2)));
+  return Math.min(1, Number((trigramRatio * 0.6 + bigramRatio * 0.2 + wordRatio * 0.2).toFixed(2)));
 }
 
 export function extractPrecedingParagraph(markdown: string, cursorLine: number): string {
@@ -760,6 +824,119 @@ export function extractPrecedingParagraph(markdown: string, cursorLine: number):
     collected.unshift(t);
   }
   return collected.join(" ");
+}
+
+function stripInlineMarkdown(text: string): string {
+  return text
+    .replace(/!\[\[[^\]]*\]\]/g, " ")
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/[*_~`==]+/g, "")
+    .replace(/^\s*(?:[-*+]|\d+\.)\s+/, "")
+    .replace(/^\s*#{1,6}\s+/, "")
+    .replace(/^\s*>\s?/, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/**
+ * Locates the closing line (0-indexed) of the unique non-margin paragraph/block containing `snippet`.
+ * Returns `null` when empty, not found, or ambiguous across multiple paragraphs.
+ */
+export function findInsertLineAfterSnippet(markdown: string, snippet: string): number | null {
+  const cleanSnippet = stripInlineMarkdown(snippet);
+  if (!cleanSnippet) return null;
+
+  const lines = markdown.split(/\r?\n/);
+  const marginBlocks = parseMarginBlocks(markdown);
+  const marginLines = new Set<number>();
+  for (const m of marginBlocks) {
+    for (let k = m.startLine; k <= m.endLine; k++) marginLines.add(k);
+  }
+
+  let i = 0;
+  if (lines[0]?.trim() === "---") {
+    i = 1;
+    while (i < lines.length && lines[i].trim() !== "---") i++;
+    if (i < lines.length) i++;
+  }
+
+  let inFence: string | null = null;
+  const matchedEndLines: number[] = [];
+
+  while (i < lines.length) {
+    const fenceMatch = lines[i].match(FENCE_RE);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) inFence = marker;
+      else if (inFence === marker) inFence = null;
+      i++;
+      continue;
+    }
+    if (inFence || marginLines.has(i) || !lines[i].trim()) {
+      i++;
+      continue;
+    }
+
+    const blockLines: string[] = [];
+    let endLine = i;
+    while (
+      i < lines.length &&
+      lines[i].trim() !== "" &&
+      !marginLines.has(i) &&
+      !FENCE_RE.test(lines[i])
+    ) {
+      blockLines.push(stripInlineMarkdown(lines[i]));
+      endLine = i;
+      i++;
+    }
+
+    const normalizedBlock = blockLines.filter(Boolean).join(" ");
+    if (normalizedBlock && normalizedBlock.includes(cleanSnippet)) {
+      matchedEndLines.push(endLine);
+    }
+  }
+
+  if (matchedEndLines.length === 1) return matchedEndLines[0];
+  return null;
+}
+
+export interface ReplaceMarginOptions {
+  expectedCurrent?: string;
+}
+
+/**
+ * Safely replaces an existing `[!margin]` callout block while preserving its hidden `%%anki:<id>%%`
+ * marker even if the caller did not pass `updatedInput.ankiId`.
+ */
+export function replaceMarginBlock(
+  markdown: string,
+  targetIndex: number,
+  updatedInput: FormatMarginInput,
+  options: ReplaceMarginOptions = {}
+): string {
+  const blocks = parseMarginBlocks(markdown);
+  const target = resolveAnkiTargetBlock(blocks, {
+    index: targetIndex,
+    ankiId: updatedInput.ankiId ?? 0,
+    expectedCurrent: options.expectedCurrent,
+    previousAnkiId: updatedInput.ankiId
+  }) ?? blocks.find((b) => b.index === targetIndex && (!options.expectedCurrent || b.current === options.expectedCurrent));
+
+  if (!target) return markdown;
+
+  const preservedAnkiId = updatedInput.ankiId ?? target.ankiId;
+  const formatted = formatMarginCallout({
+    ...updatedInput,
+    index: target.index,
+    ankiId: preservedAnkiId
+  });
+
+  const lines = markdown.split(/\r?\n/);
+  lines.splice(target.startLine, target.endLine - target.startLine + 1, ...formatted.split("\n"));
+  return lines.join("\n");
 }
 
 export interface MergePair {

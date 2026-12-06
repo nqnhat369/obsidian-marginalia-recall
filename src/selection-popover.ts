@@ -131,40 +131,19 @@ export class SelectionPopover {
       return;
     }
 
-    // Do not overlap an open Obsidian context menu
-    if (document.querySelector(".menu")) {
+    // Do not overlap an open Obsidian context menu or active Fog of War recall
+    if (document.querySelector(".menu") || this.plugin.isFogActive()) {
       this.hide();
       return;
     }
 
     const view = this.plugin.app.workspace.getActiveViewOfType(MarkdownView);
-    if (!view || !view.file || view.getMode() !== "source") {
+    if (!view || !view.file) {
       this.hide();
       return;
     }
 
-    const editor = view.editor;
-    const selectedText = editor.getSelection().trim();
-    if (selectedText.length < MIN_SELECTION_LENGTH) {
-      this.hide();
-      return;
-    }
-
-    const fromPos = editor.getCursor("from");
-    const toPos = editor.getCursor("to");
-    const effectiveToLine = toPos.line > fromPos.line && toPos.ch === 0 ? toPos.line - 1 : toPos.line;
-    if (
-      isLineRangeInMarginBlock(
-        (line) => editor.getLine(line),
-        editor.lineCount(),
-        fromPos.line,
-        effectiveToLine
-      )
-    ) {
-      this.hide();
-      return;
-    }
-
+    const mode = view.getMode();
     const domSel = window.getSelection();
     if (!domSel || domSel.rangeCount === 0 || domSel.isCollapsed) {
       this.hide();
@@ -176,13 +155,58 @@ export class SelectionPopover {
 
     const anchorEl = toElement(domSel.anchorNode);
     const focusEl = toElement(domSel.focusNode);
-    const cmContent = view.contentEl.querySelector(".cm-content");
-    if (!cmContent || !anchorEl || !focusEl || !cmContent.contains(anchorEl) || !cmContent.contains(focusEl)) {
+    if (!anchorEl || !focusEl) {
       this.hide();
       return;
     }
 
     if (anchorEl.closest(BLOCKED_ANCESTORS) || focusEl.closest(BLOCKED_ANCESTORS)) {
+      this.hide();
+      return;
+    }
+
+    let selectedText = "";
+    if (mode === "source") {
+      const editor = view.editor;
+      selectedText = editor.getSelection().trim();
+      if (selectedText.length < MIN_SELECTION_LENGTH) {
+        this.hide();
+        return;
+      }
+
+      const fromPos = editor.getCursor("from");
+      const toPos = editor.getCursor("to");
+      const effectiveToLine = toPos.line > fromPos.line && toPos.ch === 0 ? toPos.line - 1 : toPos.line;
+      if (
+        isLineRangeInMarginBlock(
+          (line) => editor.getLine(line),
+          editor.lineCount(),
+          fromPos.line,
+          effectiveToLine
+        )
+      ) {
+        this.hide();
+        return;
+      }
+
+      const cmContent = view.contentEl.querySelector(".cm-content");
+      if (!cmContent || !cmContent.contains(anchorEl) || !cmContent.contains(focusEl)) {
+        this.hide();
+        return;
+      }
+    } else if (mode === "preview") {
+      selectedText = domSel.toString().trim();
+      if (selectedText.length < MIN_SELECTION_LENGTH) {
+        this.hide();
+        return;
+      }
+
+      const previewRoot = view.contentEl.querySelector(".markdown-preview-view");
+      if (!previewRoot || !previewRoot.contains(anchorEl) || !previewRoot.contains(focusEl)) {
+        this.hide();
+        return;
+      }
+    } else {
       this.hide();
       return;
     }
