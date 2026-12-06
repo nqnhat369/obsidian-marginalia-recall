@@ -213,28 +213,45 @@ export class FocusSessionModal extends Modal {
       progressCircle.style.strokeDashoffset = `${circumference * (1 - clamped)}`;
     };
 
+    const totalMs = this.gazeSeconds * 1000;
+    let gazeElapsed = 0;
+    let gazeRunning = false;
+
     gazeBtn.addEventListener("click", () => {
+      if (gazeRunning) {
+        this.clearTimers();
+        gazeRunning = false;
+        dot.removeClass("is-gazing");
+        gazeBtn.setText("Resume Gaze");
+        phaseDisplay.setText("Paused — click Resume Gaze to continue.");
+        return;
+      }
+
       this.clearTimers();
+      if (gazeElapsed >= totalMs) gazeElapsed = 0;
+      gazeRunning = true;
       halo.className = "mr-breath-halo";
       dot.className = "mr-focus-dot is-gazing";
       pillEls.forEach((p) => p.removeClass("is-active", "is-done"));
+      gazeBtn.setText("Pause");
 
-      const totalMs = this.gazeSeconds * 1000;
-      const startTs = performance.now();
+      const startTs = performance.now() - gazeElapsed;
       phaseDisplay.setText("Hold your gaze steady on the center dot...");
 
       const tick = (now: number) => {
-        const elapsed = now - startTs;
-        const remainingSec = Math.max(0, Math.ceil((totalMs - elapsed) / 1000));
+        gazeElapsed = now - startTs;
+        const remainingSec = Math.max(0, Math.ceil((totalMs - gazeElapsed) / 1000));
         timerDisplay.setText(`${remainingSec}s`);
-        setRingProgress(1 - elapsed / totalMs);
+        setRingProgress(1 - gazeElapsed / totalMs);
 
-        if (elapsed < totalMs) {
+        if (gazeElapsed < totalMs) {
           this.rafId = window.requestAnimationFrame(tick);
         } else {
+          gazeRunning = false;
           dot.removeClass("is-gazing");
           setRingProgress(1);
           timerDisplay.setText("Done");
+          gazeBtn.setText(`Restart ${this.gazeSeconds}s Gaze`);
           phaseDisplay.setText("Visual focus engaged. Continue with physiological sighs or begin reading.");
           sighBtn.focus();
         }
@@ -243,6 +260,9 @@ export class FocusSessionModal extends Modal {
     });
 
     sighBtn.addEventListener("click", () => {
+      gazeRunning = false;
+      gazeElapsed = 0;
+      gazeBtn.setText(`Start ${this.gazeSeconds}s Gaze`);
       this.clearTimers();
       dot.className = "mr-focus-dot";
       pillEls.forEach((p) => p.removeClass("is-active", "is-done"));
@@ -458,7 +478,7 @@ export class AddMarginaliaModal extends Modal {
       const cumHead = cumGroup.createDiv({ cls: "mr-field-head" });
       const cumLabel = cumHead.createEl("label", {
         cls: "mr-field-label",
-        text: `Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " *" : ""}`
+        text: `1. Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " *" : ""}`
       });
       cumLabel.setAttr("for", "mr-input-cum");
       const cumCoach = cumHead.createSpan({ cls: "mr-word-counter", text: "0w" });
@@ -481,7 +501,7 @@ export class AddMarginaliaModal extends Modal {
     const curHead = curGroup.createDiv({ cls: "mr-field-head" });
     const curLabel = curHead.createEl("label", {
       cls: "mr-field-label",
-      text: "Summary *"
+      text: needsCumulative ? "2. Summary *" : "Summary *"
     });
     curLabel.setAttr("for", "mr-input-current");
     const curCoach = curHead.createSpan({ cls: "mr-word-counter", text: "0w" });
@@ -510,35 +530,46 @@ export class AddMarginaliaModal extends Modal {
       }
     });
 
-    // 3 extra fields (1-column vertical, clean labels, zero placeholder clutter)
+    // Progressive Pill Toggles for optional fields (auto-expanded in Edit mode when populated)
+    const extrasRow = form.createDiv({ cls: "mr-extra-pills-row" });
+    const pillBar = extrasRow.createDiv({ cls: "mr-extra-pills" });
     const extrasGrid = form.createDiv({ cls: "mr-extras-stack" });
 
-    const exGroup = extrasGrid.createDiv({ cls: "mr-field-flat" });
-    const exLabel = exGroup.createEl("label", { cls: "mr-field-label", text: "Example" });
-    exLabel.setAttr("for", "mr-input-example");
-    const exInput = exGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    exInput.id = "mr-input-example";
-    exInput.rows = 2;
-    exInput.value = initial?.example ?? "";
-    attachAutoGrow(exInput);
+    const createProgressiveField = (
+      pillText: string,
+      labelText: string,
+      id: string,
+      initialVal: string
+    ): HTMLTextAreaElement => {
+      const hasInitial = initialVal.trim().length > 0;
+      const pill = pillBar.createEl("button", { cls: "mr-extra-pill", text: pillText });
+      pill.setAttr("type", "button");
+      pill.setAttr("aria-pressed", String(hasInitial));
 
-    const refGroup = extrasGrid.createDiv({ cls: "mr-field-flat" });
-    const refLabel = refGroup.createEl("label", { cls: "mr-field-label", text: "Reflection" });
-    refLabel.setAttr("for", "mr-input-ref");
-    const refInput = refGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    refInput.id = "mr-input-ref";
-    refInput.rows = 2;
-    refInput.value = initial?.reflection ?? "";
-    attachAutoGrow(refInput);
+      const group = extrasGrid.createDiv({
+        cls: hasInitial ? "mr-field-flat" : "mr-field-flat mr-hidden"
+      });
+      const lbl = group.createEl("label", { cls: "mr-field-label", text: labelText });
+      lbl.setAttr("for", id);
+      const ta = group.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
+      ta.id = id;
+      ta.rows = 2;
+      ta.value = initialVal;
+      attachAutoGrow(ta);
 
-    const qGroup = extrasGrid.createDiv({ cls: "mr-field-flat" });
-    const qLabel = qGroup.createEl("label", { cls: "mr-field-label", text: "Anki Question" });
-    qLabel.setAttr("for", "mr-input-q");
-    const qInput = qGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    qInput.id = "mr-input-q";
-    qInput.rows = 2;
-    qInput.value = initial?.question ?? "";
-    attachAutoGrow(qInput);
+      pill.addEventListener("click", () => {
+        const open = group.hasClass("mr-hidden");
+        group.toggleClass("mr-hidden", !open);
+        pill.setAttr("aria-pressed", String(open));
+        if (open) ta.focus();
+      });
+
+      return ta;
+    };
+
+    const exInput = createProgressiveField("+ Example", "Example", "mr-input-example", initial?.example ?? "");
+    const refInput = createProgressiveField("+ Reflection", "Reflection", "mr-input-ref", initial?.reflection ?? "");
+    const qInput = createProgressiveField("+ Anki Q", "Anki Question", "mr-input-q", initial?.question ?? "");
 
     const showError = (msg: string, targetEl: HTMLElement, fieldCard?: HTMLElement | null) => {
       errorBanner.empty();

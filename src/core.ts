@@ -251,7 +251,7 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
 
     blocks.push({
       index: blocks.length + 1,
-      title: cleanTitle || `Paragraph ${blocks.length + 1}`,
+      title: cleanTitle || `¶${blocks.length + 1}`,
       symbol,
       startLine,
       endLine: i - 1,
@@ -281,7 +281,7 @@ export interface FormatMarginInput {
 
 export function formatMarginCallout(input: FormatMarginInput): string {
   const oneLine = (s?: string) => (s ?? "").replace(/\r?\n+/g, " ").trim();
-  const baseLabel = oneLine(input.title) || `Paragraph ${input.index}`;
+  const baseLabel = oneLine(input.title) || `¶${input.index}`;
   const headerLabel = input.symbol ? `${input.symbol} ${baseLabel}` : baseLabel;
   const lines = [`> [!margin] ${headerLabel}`];
 
@@ -1036,7 +1036,7 @@ export function extractTimestamp(paragraph: string): string | undefined {
 }
 
 export function defaultLocationLabel(index: number, sourceParagraph: string): string {
-  return extractTimestamp(sourceParagraph) ?? `Paragraph ${index}`;
+  return extractTimestamp(sourceParagraph) ?? `¶${index}`;
 }
 
 export const COPY_THRESHOLD = 0.6;

@@ -1,30 +1,31 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   Marginalia Recall v3.0 — Three-Layer Design Token System
-   Style: Swiss Modernism 2.0 × Scholarly Book Amber (ui-ux-pro-max + design-system)
+   Marginalia Recall v3.5 — Fountain-Pen Indigo Ink Design Token System
+   Style: Swiss Modernism 2.0 × Scholarly Indigo Ink (Calm Deep Reading)
    ═══════════════════════════════════════════════════════════════════════════ */
 
 /* 1. Primitive & Semantic Tokens (Light Theme + Obsidian Native Fallbacks) */
 :root {
   /* Palette Primitives */
-  --mr-amber-50: #fffbeb;
-  --mr-amber-100: #fef3c7;
-  --mr-amber-500: #f59e0b;
+  --mr-indigo-50: #eef2f8;
+  --mr-indigo-100: #dce5f2;
+  --mr-indigo-500: #3b63a3;
+  --mr-indigo-700: #2b4c7e;
+  --mr-indigo-800: #1e3860;
   --mr-amber-600: #d97706;
-  --mr-amber-700: #b45309;
-  --mr-amber-800: #92400e;
   --mr-stone-500: #78716c;
   --mr-emerald-600: #059669;
   --mr-red-600: #dc2626;
 
   /* Semantic Surface & Accent Tokens */
-  --mr-accent: var(--mr-amber-700);
-  --mr-accent-hover: var(--mr-amber-800);
+  --mr-accent: var(--mr-indigo-700);
+  --mr-accent-hover: var(--mr-indigo-800);
   --mr-accent-fg: #ffffff;
-  --mr-paper-bg: rgba(254, 243, 199, 0.36);
+  --mr-paper-bg: rgba(43, 76, 126, 0.065);
   --mr-paper-elevated: var(--background-primary);
   --mr-card-bg: var(--background-secondary);
   --mr-border-subtle: var(--background-modifier-border);
-  --mr-border-accent: rgba(180, 83, 9, 0.38);
+  --mr-border-accent: rgba(43, 76, 126, 0.34);
+  --mr-warn: var(--mr-amber-600);
   --mr-success: var(--mr-emerald-600);
   --mr-danger: var(--mr-red-600);
 
@@ -41,7 +42,7 @@
 
   /* Motion & Elevation */
   --mr-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --mr-duration: 180ms;
+  --mr-duration: 160ms;
   --mr-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
   --mr-shadow-md: 0 8px 20px rgba(15, 23, 42, 0.09);
   --mr-shadow-hud: 0 12px 28px rgba(15, 23, 42, 0.22);
@@ -49,11 +50,12 @@
 
 /* 2. Eye-Friendly Dark Mode Overrides (>=4.5:1 text contrast) */
 .theme-dark {
-  --mr-accent: var(--mr-amber-500);
-  --mr-accent-hover: #fbbf24;
-  --mr-accent-fg: #111827;
-  --mr-paper-bg: rgba(245, 158, 11, 0.085);
-  --mr-border-accent: rgba(245, 158, 11, 0.36);
+  --mr-accent: #7aa2f7;
+  --mr-accent-hover: #96b7ff;
+  --mr-accent-fg: #0f172a;
+  --mr-paper-bg: rgba(122, 162, 247, 0.095);
+  --mr-border-accent: rgba(122, 162, 247, 0.36);
+  --mr-warn: #f59e0b;
   --mr-success: #34d399;
   --mr-danger: #f87171;
   --mr-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.28);
@@ -61,9 +63,13 @@
   --mr-shadow-hud: 0 14px 32px rgba(0, 0, 0, 0.6);
 }
 
-/* ─── Strategy 2: Scholarly [!margin] Callout & Wide Right Margin Rail ─── */
+/* ─── Strategy 2: Scholarly [!margin] Callout & Container-Query Right Margin Rail ─── */
+.markdown-preview-view.is-readable-line-width {
+  container-type: inline-size;
+}
+
 .callout[data-callout="margin"] {
-  --callout-color: 180, 83, 9;
+  --callout-color: 43, 76, 126;
   --callout-icon: lucide-feather;
   border: 1px solid var(--mr-border-accent);
   border-left: 3.5px solid var(--mr-accent);
@@ -74,6 +80,10 @@
   box-shadow: var(--mr-shadow-sm);
   font-size: 0.9em;
   line-height: 1.5;
+}
+
+.theme-dark .callout[data-callout="margin"] {
+  --callout-color: 122, 162, 247;
 }
 
 .callout[data-callout="margin"] .callout-title {
@@ -100,7 +110,7 @@
   text-transform: none;
 }
 
-@media (min-width: 1200px) {
+@container (min-width: 820px) {
   .markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
     padding-right: 268px;
   }
@@ -145,18 +155,20 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 .mr-fog-hud {
   position: fixed;
   left: 50%;
-  bottom: 22px;
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: 50;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: var(--mr-space-2);
+  max-width: calc(100vw - 24px);
   padding: 7px 10px 7px 14px;
   background: var(--background-primary);
   border: 1px solid var(--mr-border-accent);
   border-radius: var(--mr-radius-pill);
   box-shadow: var(--mr-shadow-hud);
-  backdrop-filter: blur(10px);
 }
 
 .mr-fog-hud-status {
@@ -1447,9 +1459,9 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   background: rgba(180, 83, 9, 0.12);
 }
 
-/* ─── v3.4.1 Streamlined Capture Modal, Flat Focus-Only Inputs & Lightweight Motion ─── */
+/* ─── v3.5.0 Editorial Indigo Capture Modal, Progressive Pills & Connected Margin Thread ─── */
 .modal.mr-modal-shell.is-capture-modal {
-  width: min(600px, 94vw);
+  width: min(640px, 94vw);
   max-height: min(760px, 86vh);
   padding: 0;
   display: flex;
@@ -1530,11 +1542,20 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 .mr-capture-body {
   display: flex;
   flex-direction: column;
-  gap: 11px;
-  padding: 14px 18px 16px;
+  gap: 13px;
+  padding: 15px 20px 18px;
   overflow-y: auto;
   flex: 1;
   min-height: 0;
+}
+
+.mr-context-tag {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.mr-word-counter.is-warn {
+  color: var(--mr-warn);
 }
 
 .mr-guide-box {
@@ -1591,7 +1612,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 }
 
 .mr-input-pill.mr-loc-compact {
-  width: 142px;
+  width: 136px;
   height: 28px;
   padding: 0 9px;
   font-size: 0.84em;
@@ -1601,7 +1622,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 }
 
 .mr-input-pill.mr-loc-compact.is-sidebar-loc {
-  width: 112px;
+  width: 96px;
   height: 26px;
 }
 
@@ -1621,7 +1642,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 }
 
 .mr-editorial-textarea.mr-flat-textarea {
-  min-height: 52px;
+  min-height: 54px;
   background: var(--mr-card-bg);
   border: 1px solid var(--mr-border-subtle);
   transition: border-color 140ms var(--mr-ease), background-color 140ms var(--mr-ease), box-shadow 140ms var(--mr-ease);
@@ -1639,16 +1660,82 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 .mr-editorial-textarea.mr-flat-textarea:focus {
   border-color: var(--mr-accent);
   background: var(--mr-paper-elevated);
-  box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.14);
+  box-shadow: 0 0 0 2px rgba(43, 76, 126, 0.16);
 }
 
 .theme-dark .mr-editorial-textarea.mr-flat-textarea:focus {
-  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.18);
+  box-shadow: 0 0 0 2px rgba(122, 162, 247, 0.22);
+}
+
+/* Progressive Pill Toggles for Optional Fields */
+.mr-extra-pills-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.mr-extra-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mr-extra-pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--mr-radius-pill);
+  border: 1px dashed var(--mr-border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.78em;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 130ms var(--mr-ease), color 130ms var(--mr-ease), background-color 130ms var(--mr-ease), transform 100ms var(--mr-ease);
+}
+
+.mr-extra-pill:hover,
+.mr-extra-pill[aria-pressed="true"] {
+  border-style: solid;
+  border-color: var(--mr-accent);
+  color: var(--mr-accent);
+  background: var(--mr-paper-bg);
+}
+
+/* Connected Margin Thread (Vertical Ink Spine in Sidebar Timeline) */
+.mr-sidebar .mr-timeline {
+  position: relative;
+  padding-left: 14px;
+}
+
+.mr-sidebar .mr-timeline::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 10px;
+  bottom: 10px;
+  width: 1.5px;
+  background: var(--mr-border-subtle);
+}
+
+.mr-sidebar .mr-timeline-card {
+  position: relative;
+}
+
+.mr-sidebar .mr-timeline-card::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 13px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--background-primary);
+  border: 2px solid var(--mr-accent);
 }
 
 .mr-modal-footer.mr-sticky-footer {
   margin-top: 0;
-  padding: 10px 18px;
+  padding: 10px 20px;
   border-top: 1px solid var(--mr-border-subtle);
   background: var(--mr-card-bg);
   flex-shrink: 0;
@@ -1664,6 +1751,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 /* Lightweight GPU-only tactile press & hover lift (zero layout thrashing) */
 .mr-btn:active,
 .mr-symbol-chip:active,
+.mr-extra-pill:active,
 .mr-help-btn:active,
 .mr-action-btn:active {
   transform: scale(0.97);
@@ -1699,6 +1787,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   .mr-action-btn,
   .mr-seg-btn,
   .mr-symbol-chip,
+  .mr-extra-pill,
   .mr-help-btn,
   .mr-flat-textarea,
   .mr-loc-compact,

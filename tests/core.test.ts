@@ -66,7 +66,7 @@ test("formatMarginCallout and parseMarginBlocks round-trip English Kaplan margin
   const blocks = parseMarginBlocks(md);
 
   assert.equal(blocks.length, 2);
-  assert.equal(blocks[0].title, "Paragraph 1");
+  assert.equal(blocks[0].title, "¶1");
   assert.equal(blocks[0].current, "Bill Gates was a math prodigy who left Harvard to found Microsoft.");
 
   assert.equal(blocks[1].cumulative, "Gates was a wealthy prodigy at a private school with an 8th-grade computer club.");
@@ -329,7 +329,7 @@ test("Quick margin symbols (★, ?, !, →, e.g.) round-trip, normalize VD/->, a
   const parsed = parseMarginBlocks(`${cCore}\n\n${cAct}\n\n${cQ}`);
 
   assert.equal(parsed[0].symbol, "★");
-  assert.equal(parsed[0].title, "Paragraph 1");
+  assert.equal(parsed[0].title, "¶1");
   assert.equal(parsed[1].symbol, "→");
   assert.equal(parsed[2].symbol, "?");
 
@@ -345,7 +345,7 @@ test("Quick margin symbols (★, ?, !, →, e.g.) round-trip, normalize VD/->, a
   assert.equal(filterDigestBySymbol(entries, "→")[0].block.current, "Apply 60s gaze before reading.");
 
   const md = formatDigestMarkdown("Test Book", filterDigestBySymbol(entries, "★"));
-  assert.match(md, /- \*\*★ Paragraph 1:\*\* Core claim of chapter\./);
+  assert.match(md, /- \*\*★ ¶1:\*\* Core claim of chapter\./);
 });
 
 test("v3.3.0 parser fixes: Vietnamese free-text starting with Q/Currently and VDS title stay intact", () => {
@@ -407,7 +407,7 @@ test("v3.3.0 selective Anki sync & rollup context on question-less card front", 
 test("v3.3.0 timestamp extraction, shared draft validation, and chapter inference", () => {
   assert.equal(extractTimestamp("Intro (01:20) and later (07:45) explained."), "07:45");
   assert.equal(extractTimestamp("Long lecture [1:02:15] key point."), "1:02:15");
-  assert.equal(defaultLocationLabel(3, "No stamp here."), "Paragraph 3");
+  assert.equal(defaultLocationLabel(3, "No stamp here."), "¶3");
   assert.equal(defaultLocationLabel(3, "At (07:45) he explains it."), "07:45");
 
   assert.equal(
