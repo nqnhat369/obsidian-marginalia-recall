@@ -40,9 +40,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
   settings: MarginaliaSettings = { ...DEFAULT_SETTINGS };
   private fogActive = false;
   private lastMarkdownFile: TFile | null = null;
+  private lastMarkdownLeaf: WorkspaceLeaf | null = null;
   private fogHudEl: HTMLElement | null = null;
   private isSyncingAnki = false;
-  private marginParseCache = new Map<string, { mtime: number; blocks: MarginBlock[] }>();
+  private marginParseCache = new Map<string, { mtime: number; promise: Promise<MarginBlock[]> }>();
   private selectionPopover: SelectionPopover | null = null;
 
   async onload(): Promise<void> {
@@ -79,7 +80,13 @@ export default class MarginaliaRecallPlugin extends Plugin {
       id: "open-margin-pad",
       name: "2a. Open margin pad in right sidebar",
       callback: () => {
-        void this.activateBookView("margin", true);
+        const file = this.getTargetMarkdownFile();
+        const snapshot = file ? this.captureEditorSelection(file) : undefined;
+        void this.activateBookView(
+          "margin",
+          true,
+          file && snapshot ? { path: file.path, text: snapshot } : undefined
+        );
       }
     });
 
@@ -143,16 +150,19 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
     // Reading View PostProcessor: Fog of War click/keyboard reveal + Anki badge on [!margin] callouts
     this.registerMarkdownPostProcessor((el, ctx) => {
-      const marginCallouts = el.querySelectorAll<HTMLElement>('.callout[data-callout="margin"]');
+      const marginCallouts = el.matches('.callout[data-callout="margin"]')
+        ? [el]
+        : Array.from(el.querySelectorAll<HTMLElement>('.callout[data-callout="margin"]'));
       if (marginCallouts.length > 0 && ctx.sourcePath) {
         const file = this.app.vault.getAbstractFileByPath(ctx.sourcePath);
         if (file instanceof TFile) {
-          const calloutInfos = Array.from(marginCallouts).map((calloutEl) => ({
+          const calloutInfos = marginCallouts.map((calloutEl) => ({
             calloutEl,
             info: ctx.getSectionInfo(calloutEl) ?? ctx.getSectionInfo(el)
           }));
           void this.getParsedBlocks(file).then((parsed) => {
             const rangeIndexMap = new Map<string, number>();
+            const stripMd = (s: string) => s.replace(/[*_~`]+/g, "").trim();
             calloutInfos.forEach(({ calloutEl, info }) => {
               if (!calloutEl.isConnected || calloutEl.querySelector(".mr-callout-anki-badge")) return;
               const titleEl = calloutEl.querySelector(".callout-title-inner");
@@ -160,15 +170,27 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
               let matched: MarginBlock | undefined;
               if (info) {
+                const exactStart = parsed.find((b) => b.startLine === info.lineStart);
                 const inRange = findMarginBlocksInRange(parsed, info.lineStart, info.lineEnd);
                 const rangeKey = `${info.lineStart}:${info.lineEnd}`;
                 const localIdx = rangeIndexMap.get(rangeKey) ?? 0;
                 rangeIndexMap.set(rangeKey, localIdx + 1);
-                matched = inRange.length === 1 ? inRange[0] : inRange[localIdx];
+                if (inRange.length === 1) {
+                  matched = inRange[0];
+                } else if (exactStart && localIdx === 0) {
+                  matched = exactStart;
+                } else {
+                  matched = inRange[localIdx];
+                }
               } else if (titleText) {
                 const titleMatches = parsed.filter((b) => {
                   const fullTitle = b.symbol ? `${b.symbol} ${b.title}` : b.title;
-                  return fullTitle === titleText || b.title === titleText;
+                  return (
+                    fullTitle === titleText ||
+                    b.title === titleText ||
+                    stripMd(fullTitle) === titleText ||
+                    stripMd(b.title) === titleText
+                  );
                 });
                 if (titleMatches.length === 1) {
                   matched = titleMatches[0];
@@ -231,6 +253,8 @@ export default class MarginaliaRecallPlugin extends Plugin {
             .setTitle("Add [!margin] note")
             .setIcon("feather")
             .onClick(() => {
+              this.lastMarkdownLeaf = info.leaf;
+              this.lastMarkdownFile = info.file;
               void this.triggerAddMarginalia(selected || undefined);
             })
         );
@@ -241,10 +265,18 @@ export default class MarginaliaRecallPlugin extends Plugin {
       this.app.workspace.on("active-leaf-change", (leaf) => {
         this.selectionPopover?.hide();
         const view = leaf?.view;
-        if (view instanceof MarkdownView && view.file) {
+        if (leaf && view instanceof MarkdownView && view.file) {
+          this.lastMarkdownLeaf = leaf;
           this.lastMarkdownFile = view.file;
           void this.refreshBookViews();
         }
+        if (this.fogActive) this.updateFogHud();
+      })
+    );
+
+    this.registerEvent(
+      this.app.workspace.on("layout-change", () => {
+        this.selectionPopover?.hide();
         if (this.fogActive) this.updateFogHud();
       })
     );
@@ -292,6 +324,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
     this.destroyFogHud();
     this.selectionPopover?.destroy();
     this.selectionPopover = null;
+    this.lastMarkdownLeaf = null;
     this.marginParseCache.clear();
   }
 
@@ -301,25 +334,47 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
   private findMarkdownLeaf(file: TFile | null): WorkspaceLeaf | undefined {
     if (!file) return undefined;
-    return this.app.workspace
-      .getLeavesOfType("markdown")
-      .find((l) => l.view instanceof MarkdownView && l.view.file?.path === file.path);
+    const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+    if (activeView && activeView.file?.path === file.path) {
+      return activeView.leaf;
+    }
+
+    const leaves = this.app.workspace.getLeavesOfType("markdown");
+    if (
+      this.lastMarkdownLeaf &&
+      leaves.includes(this.lastMarkdownLeaf) &&
+      this.lastMarkdownLeaf.view instanceof MarkdownView &&
+      this.lastMarkdownLeaf.view.file?.path === file.path
+    ) {
+      return this.lastMarkdownLeaf;
+    }
+
+    return (
+      leaves.find(
+        (l) => l.view instanceof MarkdownView && l.view.file?.path === file.path && l.view.getMode() === "source"
+      ) ?? leaves.find((l) => l.view instanceof MarkdownView && l.view.file?.path === file.path)
+    );
   }
 
-  private async getParsedBlocks(file: TFile): Promise<MarginBlock[]> {
+  private getParsedBlocks(file: TFile): Promise<MarginBlock[]> {
     const mtime = file.stat.mtime;
     const cached = this.marginParseCache.get(file.path);
     if (cached && cached.mtime === mtime) {
-      return cached.blocks;
+      return cached.promise;
     }
-    const raw = await this.app.vault.cachedRead(file);
-    const blocks = parseMarginBlocks(raw);
+    const promise = this.app.vault
+      .cachedRead(file)
+      .then((raw) => parseMarginBlocks(raw))
+      .catch((err) => {
+        this.marginParseCache.delete(file.path);
+        throw err;
+      });
     if (this.marginParseCache.size >= 200) {
       const oldestKey = this.marginParseCache.keys().next().value;
       if (oldestKey !== undefined) this.marginParseCache.delete(oldestKey);
     }
-    this.marginParseCache.set(file.path, { mtime, blocks });
-    return blocks;
+    this.marginParseCache.set(file.path, { mtime, promise });
+    return promise;
   }
 
   private getActiveFogTarget(): { scope: HTMLElement; mode: "preview" | "source" } | null {
@@ -453,12 +508,18 @@ export default class MarginaliaRecallPlugin extends Plugin {
     return undefined;
   }
 
+  private getEffectiveCursorLine(view: MarkdownView): number {
+    const from = view.editor.getCursor("from");
+    const to = view.editor.getCursor("to");
+    return to.line > from.line && to.ch === 0 ? to.line - 1 : to.line;
+  }
+
   async getPrecedingParagraphForFile(file: TFile): Promise<string> {
     const content = await this.app.vault.cachedRead(file);
     const mdLeaf = this.findMarkdownLeaf(file);
 
     if (mdLeaf && mdLeaf.view instanceof MarkdownView && mdLeaf.view.getMode() === "source") {
-      const cursorLine = mdLeaf.view.editor.getCursor("to").line;
+      const cursorLine = this.getEffectiveCursorLine(mdLeaf.view);
       return extractPrecedingParagraph(content, cursorLine);
     }
     const lineCount = content.split(/\r?\n/).length;
@@ -582,9 +643,9 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
     if (mdLeaf && mdLeaf.view instanceof MarkdownView && mdLeaf.view.getMode() === "source") {
       const editor = mdLeaf.view.editor;
-      const cursor = editor.getCursor("to");
-      const lineText = editor.getLine(cursor.line);
-      const insertPos = { line: cursor.line, ch: lineText.length };
+      const targetLine = this.getEffectiveCursorLine(mdLeaf.view);
+      const lineText = editor.getLine(targetLine);
+      const insertPos = { line: targetLine, ch: lineText.length };
       const prefix = lineText.trim().length > 0 ? "\n\n" : "\n";
       editor.replaceRange(`${prefix}${calloutMarkdown}\n`, insertPos);
     } else {

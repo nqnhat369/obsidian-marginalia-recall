@@ -23,6 +23,7 @@ import {
   getLockedPriorChapters,
   getMergePair,
   inferChapterNumber,
+  isLineRangeInMarginBlock,
   normalizeWikiTarget,
   parseMarginBlocks,
   parseMarginSymbol,
@@ -492,18 +493,32 @@ test("v3.3.1 safe Anki ID writeback survives upstream insertions, skips ambiguit
     [1001, 1002, 1003]
   );
 
-  // Explicit check of resolveAnkiTargetBlock when index matches expectedCurrent
+  // Explicit check of resolveAnkiTargetBlock when index matches expectedCurrent (now has ankiId: 1002)
   assert.equal(
     resolveAnkiTargetBlock(batchParsed, {
       index: 2,
-      ankiId: 1002,
-      expectedCurrent: "Original block 2."
+      ankiId: 1004,
+      expectedCurrent: "Original block 2.",
+      previousAnkiId: 1002
     })?.index,
     2
   );
+
+  // 5) String 4th-arg shorthand for expectedCurrent
+  const byStringArg = updateMarginBlockAnkiId(shiftedMd, 1, 66666, "Original block 1.");
+  assert.equal(parseMarginBlocks(byStringArg)[1].ankiId, 66666);
+
+  // 6) Never clobber an already-synced block that shifted into update.index when an unsynced twin was deleted
+  const syncedTwin = formatMarginCallout({ index: 1, current: "Twin idea.", ankiId: 999 });
+  const shiftedTwinMd = `${inserted}\n\n${syncedTwin}\n`;
+  const clobberCheck = applyAnkiIdUpdates(shiftedTwinMd, [
+    { index: 2, ankiId: 1000, expectedCurrent: "Twin idea." }
+  ]);
+  assert.equal(clobberCheck.skipped.length, 1);
+  assert.equal(parseMarginBlocks(clobberCheck.text)[1].ankiId, 999);
 });
 
-test("v3.3.1 post-processor line matching and opt-in selectionPopover default", () => {
+test("v3.3.1 post-processor line matching, Source-mode [!margin] detection, and opt-in selectionPopover default", () => {
   const b1 = formatMarginCallout({ index: 1, title: "Same Title", current: "First note." });
   const b2 = formatMarginCallout({ index: 2, title: "Same Title", current: "Second note.", ankiId: 888 });
   const md = `Paragraph A\n\n${b1}\n\nParagraph B\n\n${b2}\n`;
@@ -517,7 +532,27 @@ test("v3.3.1 post-processor line matching and opt-in selectionPopover default", 
     [2]
   );
 
+  const editorLines = [
+    "Normal source paragraph ready for selection.",
+    "",
+    "> [!margin]- ★ Paragraph 1",
+    "> - **Current:** Summary inside foldable margin callout.",
+    "",
+    "> [!quote] Book Quote",
+    "> Quoted passage from the author that should still allow margin capture.",
+    "",
+    "> Plain blockquote paragraph."
+  ];
+  const getLine = (i: number) => editorLines[i] ?? "";
+  assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 0, 0), false);
+  assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 2, 2), true);
+  assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 3, 3), true);
+  assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 0, 3), true);
+  assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 6, 6), false);
+  assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 8, 8), false);
+
   assert.equal(DEFAULT_SETTINGS.selectionPopover, false);
 });
+
 
 

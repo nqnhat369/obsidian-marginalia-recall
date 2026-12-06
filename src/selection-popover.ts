@@ -1,10 +1,10 @@
 import { MarkdownView, Platform, setIcon } from "obsidian";
+import { isLineRangeInMarginBlock } from "./core";
 import type MarginaliaRecallPlugin from "./main";
 
 const MIN_SELECTION_LENGTH = 20;
 const DEBOUNCE_MS = 200;
-const BLOCKED_ANCESTORS =
-  '.cm-callout, .HyperMD-callout, .callout[data-callout="margin"], .modal, .modal-container, .mr-sidebar';
+const BLOCKED_ANCESTORS = '.callout[data-callout="margin"], .modal, .modal-container, .mr-sidebar';
 
 export class SelectionPopover {
   private plugin: MarginaliaRecallPlugin;
@@ -30,8 +30,9 @@ export class SelectionPopover {
     this.active = true;
     document.addEventListener("selectionchange", this.onSelectionChange);
     document.addEventListener("mousedown", this.onMouseDown);
-    document.addEventListener("mouseup", this.onMouseUp);
-    document.addEventListener("keydown", this.onKeyDown);
+    window.addEventListener("mouseup", this.onMouseUp);
+    document.addEventListener("contextmenu", this.onContextMenu, { capture: true });
+    document.addEventListener("keydown", this.onKeyDown, { capture: true });
     document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
     window.addEventListener("blur", this.onWindowBlur);
   }
@@ -40,8 +41,9 @@ export class SelectionPopover {
     if (this.active) {
       document.removeEventListener("selectionchange", this.onSelectionChange);
       document.removeEventListener("mousedown", this.onMouseDown);
-      document.removeEventListener("mouseup", this.onMouseUp);
-      document.removeEventListener("keydown", this.onKeyDown);
+      window.removeEventListener("mouseup", this.onMouseUp);
+      document.removeEventListener("contextmenu", this.onContextMenu, { capture: true });
+      document.removeEventListener("keydown", this.onKeyDown, { capture: true });
       document.removeEventListener("scroll", this.onScroll, { capture: true });
       window.removeEventListener("blur", this.onWindowBlur);
       this.active = false;
@@ -66,16 +68,31 @@ export class SelectionPopover {
   }
 
   private readonly onMouseDown = (ev: MouseEvent): void => {
-    const target = ev.target instanceof Element ? ev.target : null;
+    const rawTarget = ev.target;
+    const target =
+      rawTarget instanceof Element
+        ? rawTarget
+        : rawTarget instanceof Node
+          ? rawTarget.parentElement
+          : null;
     if (target?.closest(".mr-selection-pill")) return;
-    this.isPointerDown = true;
+    if (ev.button === 0) {
+      this.isPointerDown = true;
+    }
     this.hide();
   };
 
-  private readonly onMouseUp = (): void => {
+  private readonly onMouseUp = (ev: MouseEvent): void => {
     if (!this.isPointerDown) return;
     this.isPointerDown = false;
-    this.scheduleEvaluate();
+    if (ev.button === 0) {
+      this.scheduleEvaluate();
+    }
+  };
+
+  private readonly onContextMenu = (): void => {
+    this.isPointerDown = false;
+    this.hide();
   };
 
   private readonly onSelectionChange = (): void => {
@@ -114,14 +131,36 @@ export class SelectionPopover {
       return;
     }
 
+    // Do not overlap an open Obsidian context menu
+    if (document.querySelector(".menu")) {
+      this.hide();
+      return;
+    }
+
     const view = this.plugin.app.workspace.getActiveViewOfType(MarkdownView);
     if (!view || !view.file || view.getMode() !== "source") {
       this.hide();
       return;
     }
 
-    const selectedText = view.editor.getSelection().trim();
+    const editor = view.editor;
+    const selectedText = editor.getSelection().trim();
     if (selectedText.length < MIN_SELECTION_LENGTH) {
+      this.hide();
+      return;
+    }
+
+    const fromPos = editor.getCursor("from");
+    const toPos = editor.getCursor("to");
+    const effectiveToLine = toPos.line > fromPos.line && toPos.ch === 0 ? toPos.line - 1 : toPos.line;
+    if (
+      isLineRangeInMarginBlock(
+        (line) => editor.getLine(line),
+        editor.lineCount(),
+        fromPos.line,
+        effectiveToLine
+      )
+    ) {
       this.hide();
       return;
     }

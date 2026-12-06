@@ -277,6 +277,32 @@ export function findMarginBlocksInRange(
   return blocks.filter((b) => b.startLine <= lineEnd && b.endLine >= lineStart);
 }
 
+export function isLineRangeInMarginBlock(
+  getLine: (line: number) => string,
+  lineCount: number,
+  fromLine: number,
+  toLine: number
+): boolean {
+  if (lineCount <= 0) return false;
+  const start = Math.max(0, Math.min(fromLine, toLine));
+  const end = Math.min(lineCount - 1, Math.max(fromLine, toLine));
+
+  for (let line = start; line <= end; line++) {
+    const text = getLine(line);
+    if (!/^\s*>/.test(text)) continue;
+    for (let k = line; k >= 0; k--) {
+      const candidate = getLine(k);
+      if (!/^\s*>/.test(candidate)) break;
+      const calloutHeader = candidate.match(/^\s*>\s*\[!([^\]+-]+)[+-]?\]/i);
+      if (calloutHeader) {
+        if (calloutHeader[1].trim().toLowerCase() === "margin") return true;
+        break;
+      }
+    }
+  }
+  return false;
+}
+
 export interface AnkiIdUpdate {
   index: number;
   ankiId: number;
@@ -297,15 +323,15 @@ export function resolveAnkiTargetBlock(
     return blocks.find((b) => b.index === update.index);
   }
 
+  const canWriteId = (b: MarginBlock) => !b.ankiId || b.ankiId === update.previousAnkiId;
+
   const atIndex = blocks.find((b) => b.index === update.index);
-  if (atIndex && atIndex.current === update.expectedCurrent) {
+  if (atIndex && atIndex.current === update.expectedCurrent && canWriteId(atIndex)) {
     return atIndex;
   }
 
   const candidates = blocks.filter(
-    (b) =>
-      b.current === update.expectedCurrent &&
-      (!b.ankiId || b.ankiId === update.previousAnkiId)
+    (b) => b.current === update.expectedCurrent && canWriteId(b)
   );
   return candidates.length === 1 ? candidates[0] : undefined;
 }
@@ -335,8 +361,12 @@ export function updateMarginBlockAnkiId(
   markdown: string,
   blockIndex: number,
   ankiId: number,
-  options: { expectedCurrent?: string; previousAnkiId?: number } = {}
+  expectedOrOptions?: string | { expectedCurrent?: string; previousAnkiId?: number }
 ): string {
+  const options =
+    typeof expectedOrOptions === "string"
+      ? { expectedCurrent: expectedOrOptions }
+      : expectedOrOptions ?? {};
   const blocks = parseMarginBlocks(markdown);
   const target = resolveAnkiTargetBlock(blocks, {
     index: blockIndex,
