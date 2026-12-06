@@ -1,6 +1,7 @@
 import { App, Notice, Platform, PluginSettingTab, Setting } from "obsidian";
 import type MarginaliaRecallPlugin from "./main";
 import { pingAnkiConnect } from "./anki";
+import { renderKaplanGuideBox } from "./modals";
 
 export class MarginaliaSettingTab extends PluginSettingTab {
   private plugin: MarginaliaRecallPlugin;
@@ -13,6 +14,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
+
+    renderKaplanGuideBox(containerEl, false);
 
     new Setting(containerEl).setName("Margin capture").setHeading();
     new Setting(containerEl)

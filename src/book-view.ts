@@ -17,7 +17,7 @@ import {
   type MarginSymbol,
   type NoteDescriptor
 } from "./core";
-import { attachAutoGrow, renderSymbolPicker } from "./modals";
+import { attachAutoGrow, renderKaplanGuideBox, renderSymbolPicker } from "./modals";
 
 export const BOOK_VIEW_TYPE = "marginalia-recall-book-view";
 export type SidebarTab = "margin" | "library";
@@ -276,18 +276,30 @@ export class BookLibraryView extends ItemView {
       }
     }
 
-    // Editorial Capture Composer (Kaplan v3.4)
+    // Clean Capture Composer (v3.4.1 — synced with Popup Modal)
     const composer = container.createDiv({ cls: "mr-composer-card" });
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
     compHead.createSpan({
       cls: "mr-kicker-text",
-      text: `New Margin Note • Paragraph ${nextIndex}${strict ? " (Strict)" : ""}`
+      text: strict ? "New Margin (Strict)" : "New Margin"
+    });
+    const padHelpBtn = compHead.createEl("button", { cls: "mr-help-btn", text: "?" });
+    padHelpBtn.setAttr("type", "button");
+    padHelpBtn.setAttr("aria-expanded", "false");
+    padHelpBtn.setAttr("aria-label", "Kaplan method quick guide");
+    padHelpBtn.setAttr("title", "Kaplan method quick guide");
+
+    const padGuideBox = renderKaplanGuideBox(composer, true);
+    padHelpBtn.addEventListener("click", () => {
+      const open = padGuideBox.hasClass("mr-hidden");
+      padGuideBox.toggleClass("mr-hidden", !open);
+      padHelpBtn.setAttr("aria-expanded", String(open));
     });
 
     if (usingSelection) {
       const srcChip = composer.createDiv({ cls: "mr-source-chip" });
       srcChip.createSpan({
-        text: `Source: selection (${countWords(sourceParagraph)} words)`
+        text: `Selection · ${countWords(sourceParagraph)}w`
       });
       const clearBtn = srcChip.createEl("button", {
         cls: "mr-source-chip-clear",
@@ -316,16 +328,34 @@ export class BookLibraryView extends ItemView {
     };
     const saveDraft = () => this.drafts.set(file.path, draft);
 
+    // Compact 1-row Symbol Picker + Location Input
     let selectedSymbol: MarginSymbol | undefined = draft.symbol;
-    renderSymbolPicker(composer, draft.symbol, (sym) => {
-      selectedSymbol = sym;
-      draft.symbol = sym;
+    const metaRow = composer.createDiv({ cls: "mr-meta-row is-sidebar-meta" });
+    renderSymbolPicker(
+      metaRow,
+      draft.symbol,
+      (sym) => {
+        selectedSymbol = sym;
+        draft.symbol = sym;
+        saveDraft();
+      },
+      true
+    );
+
+    const titleInput = metaRow.createEl("input", {
+      cls: "mr-input-pill mr-loc-compact is-sidebar-loc",
+      type: "text"
+    });
+    titleInput.id = "mr-pad-loc";
+    titleInput.value = draft.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
+    titleInput.setAttr("aria-label", "Location label");
+    titleInput.addEventListener("input", () => {
+      draft.title = titleInput.value;
       saveDraft();
     });
 
     if (mergePair) {
       const mergeBox = composer.createDiv({ cls: "mr-merge-box" });
-      mergeBox.createDiv({ cls: "mr-kicker-text", text: "Merge these 2 into 1 sentence:" });
       const r1 = mergeBox.createDiv({ cls: "mr-merge-row" });
       r1.createSpan({ cls: "mr-context-tag", text: mergePair.priorLabel });
       r1.createSpan({ cls: "mr-context-text", text: mergePair.priorText });
@@ -336,17 +366,6 @@ export class BookLibraryView extends ItemView {
 
     const errorMsg = composer.createDiv({ cls: "mr-inline-error mr-hidden" });
     errorMsg.setAttr("role", "alert");
-
-    const locLabel = composer.createEl("label", { cls: "mr-pad-label", text: "Location label" });
-    locLabel.setAttr("for", "mr-pad-loc");
-    const titleInput = composer.createEl("input", { cls: "mr-input-pill", type: "text" });
-    titleInput.id = "mr-pad-loc";
-    titleInput.value = draft.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
-    titleInput.placeholder = "e.g. Paragraph 3, 07:45, Page 72";
-    titleInput.addEventListener("input", () => {
-      draft.title = titleInput.value;
-      saveDraft();
-    });
 
     const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
       const words = countWords(text);
@@ -369,16 +388,15 @@ export class BookLibraryView extends ItemView {
       const cumRow = composer.createDiv({ cls: "mr-field-head" });
       const cumLbl = cumRow.createEl("label", {
         cls: "mr-pad-label",
-        text: `1. Condense 1–${nextIndex - 1}${strict ? " *" : ""}`
+        text: `Rollup 1–${nextIndex - 1}${strict ? " *" : ""}`
       });
       cumLbl.setAttr("for", "mr-pad-cum");
       const cumCoach = cumRow.createSpan({ cls: "mr-word-counter", text: "0w" });
 
-      cumInput = composer.createEl("textarea", { cls: "mr-editorial-textarea" });
+      cumInput = composer.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       cumInput.id = "mr-pad-cum";
       cumInput.rows = 2;
       cumInput.value = draft.cumulative;
-      cumInput.placeholder = "Merge prior summaries into ONE sentence...";
       attachAutoGrow(cumInput, 180);
       if (draft.cumulative) updateCoach(cumCoach, draft.cumulative, false);
       cumInput.addEventListener("input", () => {
@@ -392,16 +410,17 @@ export class BookLibraryView extends ItemView {
     const curRow = composer.createDiv({ cls: "mr-field-head" });
     const curLbl = curRow.createEl("label", {
       cls: "mr-pad-label",
-      text: needsCumulative ? `2. Paragraph ${nextIndex} (1 sentence) *` : `Paragraph ${nextIndex} (1 sentence) *`
+      text: "Summary *"
     });
     curLbl.setAttr("for", "mr-pad-cur");
     const curCoach = curRow.createSpan({ cls: "mr-word-counter", text: "0w" });
 
-    const curInput = composer.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const curInput = composer.createEl("textarea", {
+      cls: "mr-editorial-textarea mr-flat-textarea is-main-input"
+    });
     curInput.id = "mr-pad-cur";
-    curInput.rows = 2;
+    curInput.rows = 3;
     curInput.value = draft.current;
-    curInput.placeholder = "Rephrase the current paragraph in ONE sentence (Ctrl+Enter)...";
     attachAutoGrow(curInput, 180);
     if (draft.current) updateCoach(curCoach, draft.current, true);
     curInput.addEventListener("input", () => {
@@ -411,48 +430,45 @@ export class BookLibraryView extends ItemView {
       if (countWords(curInput.value) > 0) errorMsg.addClass("mr-hidden");
     });
 
-    // Expandable secondary fields: Concrete Example (Kaplan's Sand trick), Reflection, Anki Question
+    // Expandable secondary fields
     const moreDetails = composer.createEl("details", { cls: "mr-pad-details" });
     if (draft.example || draft.reflection || draft.question) moreDetails.open = true;
     moreDetails.createEl("summary", {
       cls: "mr-pad-details-summary",
-      text: "+ Add Example, Reflection, or Pop Quiz Question"
+      text: "+ Example / Reflection / Question"
     });
     const moreBody = moreDetails.createDiv({ cls: "mr-pad-details-body" });
 
-    const exLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Concrete Everyday Example" });
+    const exLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Example" });
     exLbl.setAttr("for", "mr-pad-ex");
-    const exInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const exInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
     exInput.id = "mr-pad-ex";
     exInput.rows = 2;
     exInput.value = draft.example;
-    exInput.placeholder = "Invent 1 real-life example (like beach sand for scarcity)...";
     attachAutoGrow(exInput, 140);
     exInput.addEventListener("input", () => {
       draft.example = exInput.value;
       saveDraft();
     });
 
-    const refLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Reflection / Critique" });
+    const refLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Reflection" });
     refLbl.setAttr("for", "mr-pad-ref");
-    const refInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const refInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
     refInput.id = "mr-pad-ref";
     refInput.rows = 2;
     refInput.value = draft.reflection;
-    refInput.placeholder = "Agree/disagree? Personal connection...";
     attachAutoGrow(refInput, 140);
     refInput.addEventListener("input", () => {
       draft.reflection = refInput.value;
       saveDraft();
     });
 
-    const qLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Pop Quiz / Anki Question" });
+    const qLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Anki Question" });
     qLbl.setAttr("for", "mr-pad-q");
-    const qInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const qInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
     qInput.id = "mr-pad-q";
     qInput.rows = 2;
     qInput.value = draft.question;
-    qInput.placeholder = "Prompt question for your future self...";
     attachAutoGrow(qInput, 140);
     qInput.addEventListener("input", () => {
       draft.question = qInput.value;
@@ -505,7 +521,7 @@ export class BookLibraryView extends ItemView {
 
     const saveBtn = composer.createEl("button", {
       cls: "mr-btn mr-btn-primary mr-full-btn",
-      text: "Insert [!margin] (Ctrl+Enter)"
+      text: "Insert [!margin] (Ctrl ↵)"
     });
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => {

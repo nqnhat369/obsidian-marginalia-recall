@@ -33,10 +33,11 @@ export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
 export function renderSymbolPicker(
   parent: HTMLElement,
   initial: MarginSymbol | undefined,
-  onChange: (symbol: MarginSymbol | undefined) => void
+  onChange: (symbol: MarginSymbol | undefined) => void,
+  compact = false
 ): void {
   let active = initial;
-  const bar = parent.createDiv({ cls: "mr-symbol-bar" });
+  const bar = parent.createDiv({ cls: compact ? "mr-symbol-bar is-compact" : "mr-symbol-bar" });
   bar.setAttr("role", "group");
   bar.setAttr("aria-label", "Quick margin symbol");
 
@@ -46,9 +47,12 @@ export function renderSymbolPicker(
     const btn = bar.createEl("button", { cls: "mr-symbol-chip" });
     btn.setAttr("type", "button");
     btn.setAttr("title", `${meta.symbol} ${meta.label} — ${meta.hint}`);
+    btn.setAttr("aria-label", `${meta.symbol} ${meta.label}`);
     btn.setAttr("aria-pressed", String(active === meta.symbol));
     btn.createSpan({ cls: "mr-symbol-glyph", text: meta.symbol });
-    btn.createSpan({ cls: "mr-symbol-name", text: meta.label });
+    if (!compact) {
+      btn.createSpan({ cls: "mr-symbol-name", text: meta.label });
+    }
 
     btn.addEventListener("click", () => {
       active = active === meta.symbol ? undefined : meta.symbol;
@@ -59,6 +63,24 @@ export function renderSymbolPicker(
     });
     buttons.push({ symbol: meta.symbol, btn });
   }
+}
+
+export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLElement {
+  const box = parent.createDiv({ cls: hidden ? "mr-guide-box mr-hidden" : "mr-guide-box" });
+  box.createEl("strong", { text: "Jeffrey Kaplan Method & Quick Symbols" });
+  const ul = box.createEl("ul");
+  const items: Array<[string, string]> = [
+    ["Summary *:", "1 sentence in your own words — copying text skips semantic processing."],
+    ["Rollup (P3+):", "Fuse prior summaries into 1 connecting sentence, leaving minor details out."],
+    ["Example:", "1 concrete everyday example (Kaplan's 'Beach Sand' trick) to lock the idea in."],
+    ["Symbols:", "★ Core · ? Verify · ! Insight · → Action · e.g. Example (10-second margin scan)."]
+  ];
+  for (const [lead, body] of items) {
+    const li = ul.createEl("li");
+    li.createEl("strong", { text: `${lead} ` });
+    li.appendText(body);
+  }
+  return box;
 }
 
 function createModalHeader(
@@ -322,9 +344,9 @@ export class AddMarginaliaModal extends Modal {
 
   onOpen(): void {
     const { contentEl, modalEl } = this;
-    modalEl.addClass("mr-modal-shell");
+    modalEl.addClass("mr-modal-shell", "is-capture-modal");
     contentEl.empty();
-    contentEl.addClass("mr-modal");
+    contentEl.addClass("mr-modal", "mr-capture-modal");
 
     const initial = this.options.initialBlock;
     const isEditing = Boolean(initial);
@@ -334,35 +356,61 @@ export class AddMarginaliaModal extends Modal {
     const sourceParagraph = this.options.sourceParagraph ?? "";
     const mergePair = getMergePair(this.priorBlocks);
 
-    createModalHeader(
-      contentEl,
-      isEditing ? "pencil" : "feather",
-      `Strategy 2 • Jeffrey Kaplan Method${strict ? " (Strict)" : ""}`,
-      isEditing ? `Edit Margin Note — Paragraph ${nextIndex}` : `Margin Note — Paragraph ${nextIndex}`,
-      needsCumulative
-        ? `Merge the 2 prior ideas into ONE sentence (leave details out, decide what connects them), then summarize Paragraph ${nextIndex} in ONE sentence.`
-        : "Summarize in your own words (1 sentence)—copying text skips semantic processing."
-    );
-
+    // Compact 1-row header: Title + Selection badge + ? Quick Guide toggle
+    const head = contentEl.createDiv({ cls: "mr-compact-head" });
+    const headLeft = head.createDiv({ cls: "mr-compact-head-left" });
+    headLeft.createEl("h2", {
+      cls: "mr-compact-title",
+      text: isEditing ? "Edit Margin" : "Margin"
+    });
+    if (strict) {
+      headLeft.createSpan({ cls: "mr-badge", text: "Strict" });
+    }
     if (this.options.sourceFromSelection && sourceParagraph) {
-      const srcChip = contentEl.createDiv({ cls: "mr-source-chip" });
-      srcChip.createSpan({
-        text: `Source: selection (${countWords(sourceParagraph)} words)`
+      headLeft.createSpan({
+        cls: "mr-source-pill",
+        text: `Selection · ${countWords(sourceParagraph)}w`
       });
     }
 
+    const helpBtn = head.createEl("button", { cls: "mr-help-btn", text: "?" });
+    helpBtn.setAttr("type", "button");
+    helpBtn.setAttr("aria-expanded", "false");
+    helpBtn.setAttr("aria-label", "Kaplan method quick guide");
+    helpBtn.setAttr("title", "Kaplan method quick guide");
+
+    // Scrollable modal body (keeps sticky footer always visible)
+    const body = contentEl.createDiv({ cls: "mr-capture-body" });
+    const guideBox = renderKaplanGuideBox(body, true);
+    helpBtn.addEventListener("click", () => {
+      const open = guideBox.hasClass("mr-hidden");
+      guideBox.toggleClass("mr-hidden", !open);
+      helpBtn.setAttr("aria-expanded", String(open));
+    });
+
     // Accessible focusable error summary
-    const errorBanner = contentEl.createDiv({ cls: "mr-error-summary mr-hidden" });
+    const errorBanner = body.createDiv({ cls: "mr-error-summary mr-hidden" });
     errorBanner.setAttr("role", "alert");
     errorBanner.setAttr("tabindex", "-1");
 
+    // 1-row metadata: Quick symbols (left) + Location input (right)
+    let selectedSymbol: MarginSymbol | undefined = initial?.symbol;
+    const metaRow = body.createDiv({ cls: "mr-meta-row" });
+    renderSymbolPicker(metaRow, initial?.symbol, (sym) => {
+      selectedSymbol = sym;
+    });
+
+    const titleInput = metaRow.createEl("input", {
+      cls: "mr-input-pill mr-loc-compact",
+      type: "text"
+    });
+    titleInput.id = "mr-input-title";
+    titleInput.value = initial?.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
+    titleInput.setAttr("aria-label", "Location label");
+
     // Focused Merge 2 -> 1 card (Kaplan Paragraph 3+ procedure)
     if (mergePair) {
-      const mergeBox = contentEl.createDiv({ cls: "mr-merge-box" });
-      mergeBox.createDiv({
-        cls: "mr-kicker-text",
-        text: `Merge these 2 into 1 sentence (leave details out — pick the connecting thread)`
-      });
+      const mergeBox = body.createDiv({ cls: "mr-merge-box" });
       const r1 = mergeBox.createDiv({ cls: "mr-merge-row" });
       r1.createSpan({ cls: "mr-context-tag", text: mergePair.priorLabel });
       r1.createSpan({ cls: "mr-context-text", text: mergePair.priorText });
@@ -371,10 +419,10 @@ export class AddMarginaliaModal extends Modal {
       r2.createSpan({ cls: "mr-context-tag", text: mergePair.lastLabel });
       r2.createSpan({ cls: "mr-context-text", text: mergePair.lastText });
     } else if (this.priorBlocks.length > 0) {
-      const details = contentEl.createEl("details", { cls: "mr-context-drawer" });
+      const details = body.createEl("details", { cls: "mr-context-drawer" });
       const summary = details.createEl("summary", {
         cls: "mr-context-summary",
-        text: `Prior margin note (${this.priorBlocks.length})`
+        text: `Prior note (${this.priorBlocks.length})`
       });
       summary.setAttr("aria-label", `Review ${this.priorBlocks.length} prior margin note`);
       const list = details.createDiv({ cls: "mr-context-list" });
@@ -384,43 +432,20 @@ export class AddMarginaliaModal extends Modal {
       item.createSpan({ cls: "mr-context-text", text: b.current });
     }
 
-    const form = contentEl.createDiv({ cls: "mr-editorial-form" });
-
-    // Quick Margin Symbol Picker (★ Core, ? Verify, ! Insight, → Action, e.g. Example)
-    let selectedSymbol: MarginSymbol | undefined = initial?.symbol;
-    const symWrap = form.createDiv({ cls: "mr-symbol-wrap" });
-    symWrap.createSpan({ cls: "mr-field-label", text: "Quick margin symbol (optional — scan in 10s later)" });
-    renderSymbolPicker(symWrap, initial?.symbol, (sym) => {
-      selectedSymbol = sym;
-    });
-
-    // Row 1: Compact location chip input
-    const metaRow = form.createDiv({ cls: "mr-field-inline" });
-    const titleLabel = metaRow.createEl("label", {
-      cls: "mr-field-label",
-      text: "Location label"
-    });
-    titleLabel.setAttr("for", "mr-input-title");
-    const titleInput = metaRow.createEl("input", {
-      cls: "mr-input-pill",
-      type: "text"
-    });
-    titleInput.id = "mr-input-title";
-    titleInput.value = initial?.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
-    titleInput.placeholder = "e.g. Paragraph 3, 07:45, Page 72";
+    const form = body.createDiv({ cls: "mr-editorial-form" });
 
     const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
       const words = countWords(text);
       const sentences = countSentences(text);
       const overlap = checkCopy && sourceParagraph ? computeCopyOverlap(text, sourceParagraph) : 0;
       const warnings: string[] = [];
-      if (sentences > 1) warnings.push(`${sentences} sentences — aim for 1`);
-      if (overlap >= COPY_THRESHOLD) warnings.push(`${Math.round(overlap * 100)}% copied — rephrase in your own words`);
+      if (sentences > 1) warnings.push(`${sentences}s (aim 1)`);
+      if (overlap >= COPY_THRESHOLD) warnings.push(`${Math.round(overlap * 100)}% copied`);
       if (warnings.length > 0) {
         el.setText(warnings.join(" • "));
         el.addClass("is-warn");
       } else {
-        el.setText(`${words} ${words === 1 ? "word" : "words"}`);
+        el.setText(`${words}w`);
         el.removeClass("is-warn");
       }
       return { words, sentences, overlap };
@@ -429,21 +454,19 @@ export class AddMarginaliaModal extends Modal {
     let cumInput: HTMLTextAreaElement | null = null;
     let cumGroup: HTMLElement | null = null;
     if (needsCumulative) {
-      cumGroup = form.createDiv({ cls: "mr-field-card" });
+      cumGroup = form.createDiv({ cls: "mr-field-flat" });
       const cumHead = cumGroup.createDiv({ cls: "mr-field-head" });
       const cumLabel = cumHead.createEl("label", {
         cls: "mr-field-label",
-        text: `Sentence 1 • Cumulative Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " (Required)" : ""}`
+        text: `Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " *" : ""}`
       });
       cumLabel.setAttr("for", "mr-input-cum");
-      const cumCoach = cumHead.createSpan({ cls: "mr-word-counter", text: "0 words" });
+      const cumCoach = cumHead.createSpan({ cls: "mr-word-counter", text: "0w" });
 
-      cumInput = cumGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
+      cumInput = cumGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       cumInput.id = "mr-input-cum";
       cumInput.rows = 2;
       cumInput.value = initial?.cumulative ?? "";
-      cumInput.placeholder =
-        "Fuse everything above into ONE sentence—drop minor details and keep the core connection...";
       attachAutoGrow(cumInput);
       if (cumInput.value) updateCoach(cumCoach, cumInput.value, false);
       cumInput.addEventListener("input", () => {
@@ -453,24 +476,22 @@ export class AddMarginaliaModal extends Modal {
       });
     }
 
-    // Required Current Paragraph Summary
-    const curGroup = form.createDiv({ cls: "mr-field-card is-primary-card" });
+    // Required Summary (larger, uniform flat focus-only style)
+    const curGroup = form.createDiv({ cls: "mr-field-flat" });
     const curHead = curGroup.createDiv({ cls: "mr-field-head" });
     const curLabel = curHead.createEl("label", {
       cls: "mr-field-label",
-      text: needsCumulative
-        ? `Sentence 2 • Current Paragraph ${nextIndex} (Required, 1 sentence)`
-        : `Core Summary • Paragraph ${nextIndex} (Required, 1 sentence)`
+      text: "Summary *"
     });
     curLabel.setAttr("for", "mr-input-current");
-    const curCoach = curHead.createSpan({ cls: "mr-word-counter", text: "0 words" });
+    const curCoach = curHead.createSpan({ cls: "mr-word-counter", text: "0w" });
 
-    const curInput = curGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const curInput = curGroup.createEl("textarea", {
+      cls: "mr-editorial-textarea mr-flat-textarea is-main-input"
+    });
     curInput.id = "mr-input-current";
-    curInput.rows = 2;
+    curInput.rows = 3;
     curInput.value = initial?.current ?? "";
-    curInput.placeholder =
-      "Rephrase the central idea of this paragraph in ONE sentence of your own words...";
     curInput.setAttr("aria-describedby", "mr-current-error");
     attachAutoGrow(curInput);
     if (curInput.value) updateCoach(curCoach, curInput.value, true);
@@ -489,47 +510,34 @@ export class AddMarginaliaModal extends Modal {
       }
     });
 
-    // Concrete Everyday Example (Kaplan's "Economics / Beach Sand" technique)
+    // 3 extra fields (1-column vertical, clean labels, zero placeholder clutter)
     const extrasGrid = form.createDiv({ cls: "mr-extras-stack" });
 
-    const exGroup = extrasGrid.createDiv({ cls: "mr-field-card" });
-    const exLabel = exGroup.createEl("label", {
-      cls: "mr-field-label",
-      text: "Concrete Everyday Example — Think It Through (Optional)"
-    });
+    const exGroup = extrasGrid.createDiv({ cls: "mr-field-flat" });
+    const exLabel = exGroup.createEl("label", { cls: "mr-field-label", text: "Example" });
     exLabel.setAttr("for", "mr-input-example");
-    const exInput = exGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const exInput = exGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
     exInput.id = "mr-input-example";
     exInput.rows = 2;
     exInput.value = initial?.example ?? "";
-    exInput.placeholder =
-      "Kaplan's 'Sand' trick: invent 1 real-life example (e.g. beach sand is scarce for glass & sandboxes) to lock this idea in for years...";
     attachAutoGrow(exInput);
 
-    const refGroup = extrasGrid.createDiv({ cls: "mr-field-card" });
-    const refLabel = refGroup.createEl("label", {
-      cls: "mr-field-label",
-      text: "Reflection / Critique (Optional)"
-    });
+    const refGroup = extrasGrid.createDiv({ cls: "mr-field-flat" });
+    const refLabel = refGroup.createEl("label", { cls: "mr-field-label", text: "Reflection" });
     refLabel.setAttr("for", "mr-input-ref");
-    const refInput = refGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const refInput = refGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
     refInput.id = "mr-input-ref";
     refInput.rows = 2;
     refInput.value = initial?.reflection ?? "";
-    refInput.placeholder = "Agree or disagree? Connect this idea to another book or experience...";
     attachAutoGrow(refInput);
 
-    const qGroup = extrasGrid.createDiv({ cls: "mr-field-card" });
-    const qLabel = qGroup.createEl("label", {
-      cls: "mr-field-label",
-      text: "Pop Quiz / Anki Front Question (Optional)"
-    });
+    const qGroup = extrasGrid.createDiv({ cls: "mr-field-flat" });
+    const qLabel = qGroup.createEl("label", { cls: "mr-field-label", text: "Anki Question" });
     qLabel.setAttr("for", "mr-input-q");
-    const qInput = qGroup.createEl("textarea", { cls: "mr-editorial-textarea" });
+    const qInput = qGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
     qInput.id = "mr-input-q";
     qInput.rows = 2;
     qInput.value = initial?.question ?? "";
-    qInput.placeholder = "e.g. What is economics? (Forces active recall in Pop Quiz & Anki)";
     attachAutoGrow(qInput);
 
     const showError = (msg: string, targetEl: HTMLElement, fieldCard?: HTMLElement | null) => {
@@ -595,11 +603,9 @@ export class AddMarginaliaModal extends Modal {
       if (el) bindShortcut(el);
     });
 
-    const footer = contentEl.createDiv({ cls: "mr-modal-footer" });
-    footer.createSpan({
-      cls: "mr-kbd-hint",
-      text: isEditing ? "Tip: Press Ctrl/Cmd + Enter to update" : "Tip: Press Ctrl/Cmd + Enter to insert"
-    });
+    // Sticky Footer
+    const footer = contentEl.createDiv({ cls: "mr-modal-footer mr-sticky-footer" });
+    footer.createSpan({ cls: "mr-kbd-hint", text: "Ctrl ↵" });
 
     const actions = footer.createDiv({ cls: "mr-modal-actions" });
     const cancelBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Cancel" });
