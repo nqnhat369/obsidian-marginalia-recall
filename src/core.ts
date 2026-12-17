@@ -1,5 +1,23 @@
 export type MarginaliaCaptureMode = "popup" | "sidebar" | "auto";
 
+export interface MarginComposerDraft {
+  symbol?: MarginSymbol;
+  title?: string;
+  cumulative: string;
+  current: string;
+  example: string;
+  reflection: string;
+  question: string;
+  updatedAt: number;
+}
+
+export interface QuizRecallState {
+  weight: number;
+  clearCount: number;
+  foggyCount: number;
+  lastReviewedAt: number;
+}
+
 export interface MarginaliaSettings {
   captureMode: MarginaliaCaptureMode;
   strictKaplanMode: boolean;
@@ -12,13 +30,18 @@ export interface MarginaliaSettings {
   chapterField: string;
   partField: string;
   summaryField: string;
+  chapterSummaryField: string;
   gazeSeconds: number;
   sighCount: number;
+  focusSound: boolean;
   enforceChapterGate: boolean;
   enforceChapterGateVaultWide: boolean;
   ankiSelectiveSync: boolean;
   selectionPopover: boolean;
   unlockedChapters: Record<string, number>;
+  drafts: Record<string, MarginComposerDraft>;
+  quizProgress: Record<string, QuizRecallState>;
+  gateDrafts: Record<string, string>;
 }
 
 export const DEFAULT_SETTINGS: MarginaliaSettings = {
@@ -33,13 +56,18 @@ export const DEFAULT_SETTINGS: MarginaliaSettings = {
   chapterField: "chapter",
   partField: "part",
   summaryField: "summary",
+  chapterSummaryField: "chapter_summary",
   gazeSeconds: 60,
   sighCount: 3,
+  focusSound: true,
   enforceChapterGate: false,
   enforceChapterGateVaultWide: false,
   ankiSelectiveSync: true,
   selectionPopover: false,
-  unlockedChapters: {}
+  unlockedChapters: {},
+  drafts: {},
+  quizProgress: {},
+  gateDrafts: {}
 };
 
 export function resolveCaptureMode(mode: MarginaliaCaptureMode, isMobile: boolean): "popup" | "sidebar" {
@@ -101,6 +129,7 @@ export interface NoteDescriptor {
   chapter?: number;
   part?: number;
   summary?: string;
+  chapterSummary?: string;
   isPaperBook: boolean;
   margins: MarginBlock[];
 }
@@ -108,6 +137,7 @@ export interface NoteDescriptor {
 export interface ChapterGroup {
   chapter: number;
   summary?: string;
+  hasExplicitSummary?: boolean;
   parts: NoteDescriptor[];
 }
 
@@ -117,6 +147,7 @@ export interface BookTree {
   rootNotePath?: string;
   summary?: string;
   chapters: ChapterGroup[];
+  unassigned: NoteDescriptor[];
 }
 
 export interface LibraryIndex {
@@ -125,12 +156,17 @@ export interface LibraryIndex {
 }
 
 const MARGIN_HEADER_RE = /^>\s*\[!margin\][+-]?\s*(.*)$/i;
+const ADJACENT_CALLOUT_RE = /^\s*>\s*\[![^\]]+\]/;
 const ANKI_ID_RE = /%%anki:(\d+)%%/;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 
+export function hasMarginCallout(markdown: string): boolean {
+  return /^>\s*\[!margin\]/im.test(markdown);
+}
+
 // English + legacy Vietnamese labels; the colon is required so free text starting with "Q…" or "Current…" stays prose
 const labelRe = (names: string) =>
-  new RegExp(`^(?:[-*]\\s+)?(?:\\*\\*)?(?:${names})(?!\\p{L})[^:*]*(?:\\*\\*)?:(?:\\*\\*)?\\s*(.+)$`, "iu");
+  new RegExp(`^(?:[-*]\\s+)?(?:\\*\\*)?(?:${names})(?!\\p{L})[^:*]*(?:\\*\\*)?:(?:\\*\\*)?\\s*(.*)$`, "iu");
 const LABEL_RE = {
   cumulative: labelRe("Cumulative|Gộp|Cô đọng"),
   current: labelRe("Current|Summary|Đoạn này|Tóm tắt"),
@@ -209,6 +245,7 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
 
     i++;
     while (i < lines.length && /^\s*>/.test(lines[i])) {
+      if (ADJACENT_CALLOUT_RE.test(lines[i])) break;
       const stripped = lines[i].replace(/^\s*>\s?/, "").trim();
       const idMatch = stripped.match(ANKI_ID_RE);
       if (idMatch) ankiId = Number.parseInt(idMatch[1], 10);
@@ -469,7 +506,10 @@ export function latestCondensedSentence(margins: MarginBlock[]): string {
 }
 
 export function buildLibraryIndex(notes: NoteDescriptor[]): LibraryIndex {
-  const bookMap = new Map<string, { root?: NoteDescriptor; items: NoteDescriptor[] }>();
+  const bookMap = new Map<
+    string,
+    { root?: NoteDescriptor; items: NoteDescriptor[]; unassigned: NoteDescriptor[] }
+  >();
   const potentialRoots = new Map<string, NoteDescriptor>();
 
   for (const note of notes) {
@@ -482,9 +522,11 @@ export function buildLibraryIndex(notes: NoteDescriptor[]): LibraryIndex {
   for (const note of notes) {
     if (note.book) {
       const key = note.book.toLowerCase();
-      const entry = bookMap.get(key) ?? { items: [] };
+      const entry = bookMap.get(key) ?? { items: [], unassigned: [] };
       if (!note.chapter && (note.basename.toLowerCase() === key || note.path.replace(/\.md$/i, "").toLowerCase() === key)) {
         entry.root = note;
+      } else if (!note.chapter) {
+        entry.unassigned.push(note);
       } else {
         entry.items.push(note);
       }
@@ -521,22 +563,27 @@ export function buildLibraryIndex(notes: NoteDescriptor[]): LibraryIndex {
       .sort((a, b) => a[0] - b[0])
       .map(([chapter, parts]) => {
         parts.sort((a, b) => (a.part ?? 1) - (b.part ?? 1) || a.basename.localeCompare(b.basename));
-        const explicitSummary = parts.find((p) => p.summary)?.summary;
+        const explicitChapterSummary = parts.find((p) => p.chapterSummary)?.chapterSummary;
+        const explicitPartSummary = parts.find((p) => p.summary)?.summary;
         const fallbackSummary = parts.length > 0 ? latestCondensedSentence(parts[parts.length - 1].margins) : undefined;
         return {
           chapter,
-          summary: explicitSummary || fallbackSummary || undefined,
+          summary: explicitChapterSummary || explicitPartSummary || fallbackSummary || undefined,
+          hasExplicitSummary: Boolean(explicitChapterSummary || explicitPartSummary),
           parts
         };
       });
 
-    const firstBookRaw = entry.items[0]?.book ?? entry.root?.basename ?? key;
+    entry.unassigned.sort((a, b) => a.basename.localeCompare(b.basename));
+
+    const firstBookRaw = entry.items[0]?.book ?? entry.unassigned[0]?.book ?? entry.root?.basename ?? key;
     books.push({
       bookKey: key,
       bookTitle: entry.root?.basename ?? displayTitleFromBookKey(firstBookRaw),
       rootNotePath: entry.root?.path,
       summary: entry.root?.summary,
-      chapters
+      chapters,
+      unassigned: entry.unassigned
     });
   }
 
@@ -571,6 +618,50 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+export function renderInlineMarkdownToHtml(text: string): string {
+  const escaped = escapeHtml(text);
+  const codeSpans: string[] = [];
+  const withPlaceholders = escaped.replace(/`([^`\n]+)`/g, (_m, code: string) => {
+    const idx = codeSpans.push(`<code>${code}</code>`) - 1;
+    return `\u0000CODE${idx}\u0000`;
+  });
+  const formatted = withPlaceholders
+    .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>");
+  return formatted.replace(/\u0000CODE(\d+)\u0000/g, (_m, idx: string) => codeSpans[Number(idx)] ?? "");
+}
+
+const SYMBOL_ANKI_TAG: Record<MarginSymbol, string> = {
+  "★": "mr-core",
+  "?": "mr-verify",
+  "!": "mr-insight",
+  "→": "mr-action",
+  "e.g.": "mr-example"
+};
+
+export function computeAnkiSyncTag(
+  notePath: string,
+  block: Pick<MarginBlock, "title" | "current">
+): string {
+  const input = `${notePath}\0${block.title.trim()}\0${block.current.normalize("NFC").trim().toLowerCase()}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `mr-uid-${(hash >>> 0).toString(16).padStart(8, "0")}`;
+}
+
+export function buildAnkiTags(notePath: string, block: MarginBlock): string[] {
+  const tags = ["obsidian", "marginalia-recall", computeAnkiSyncTag(notePath, block)];
+  if (block.symbol) {
+    tags.push(SYMBOL_ANKI_TAG[block.symbol]);
+  }
+  return tags;
 }
 
 export interface AnkiCardPayloadInput {
@@ -608,23 +699,23 @@ export function buildAnkiCard(input: AnkiCardPayloadInput): BuiltAnkiCard {
   // Without an explicit question, the rollup gives the front enough context to be answerable
   const contextOnFront = !input.block.question && Boolean(input.block.cumulative);
 
-  let frontHtml = `<div><strong>${escapeHtml(promptText)}</strong></div>`;
+  let frontHtml = `<div><strong>${renderInlineMarkdownToHtml(promptText)}</strong></div>`;
   if (contextOnFront) {
-    frontHtml += `<div style="margin-top:6px;"><em>So far:</em> ${escapeHtml(input.block.cumulative)}</div>`;
+    frontHtml += `<div style="margin-top:6px;"><em>So far:</em> ${renderInlineMarkdownToHtml(input.block.cumulative)}</div>`;
   }
   frontHtml += `<div style="color:#666;font-size:0.85em;margin-top:6px;">${escapeHtml(contextLabel)}</div>`;
 
   const uri = `obsidian://open?vault=${encodeURIComponent(input.vaultName)}&file=${encodeURIComponent(input.notePath)}`;
   const backParts: string[] = [];
   if (input.block.cumulative && !contextOnFront) {
-    backParts.push(`<div><em>Cumulative:</em> ${escapeHtml(input.block.cumulative)}</div>`);
+    backParts.push(`<div><em>Cumulative:</em> ${renderInlineMarkdownToHtml(input.block.cumulative)}</div>`);
   }
-  backParts.push(`<div style="margin-top:4px;"><strong>Core idea:</strong> ${escapeHtml(input.block.current)}</div>`);
+  backParts.push(`<div style="margin-top:4px;"><strong>Core idea:</strong> ${renderInlineMarkdownToHtml(input.block.current)}</div>`);
   if (input.block.example) {
-    backParts.push(`<div style="margin-top:6px;"><em>Example:</em> ${escapeHtml(input.block.example)}</div>`);
+    backParts.push(`<div style="margin-top:6px;"><em>Example:</em> ${renderInlineMarkdownToHtml(input.block.example)}</div>`);
   }
   if (input.block.reflection) {
-    backParts.push(`<div style="margin-top:6px;color:#444;"><em>Reflection:</em> ${escapeHtml(input.block.reflection)}</div>`);
+    backParts.push(`<div style="margin-top:6px;color:#444;"><em>Reflection:</em> ${renderInlineMarkdownToHtml(input.block.reflection)}</div>`);
   }
   backParts.push(`<div style="margin-top:10px;font-size:0.85em;"><a href="${uri}">Open in Obsidian</a></div>`);
 
@@ -652,12 +743,23 @@ export function computeBookProgress(book: BookTree): BookProgress {
   let syncedNotes = 0;
 
   for (const ch of book.chapters) {
-    if (ch.summary && ch.summary.trim().length > 0) summarizedChapters++;
+    const hasSummary =
+      ch.hasExplicitSummary !== undefined
+        ? ch.hasExplicitSummary
+        : Boolean(ch.summary && ch.summary.trim().length > 0);
+    if (hasSummary) summarizedChapters++;
     for (const p of ch.parts) {
       totalNotes += p.margins.length;
       for (const m of p.margins) {
         if (m.ankiId) syncedNotes++;
       }
+    }
+  }
+
+  for (const u of book.unassigned ?? []) {
+    totalNotes += u.margins.length;
+    for (const m of u.margins) {
+      if (m.ankiId) syncedNotes++;
     }
   }
 
@@ -679,6 +781,7 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
   const matchesPart = (n: NoteDescriptor) =>
     matchesText(n.basename) ||
     matchesText(n.summary) ||
+    matchesText(n.chapterSummary) ||
     n.margins.some(
       (m) =>
         matchesText(m.symbol) ||
@@ -703,9 +806,10 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
         return parts.length > 0 ? { ...ch, parts } : null;
       })
       .filter((ch): ch is ChapterGroup => ch !== null);
+    const filteredUnassigned = (b.unassigned ?? []).filter(matchesPart);
 
-    if (filteredChapters.length > 0) {
-      books.push({ ...b, chapters: filteredChapters });
+    if (filteredChapters.length > 0 || filteredUnassigned.length > 0) {
+      books.push({ ...b, chapters: filteredChapters, unassigned: filteredUnassigned });
     }
   }
 
@@ -716,7 +820,7 @@ export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): Libra
 // ─── Jeffrey Kaplan Method Helpers (v3.1.0 + v3.4.0 Vietnamese NLP) ───
 
 const ABBREV_RE =
-  /(?<!\p{L})(?:v\.v|e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|st|ch|p|pp|fig|no|vol|vd|tr|ts|ths|pgs|gs|tp|stt|tức|đ|q)\./giu;
+  /(?<!\p{L})(?:et\s+al|u\.s\.a|u\.s|u\.k|v\.v|e\.g|i\.e|dr|mr|mrs|ms|prof|vs|etc|st|ch|p|pp|fig|no|vol|vd|tr|ts|ths|pgs|gs|tp|stt|tức|đ|q)\./giu;
 
 const STOPWORDS: ReadonlySet<string> = new Set([
   // English function words
@@ -738,6 +842,10 @@ const STOPWORDS: ReadonlySet<string> = new Set([
 export function countSentences(text: string): number {
   const cleaned = text
     .trim()
+    .replace(/https?:\/\/[^\s)]+/gi, (u) => u.replace(/\.+(?=\S)/g, ""))
+    .replace(/\bwww\.[^\s)]+/gi, (u) => u.replace(/\.+(?=\S)/g, ""))
+    .replace(/\bv?\d+(?:\.\d+)+\b/gi, (m) => m.replace(/\./g, ""))
+    .replace(/\b[A-Za-z]+\.(?:js|ts|py|md|json|css|html|io|ai|org|com|net)\b/gi, (m) => m.replace(/\./g, ""))
     .replace(ABBREV_RE, (m) => m.replace(/\./g, ""))
     .replace(/\d+\.\d+/g, (m) => m.replace(".", ""));
   if (!cleaned) return 0;
@@ -750,6 +858,7 @@ export function countSentences(text: string): number {
 
 function tokenizeNormalized(text: string): string[] {
   return text
+    .normalize("NFC")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]+/gu, " ")
     .split(/\s+/)
@@ -795,24 +904,38 @@ export function computeCopyOverlap(summary: string, sourceParagraph: string): nu
   return Math.min(1, Number((trigramRatio * 0.6 + bigramRatio * 0.2 + wordRatio * 0.2).toFixed(2)));
 }
 
+function findFrontmatterEnd(lines: string[]): number {
+  if (lines[0]?.trim() !== "---") return -1;
+  for (let i = 1; i < lines.length; i++) {
+    if (lines[i].trim() === "---") return i;
+  }
+  return -1;
+}
+
 export function extractPrecedingParagraph(markdown: string, cursorLine: number): string {
   const lines = markdown.split(/\r?\n/);
   let end = Math.min(cursorLine, lines.length - 1);
 
   // Determine frontmatter end so we never treat YAML as source prose
-  let fmEnd = -1;
-  if (lines[0]?.trim() === "---") {
-    for (let i = 1; i < lines.length; i++) {
-      if (lines[i].trim() === "---") {
-        fmEnd = i;
-        break;
-      }
+  const fmEnd = findFrontmatterEnd(lines);
+
+  const fenceLines = new Set<number>();
+  let inFence: string | null = null;
+  for (let i = fmEnd + 1; i < lines.length; i++) {
+    const fm = lines[i].match(FENCE_RE);
+    if (fm) {
+      const marker = fm[1][0];
+      fenceLines.add(i);
+      if (!inFence) inFence = marker;
+      else if (inFence === marker) inFence = null;
+    } else if (inFence) {
+      fenceLines.add(i);
     }
   }
 
   while (end > fmEnd) {
     const t = lines[end].trim();
-    if (t && !t.startsWith(">") && !t.startsWith("#")) break;
+    if (t && !fenceLines.has(end) && !t.startsWith(">") && !t.startsWith("#")) break;
     end--;
   }
   if (end <= fmEnd) return "";
@@ -820,14 +943,102 @@ export function extractPrecedingParagraph(markdown: string, cursorLine: number):
   const collected: string[] = [];
   for (let i = end; i > fmEnd; i--) {
     const t = lines[i].trim();
-    if (!t || t.startsWith(">") || t.startsWith("#")) break;
+    if (!t || fenceLines.has(i) || t.startsWith(">") || t.startsWith("#")) break;
     collected.unshift(t);
   }
   return collected.join(" ");
 }
 
+function isProseLine(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  if (/^#{1,6}(?:\s|$)/.test(trimmed)) return false;
+  if (FENCE_RE.test(text)) return false;
+  if (/^\s*>/.test(text)) return false;
+  if (/^\s*(?:[-*+]|\d+\.)\s/.test(text)) return false;
+  if (/^\s*\|/.test(text)) return false;
+  if (/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(text)) return false;
+  return true;
+}
+
+/**
+ * Resolves a safe 0-indexed line after which a `[!margin]` callout can be inserted,
+ * avoiding splits inside YAML frontmatter, fenced code blocks, callouts, tables, or mid-paragraph prose.
+ */
+export function findSafeInsertLine(markdown: string, cursorLine: number): number {
+  const lines = markdown.split(/\r?\n/);
+  if (lines.length === 0) return 0;
+
+  const fmEnd = findFrontmatterEnd(lines);
+  const line = Math.max(0, Math.min(cursorLine, lines.length - 1));
+  if (fmEnd >= 0 && line <= fmEnd) return fmEnd;
+
+  let activeFence: { marker: string; start: number } | null = null;
+  const fenceSpans: Array<{ start: number; end: number }> = [];
+  for (let i = fmEnd + 1; i < lines.length; i++) {
+    const fm = lines[i].match(FENCE_RE);
+    if (fm) {
+      const marker = fm[1][0];
+      if (!activeFence) {
+        activeFence = { marker, start: i };
+      } else if (activeFence.marker === marker) {
+        fenceSpans.push({ start: activeFence.start, end: i });
+        activeFence = null;
+      }
+    }
+  }
+  if (activeFence) {
+    fenceSpans.push({ start: activeFence.start, end: lines.length - 1 });
+  }
+  const enclosingFence = fenceSpans.find((s) => line >= s.start && line <= s.end);
+  if (enclosingFence) return enclosingFence.end;
+
+  const blocks = parseMarginBlocks(markdown);
+  const mb = findMarginBlockAtLine(blocks, line);
+  if (mb) return mb.endLine;
+
+  if (/^\s*>/.test(lines[line])) {
+    let end = line;
+    while (
+      end + 1 < lines.length &&
+      /^\s*>/.test(lines[end + 1]) &&
+      !ADJACENT_CALLOUT_RE.test(lines[end + 1])
+    ) {
+      end++;
+    }
+    return end;
+  }
+
+  if (/^\s*\|/.test(lines[line])) {
+    let end = line;
+    while (end + 1 < lines.length && /^\s*\|/.test(lines[end + 1])) {
+      end++;
+    }
+    return end;
+  }
+
+  if (isProseLine(lines[line])) {
+    let end = line;
+    while (end + 1 < lines.length && isProseLine(lines[end + 1])) {
+      end++;
+    }
+    return end;
+  }
+
+  return line;
+}
+
+export function getPriorMarginBlocks(blocks: MarginBlock[], insertAfterLine: number): MarginBlock[] {
+  return blocks.filter((b) => b.endLine <= insertAfterLine);
+}
+
 function stripInlineMarkdown(text: string): string {
   return text
+    .normalize("NFC")
+    .replace(/%%[\s\S]*?%%/g, " ")
+    .replace(/\[\^[^\]]+\]/g, " ")
+    .replace(/<\/?[A-Za-z][^>]*>/g, " ")
+    .replace(/\$\$?/g, "")
     .replace(/!\[\[[^\]]*\]\]/g, " ")
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
     .replace(/\[\[([^\]]+)\]\]/g, "$1")
@@ -864,6 +1075,7 @@ export function findInsertLineAfterSnippet(markdown: string, snippet: string): n
   }
 
   let inFence: string | null = null;
+  const blockEntries: Array<{ text: string; endLine: number }> = [];
   const matchedEndLines: number[] = [];
 
   while (i < lines.length) {
@@ -894,17 +1106,74 @@ export function findInsertLineAfterSnippet(markdown: string, snippet: string): n
     }
 
     const normalizedBlock = blockLines.filter(Boolean).join(" ");
-    if (normalizedBlock && normalizedBlock.includes(cleanSnippet)) {
-      matchedEndLines.push(endLine);
+    if (normalizedBlock) {
+      blockEntries.push({ text: normalizedBlock, endLine });
+      if (normalizedBlock.includes(cleanSnippet)) {
+        matchedEndLines.push(endLine);
+      }
     }
   }
 
   if (matchedEndLines.length === 1) return matchedEndLines[0];
+
+  if (matchedEndLines.length === 0 && /\r?\n/.test(snippet)) {
+    const segments = snippet
+      .split(/\r?\n/)
+      .map((s) => stripInlineMarkdown(s))
+      .filter((s) => s.length >= 15);
+    if (segments.length > 0) {
+      const tail = segments[segments.length - 1];
+      const tailMatches = blockEntries.filter((b) => b.text.includes(tail)).map((b) => b.endLine);
+      if (tailMatches.length === 1) return tailMatches[0];
+    }
+  }
+
   return null;
 }
 
 export interface ReplaceMarginOptions {
   expectedCurrent?: string;
+}
+
+export interface ReplaceMarginResult {
+  text: string;
+  replaced: boolean;
+}
+
+/**
+ * Safely replaces an existing `[!margin]` callout block while preserving its hidden `%%anki:<id>%%`
+ * marker even if the caller did not pass `updatedInput.ankiId`, and reports whether a match was found.
+ */
+export function replaceMarginBlockDetailed(
+  markdown: string,
+  targetIndex: number,
+  updatedInput: FormatMarginInput,
+  options: ReplaceMarginOptions = {}
+): ReplaceMarginResult {
+  const blocks = parseMarginBlocks(markdown);
+  const target =
+    resolveAnkiTargetBlock(blocks, {
+      index: targetIndex,
+      ankiId: updatedInput.ankiId ?? 0,
+      expectedCurrent: options.expectedCurrent,
+      previousAnkiId: updatedInput.ankiId
+    }) ??
+    blocks.find(
+      (b) => b.index === targetIndex && (!options.expectedCurrent || b.current === options.expectedCurrent)
+    );
+
+  if (!target) return { text: markdown, replaced: false };
+
+  const preservedAnkiId = updatedInput.ankiId ?? target.ankiId;
+  const formatted = formatMarginCallout({
+    ...updatedInput,
+    index: target.index,
+    ankiId: preservedAnkiId
+  });
+
+  const lines = markdown.split(/\r?\n/);
+  lines.splice(target.startLine, target.endLine - target.startLine + 1, ...formatted.split("\n"));
+  return { text: lines.join("\n"), replaced: true };
 }
 
 /**
@@ -917,26 +1186,7 @@ export function replaceMarginBlock(
   updatedInput: FormatMarginInput,
   options: ReplaceMarginOptions = {}
 ): string {
-  const blocks = parseMarginBlocks(markdown);
-  const target = resolveAnkiTargetBlock(blocks, {
-    index: targetIndex,
-    ankiId: updatedInput.ankiId ?? 0,
-    expectedCurrent: options.expectedCurrent,
-    previousAnkiId: updatedInput.ankiId
-  }) ?? blocks.find((b) => b.index === targetIndex && (!options.expectedCurrent || b.current === options.expectedCurrent));
-
-  if (!target) return markdown;
-
-  const preservedAnkiId = updatedInput.ankiId ?? target.ankiId;
-  const formatted = formatMarginCallout({
-    ...updatedInput,
-    index: target.index,
-    ankiId: preservedAnkiId
-  });
-
-  const lines = markdown.split(/\r?\n/);
-  lines.splice(target.startLine, target.endLine - target.startLine + 1, ...formatted.split("\n"));
-  return lines.join("\n");
+  return replaceMarginBlockDetailed(markdown, targetIndex, updatedInput, options).text;
 }
 
 export interface MergePair {
@@ -1001,21 +1251,80 @@ export function filterDigestBySymbol(
   return entries.filter((e) => e.block.symbol === symbol);
 }
 
+export function quizStateKey(
+  notePath: string,
+  block: Pick<MarginBlock, "ankiId" | "current">
+): string {
+  if (block.ankiId) return `anki:${block.ankiId}`;
+  const norm = block.current.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 80);
+  return `${notePath}::${norm}`;
+}
+
+export function updateQuizRecallState(
+  prev: QuizRecallState | undefined,
+  outcome: "clear" | "foggy",
+  nowMs = Date.now()
+): QuizRecallState {
+  const prevWeight = prev?.weight ?? 1;
+  const clearCount = (prev?.clearCount ?? 0) + (outcome === "clear" ? 1 : 0);
+  const foggyCount = (prev?.foggyCount ?? 0) + (outcome === "foggy" ? 1 : 0);
+  const weight =
+    outcome === "foggy"
+      ? Number(Math.min(5, Math.max(1.6, prevWeight * 1.8)).toFixed(2))
+      : Number(Math.max(0.25, prevWeight * 0.55).toFixed(2));
+  return {
+    weight,
+    clearCount,
+    foggyCount,
+    lastReviewedAt: nowMs
+  };
+}
+
 export function pickPopQuizItem(
   entries: DigestEntry[],
   excludeKey?: string,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  recallStates?: Record<string, QuizRecallState>,
+  nowMs = Date.now()
 ): DigestEntry | null {
   if (entries.length === 0) return null;
-  const pool = entries.length > 1 && excludeKey
-    ? entries.filter((e) => e.key !== excludeKey)
-    : entries;
+  const pool =
+    entries.length > 1 && excludeKey ? entries.filter((e) => e.key !== excludeKey) : entries;
+  if (pool.length === 0) return null;
 
-  // Prefer cards with explicit Questions or Concrete Examples (Kaplan's Economics/Sand effect)
-  const rich = pool.filter((e) => Boolean(e.block.question || e.block.example));
-  const candidates = rich.length > 0 ? rich : pool;
-  const idx = Math.floor(rng() * candidates.length);
-  return candidates[Math.min(idx, candidates.length - 1)] ?? null;
+  const weights = pool.map((entry) => {
+    const state =
+      recallStates?.[quizStateKey(entry.notePath, entry.block)] ?? recallStates?.[entry.key];
+    let w = state ? Math.max(0.15, state.weight) : 1.0;
+
+    if (entry.block.question || entry.block.example) {
+      w *= 1.4;
+    }
+
+    if (state?.lastReviewedAt) {
+      const elapsedMin = Math.max(0, (nowMs - state.lastReviewedAt) / 60000);
+      if (elapsedMin < 10 && state.clearCount > 0 && state.weight < 1) {
+        w *= 0.35;
+      } else if (elapsedMin > 60 * 24 * 3) {
+        w += Math.min(2, (elapsedMin / (60 * 24) - 3) / 7);
+      }
+    }
+
+    return w;
+  });
+
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0);
+  if (totalWeight <= 0) {
+    const idx = Math.floor(rng() * pool.length);
+    return pool[Math.min(idx, pool.length - 1)] ?? null;
+  }
+
+  let target = Math.max(0, Math.min(0.999999999, rng())) * totalWeight;
+  for (let i = 0; i < pool.length; i++) {
+    target -= weights[i];
+    if (target < 0) return pool[i];
+  }
+  return pool[pool.length - 1] ?? null;
 }
 
 // ─── v3.3.0 personal-use helpers ───
@@ -1047,12 +1356,13 @@ export interface MarginDraft {
   needsCumulative: boolean;
   strict: boolean;
   sourceParagraph: string;
+  forceOverride?: boolean;
 }
 
 /** Shared by the popup and the Margin Pad so both enforce identical rules. */
 export function validateMarginDraft(d: MarginDraft): { field: "cumulative" | "current"; message: string } | null {
   if (!d.current.trim()) return { field: "current", message: "Write at least one summary sentence first." };
-  if (!d.strict) return null;
+  if (!d.strict || d.forceOverride) return null;
   if (d.needsCumulative && !d.cumulative.trim()) {
     return { field: "cumulative", message: "Strict Kaplan mode: write Sentence 1 merging all prior paragraphs." };
   }

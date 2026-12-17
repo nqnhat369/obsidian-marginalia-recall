@@ -11,11 +11,14 @@ import {
   getMergePair,
   MARGIN_SYMBOLS,
   pickPopQuizItem,
+  quizStateKey,
   type ChapterGroup,
   type DigestEntry,
   type FormatMarginInput,
   type MarginBlock,
+  type MarginComposerDraft,
   type MarginSymbol,
+  type QuizRecallState,
   validateMarginDraft
 } from "./core";
 
@@ -102,19 +105,80 @@ function createModalHeader(
   }
 }
 
-// ─── Strategy 1: Focus Session Studio (SVG Ring + 3-Phase Huberman Sigh) ───
+// ─── Strategy 1: Focus Session Studio (SVG Ring + 3-Phase Huberman Sigh + Audio Chimes) ───
 export class FocusSessionModal extends Modal {
   private gazeSeconds: number;
   private sighTotal: number;
   private timerId: number | null = null;
   private rafId: number | null = null;
   private onFinish?: () => void;
+  private soundEnabled: boolean;
+  private onToggleSound?: (enabled: boolean) => void;
+  private audioCtx: AudioContext | null = null;
 
-  constructor(app: App, gazeSeconds: number, sighTotal: number, onFinish?: () => void) {
+  constructor(
+    app: App,
+    gazeSeconds: number,
+    sighTotal: number,
+    onFinish?: () => void,
+    soundEnabled = true,
+    onToggleSound?: (enabled: boolean) => void
+  ) {
     super(app);
     this.gazeSeconds = gazeSeconds;
     this.sighTotal = sighTotal;
     this.onFinish = onFinish;
+    this.soundEnabled = soundEnabled;
+    this.onToggleSound = onToggleSound;
+  }
+
+  private playChime(kind: "gaze-done" | "inhale-1" | "inhale-2" | "exhale" | "all-done"): void {
+    if (!this.soundEnabled) return;
+    try {
+      const AudioCtor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtor) return;
+      if (!this.audioCtx) {
+        this.audioCtx = new AudioCtor();
+      }
+      const ctx = this.audioCtx;
+      if (ctx.state === "suspended") {
+        void ctx.resume();
+      }
+
+      const playTone = (freq: number, delaySec: number, durationSec: number, gainPeak = 0.065) => {
+        const start = ctx.currentTime + delaySec;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, start);
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, start + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, start + durationSec);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + durationSec + 0.02);
+      };
+
+      if (kind === "gaze-done") {
+        playTone(523.25, 0, 0.32, 0.07);
+        playTone(659.25, 0.14, 0.42, 0.07);
+      } else if (kind === "inhale-1") {
+        playTone(392.0, 0, 0.28, 0.055);
+      } else if (kind === "inhale-2") {
+        playTone(493.88, 0, 0.22, 0.06);
+      } else if (kind === "exhale") {
+        playTone(329.63, 0, 0.48, 0.055);
+      } else if (kind === "all-done") {
+        playTone(440.0, 0, 0.28, 0.065);
+        playTone(554.37, 0.12, 0.32, 0.065);
+        playTone(659.25, 0.24, 0.5, 0.07);
+      }
+    } catch {
+      // Silent fallback if Web Audio is blocked or unavailable
+    }
   }
 
   onOpen(): void {
@@ -132,6 +196,32 @@ export class FocusSessionModal extends Modal {
     );
 
     const stage = contentEl.createDiv({ cls: "mr-focus-studio" });
+
+    const soundBtn = stage.createEl("button", { cls: "mr-focus-sound-btn" });
+    soundBtn.setAttr("type", "button");
+    const syncSoundButton = () => {
+      soundBtn.empty();
+      soundBtn.setAttr("aria-pressed", String(this.soundEnabled));
+      soundBtn.setAttr(
+        "aria-label",
+        this.soundEnabled ? "Mute focus audio chimes" : "Enable focus audio chimes"
+      );
+      soundBtn.setAttr(
+        "title",
+        this.soundEnabled ? "Audio cues on (click to mute)" : "Audio cues muted (click to enable)"
+      );
+      const ic = soundBtn.createSpan({ cls: "mr-btn-icon" });
+      ic.setAttr("aria-hidden", "true");
+      setIcon(ic, this.soundEnabled ? "volume-2" : "volume-x");
+      soundBtn.createSpan({ text: this.soundEnabled ? "Chimes on" : "Muted" });
+    };
+    syncSoundButton();
+    soundBtn.addEventListener("click", () => {
+      this.soundEnabled = !this.soundEnabled;
+      syncSoundButton();
+      this.onToggleSound?.(this.soundEnabled);
+    });
+
     const ringContainer = stage.createDiv({ cls: "mr-ring-wrap" });
 
     const svgNS = "http://www.w3.org/2000/svg";
@@ -253,6 +343,7 @@ export class FocusSessionModal extends Modal {
           timerDisplay.setText("Done");
           gazeBtn.setText(`Restart ${this.gazeSeconds}s Gaze`);
           phaseDisplay.setText("Visual focus engaged. Continue with physiological sighs or begin reading.");
+          this.playChime("gaze-done");
           sighBtn.focus();
         }
       };
@@ -274,6 +365,7 @@ export class FocusSessionModal extends Modal {
           setRingProgress(1);
           timerDisplay.setText("Calm");
           phaseDisplay.setText("Acetylcholine primed & nervous system settled. Begin deep reading.");
+          this.playChime("all-done");
           beginBtn.setText("Begin Deep Reading");
           beginBtn.className = "mr-btn mr-btn-primary";
           beginBtn.focus();
@@ -289,16 +381,19 @@ export class FocusSessionModal extends Modal {
         timerDisplay.setText(`${cycle}/${this.sighTotal}`);
         phaseDisplay.setText("1/3 • Deep inhale through your nose...");
         halo.className = "mr-breath-halo is-inhale-1";
+        this.playChime("inhale-1");
 
         this.timerId = window.setTimeout(() => {
           // Phase 2: Short top-up nasal inhale (1.3s)
           phaseDisplay.setText("2/3 • Sharp top-up inhale through your nose (no pause)!");
           halo.className = "mr-breath-halo is-inhale-2";
+          this.playChime("inhale-2");
 
           this.timerId = window.setTimeout(() => {
             // Phase 3: Extended mouth exhale (4.8s)
             phaseDisplay.setText("3/3 • Long, slow exhale through your mouth until lungs empty...");
             halo.className = "mr-breath-halo is-exhale";
+            this.playChime("exhale");
 
             this.timerId = window.setTimeout(() => {
               currentPill?.removeClass("is-active");
@@ -332,6 +427,10 @@ export class FocusSessionModal extends Modal {
 
   onClose(): void {
     this.clearTimers();
+    if (this.audioCtx) {
+      void this.audioCtx.close().catch(() => {});
+      this.audioCtx = null;
+    }
     this.contentEl.empty();
   }
 }
@@ -342,6 +441,8 @@ export interface CaptureModalOptions {
   sourceFromSelection?: boolean;
   initialBlock?: MarginBlock;
   onSubmitPayload?: (payload: FormatMarginInput) => void;
+  initialDraft?: MarginComposerDraft;
+  onDraftChange?: (draft: MarginComposerDraft | null) => void;
 }
 
 // ─── Strategy 2: Editorial Marginalia Capture Modal (Jeffrey Kaplan v3.1) ───
@@ -370,11 +471,26 @@ export class AddMarginaliaModal extends Modal {
 
     const initial = this.options.initialBlock;
     const isEditing = Boolean(initial);
+    const initialDraft = !isEditing ? this.options.initialDraft : undefined;
+    const hasDraftContent = Boolean(
+      initialDraft &&
+        (initialDraft.symbol ||
+          initialDraft.title ||
+          initialDraft.cumulative.trim() ||
+          initialDraft.current.trim() ||
+          initialDraft.example.trim() ||
+          initialDraft.reflection.trim() ||
+          initialDraft.question.trim())
+    );
     const nextIndex = initial ? initial.index : this.priorBlocks.length + 1;
-    const needsCumulative = this.priorBlocks.length >= 2 || Boolean(initial?.cumulative);
+    const needsCumulative =
+      this.priorBlocks.length >= 2 ||
+      Boolean(initial?.cumulative) ||
+      Boolean(initialDraft?.cumulative.trim());
     const strict = Boolean(this.options.strictKaplan);
     const sourceParagraph = this.options.sourceParagraph ?? "";
     const mergePair = getMergePair(this.priorBlocks);
+    const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
 
     // Compact 1-row header: Title + Selection badge + ? Quick Guide toggle
     const head = contentEl.createDiv({ cls: "mr-compact-head" });
@@ -413,11 +529,15 @@ export class AddMarginaliaModal extends Modal {
     errorBanner.setAttr("role", "alert");
     errorBanner.setAttr("tabindex", "-1");
 
+    const draftBarHost = body.createDiv();
+
     // 1-row metadata: Quick symbols (left) + Location input (right)
-    let selectedSymbol: MarginSymbol | undefined = initial?.symbol;
+    let selectedSymbol: MarginSymbol | undefined = initial?.symbol ?? initialDraft?.symbol;
     const metaRow = body.createDiv({ cls: "mr-meta-row" });
-    renderSymbolPicker(metaRow, initial?.symbol, (sym) => {
+    let emitDraft = () => {};
+    renderSymbolPicker(metaRow, selectedSymbol, (sym) => {
       selectedSymbol = sym;
+      emitDraft();
     });
 
     const titleInput = metaRow.createEl("input", {
@@ -425,8 +545,9 @@ export class AddMarginaliaModal extends Modal {
       type: "text"
     });
     titleInput.id = "mr-input-title";
-    titleInput.value = initial?.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
+    titleInput.value = initial?.title ?? (initialDraft?.title || defaultTitle);
     titleInput.setAttr("aria-label", "Location label");
+    titleInput.addEventListener("input", () => emitDraft());
 
     // Focused Merge 2 -> 1 card (Kaplan Paragraph 3+ procedure)
     if (mergePair) {
@@ -473,6 +594,7 @@ export class AddMarginaliaModal extends Modal {
 
     let cumInput: HTMLTextAreaElement | null = null;
     let cumGroup: HTMLElement | null = null;
+    let cumCoachEl: HTMLElement | null = null;
     if (needsCumulative) {
       cumGroup = form.createDiv({ cls: "mr-field-flat" });
       const cumHead = cumGroup.createDiv({ cls: "mr-field-head" });
@@ -481,18 +603,19 @@ export class AddMarginaliaModal extends Modal {
         text: `1. Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " *" : ""}`
       });
       cumLabel.setAttr("for", "mr-input-cum");
-      const cumCoach = cumHead.createSpan({ cls: "mr-word-counter", text: "0w" });
+      cumCoachEl = cumHead.createSpan({ cls: "mr-word-counter", text: "0w" });
 
       cumInput = cumGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       cumInput.id = "mr-input-cum";
       cumInput.rows = 2;
-      cumInput.value = initial?.cumulative ?? "";
+      cumInput.value = initial?.cumulative ?? initialDraft?.cumulative ?? "";
       attachAutoGrow(cumInput);
-      if (cumInput.value) updateCoach(cumCoach, cumInput.value, false);
+      if (cumInput.value) updateCoach(cumCoachEl, cumInput.value, false);
       cumInput.addEventListener("input", () => {
-        updateCoach(cumCoach, cumInput!.value, false);
+        if (cumCoachEl) updateCoach(cumCoachEl, cumInput!.value, false);
         cumGroup?.removeClass("has-error");
         errorBanner.addClass("mr-hidden");
+        emitDraft();
       });
     }
 
@@ -511,7 +634,7 @@ export class AddMarginaliaModal extends Modal {
     });
     curInput.id = "mr-input-current";
     curInput.rows = 3;
-    curInput.value = initial?.current ?? "";
+    curInput.value = initial?.current ?? initialDraft?.current ?? "";
     curInput.setAttr("aria-describedby", "mr-current-error");
     attachAutoGrow(curInput);
     if (curInput.value) updateCoach(curCoach, curInput.value, true);
@@ -528,9 +651,10 @@ export class AddMarginaliaModal extends Modal {
         curInlineErr.addClass("mr-hidden");
         errorBanner.addClass("mr-hidden");
       }
+      emitDraft();
     });
 
-    // Progressive Pill Toggles for optional fields (auto-expanded in Edit mode when populated)
+    // Progressive Pill Toggles for optional fields (auto-expanded when populated)
     const extrasRow = form.createDiv({ cls: "mr-extra-pills-row" });
     const pillBar = extrasRow.createDiv({ cls: "mr-extra-pills" });
     const extrasGrid = form.createDiv({ cls: "mr-extras-stack" });
@@ -540,7 +664,7 @@ export class AddMarginaliaModal extends Modal {
       labelText: string,
       id: string,
       initialVal: string
-    ): HTMLTextAreaElement => {
+    ): { ta: HTMLTextAreaElement; reset: () => void } => {
       const hasInitial = initialVal.trim().length > 0;
       const pill = pillBar.createEl("button", { cls: "mr-extra-pill", text: pillText });
       pill.setAttr("type", "button");
@@ -556,6 +680,7 @@ export class AddMarginaliaModal extends Modal {
       ta.rows = 2;
       ta.value = initialVal;
       attachAutoGrow(ta);
+      ta.addEventListener("input", () => emitDraft());
 
       pill.addEventListener("click", () => {
         const open = group.hasClass("mr-hidden");
@@ -564,14 +689,105 @@ export class AddMarginaliaModal extends Modal {
         if (open) ta.focus();
       });
 
-      return ta;
+      const reset = () => {
+        ta.value = "";
+        group.addClass("mr-hidden");
+        pill.setAttr("aria-pressed", "false");
+      };
+
+      return { ta, reset };
     };
 
-    const exInput = createProgressiveField("+ Example", "Example", "mr-input-example", initial?.example ?? "");
-    const refInput = createProgressiveField("+ Reflection", "Reflection", "mr-input-ref", initial?.reflection ?? "");
-    const qInput = createProgressiveField("+ Anki Q", "Anki Question", "mr-input-q", initial?.question ?? "");
+    const exField = createProgressiveField(
+      "+ Example",
+      "Example",
+      "mr-input-example",
+      initial?.example ?? initialDraft?.example ?? ""
+    );
+    const refField = createProgressiveField(
+      "+ Reflection",
+      "Reflection",
+      "mr-input-ref",
+      initial?.reflection ?? initialDraft?.reflection ?? ""
+    );
+    const qField = createProgressiveField(
+      "+ Anki Q",
+      "Anki Question",
+      "mr-input-q",
+      initial?.question ?? initialDraft?.question ?? ""
+    );
+    const exInput = exField.ta;
+    const refInput = refField.ta;
+    const qInput = qField.ta;
 
-    const showError = (msg: string, targetEl: HTMLElement, fieldCard?: HTMLElement | null) => {
+    let submitted = false;
+    emitDraft = () => {
+      if (isEditing || submitted || !this.options.onDraftChange) return;
+      const customTitle =
+        titleInput.value.trim() && titleInput.value !== defaultTitle ? titleInput.value : undefined;
+      const hasContent = Boolean(
+        selectedSymbol ||
+          customTitle ||
+          (cumInput?.value ?? "").trim() ||
+          curInput.value.trim() ||
+          exInput.value.trim() ||
+          refInput.value.trim() ||
+          qInput.value.trim()
+      );
+      if (!hasContent) {
+        this.options.onDraftChange(null);
+        return;
+      }
+      this.options.onDraftChange({
+        symbol: selectedSymbol,
+        title: customTitle,
+        cumulative: cumInput?.value ?? "",
+        current: curInput.value,
+        example: exInput.value,
+        reflection: refInput.value,
+        question: qInput.value,
+        updatedAt: Date.now()
+      });
+    };
+
+    if (hasDraftContent) {
+      const draftBar = draftBarHost.createDiv({ cls: "mr-draft-bar" });
+      draftBar.createSpan({ text: "Draft restored" });
+      const discardBtn = draftBar.createEl("button", { cls: "mr-draft-discard", text: "Discard" });
+      discardBtn.setAttr("type", "button");
+      discardBtn.addEventListener("click", () => {
+        selectedSymbol = undefined;
+        metaRow.querySelectorAll<HTMLButtonElement>(".mr-symbol-chip").forEach((btn) => {
+          btn.setAttr("aria-pressed", "false");
+        });
+        titleInput.value = defaultTitle;
+        if (cumInput) {
+          cumInput.value = "";
+          if (cumCoachEl) updateCoach(cumCoachEl, "", false);
+          cumGroup?.removeClass("has-error");
+        }
+        curInput.value = "";
+        updateCoach(curCoach, "", true);
+        curGroup.removeClass("has-error");
+        curInlineErr.addClass("mr-hidden");
+        errorBanner.addClass("mr-hidden");
+        exField.reset();
+        refField.reset();
+        qField.reset();
+        draftBar.remove();
+        this.options.onDraftChange?.(null);
+        (cumInput ?? curInput).focus();
+      });
+    }
+
+    let submitFn: (forceOverride?: boolean) => void = () => {};
+
+    const showError = (
+      msg: string,
+      targetEl: HTMLElement,
+      fieldCard?: HTMLElement | null,
+      allowStrictOverride = false
+    ) => {
       errorBanner.empty();
       errorBanner.removeClass("mr-hidden");
       const errLink = errorBanner.createEl("a", {
@@ -583,6 +799,14 @@ export class AddMarginaliaModal extends Modal {
         ev.preventDefault();
         targetEl.focus();
       });
+      if (allowStrictOverride) {
+        const overrideBtn = errorBanner.createEl("button", {
+          cls: "mr-override-btn",
+          text: "Save anyway (Ctrl+Shift+↵)"
+        });
+        overrideBtn.setAttr("type", "button");
+        overrideBtn.addEventListener("click", () => submitFn(true));
+      }
       fieldCard?.addClass("has-error");
       if (targetEl === curInput) {
         curInlineErr.setText(msg);
@@ -591,19 +815,27 @@ export class AddMarginaliaModal extends Modal {
       errorBanner.focus();
     };
 
-    const submit = () => {
+    const submit = (forceOverride = false) => {
       const err = validateMarginDraft({
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
         needsCumulative: this.priorBlocks.length >= 2,
         strict,
-        sourceParagraph
+        sourceParagraph,
+        forceOverride
       });
       if (err) {
-        if (err.field === "cumulative" && cumInput) showError(err.message, cumInput, cumGroup);
-        else showError(err.message, curInput, curGroup);
+        const allowOverride = strict && curInput.value.trim().length > 0;
+        if (err.field === "cumulative" && cumInput) {
+          showError(err.message, cumInput, cumGroup, allowOverride);
+        } else {
+          showError(err.message, curInput, curGroup, allowOverride);
+        }
         return;
       }
+
+      submitted = true;
+      this.options.onDraftChange?.(null);
 
       const payload: FormatMarginInput = {
         index: nextIndex,
@@ -620,12 +852,13 @@ export class AddMarginaliaModal extends Modal {
       this.onSubmit(formatMarginCallout(payload));
       this.close();
     };
+    submitFn = submit;
 
     const bindShortcut = (el: HTMLElement) => {
       el.addEventListener("keydown", (ev: KeyboardEvent) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
           ev.preventDefault();
-          submit();
+          submit(ev.shiftKey);
         }
       });
     };
@@ -636,7 +869,10 @@ export class AddMarginaliaModal extends Modal {
 
     // Sticky Footer
     const footer = contentEl.createDiv({ cls: "mr-modal-footer mr-sticky-footer" });
-    footer.createSpan({ cls: "mr-kbd-hint", text: "Ctrl ↵" });
+    footer.createSpan({
+      cls: "mr-kbd-hint",
+      text: strict ? "Ctrl ↵ · Shift to override" : "Ctrl ↵"
+    });
 
     const actions = footer.createDiv({ cls: "mr-modal-actions" });
     const cancelBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Cancel" });
@@ -648,7 +884,7 @@ export class AddMarginaliaModal extends Modal {
       text: isEditing ? "Update [!margin]" : "Insert [!margin]"
     });
     saveBtn.setAttr("type", "button");
-    saveBtn.addEventListener("click", submit);
+    saveBtn.addEventListener("click", () => submit(false));
 
     window.setTimeout(() => (isEditing ? curInput : cumInput ?? curInput).focus(), 30);
   }
@@ -773,30 +1009,39 @@ export class CondenseLevelModal extends Modal {
   }
 }
 
+export interface ChapterGateOptions {
+  initialDraft?: string;
+  onDraftChange?: (text: string) => void;
+  onOverwriteChapterSummary?: (ch: ChapterGroup, newSummary: string) => Promise<void>;
+}
+
 // ─── Strategy 3: Chapter Chain Gate Modal (Movie Visualization & Active Recall) ───
 export class ChapterGateModal extends Modal {
   private bookTitle: string;
   private targetChapter: number;
   private priorChapters: ChapterGroup[];
   private onUnlock: () => void;
+  private options: ChapterGateOptions;
 
   constructor(
     app: App,
     bookTitle: string,
     targetChapter: number,
     priorChapters: ChapterGroup[],
-    onUnlock: () => void
+    onUnlock: () => void,
+    options: ChapterGateOptions = {}
   ) {
     super(app);
     this.bookTitle = bookTitle;
     this.targetChapter = targetChapter;
     this.priorChapters = priorChapters;
     this.onUnlock = onUnlock;
+    this.options = options;
   }
 
   onOpen(): void {
     const { contentEl, modalEl } = this;
-    modalEl.addClass("mr-modal-shell");
+    modalEl.addClass("mr-modal-shell", "is-gate-modal");
     contentEl.empty();
     contentEl.addClass("mr-modal");
 
@@ -817,23 +1062,78 @@ export class ChapterGateModal extends Modal {
     const ta = card.createEl("textarea", { cls: "mr-editorial-textarea" });
     ta.id = "mr-gate-draft";
     ta.rows = 3;
+    ta.value = this.options.initialDraft ?? "";
     ta.placeholder = "Sketch quick keywords or speak aloud as if explaining to a friend or colleague...";
     attachAutoGrow(ta);
 
     const verifySection = contentEl.createDiv({ cls: "mr-verify-panel mr-hidden" });
-    verifySection.createDiv({
-      cls: "mr-field-label",
-      text: "Prior Chapter Summaries (Self-Check)"
+    const compareGrid = verifySection.createDiv({ cls: "mr-gate-compare" });
+
+    const recallBox = compareGrid.createDiv({
+      cls: ta.value.trim() ? "mr-gate-recall-box" : "mr-gate-recall-box mr-hidden"
     });
-    const list = verifySection.createDiv({ cls: "mr-context-list" });
+    recallBox.createDiv({ cls: "mr-field-label", text: "Your Recall" });
+    const recallTextEl = recallBox.createEl("p", {
+      cls: "mr-gate-recall-text",
+      text: ta.value.trim()
+    });
+
+    const savedBox = compareGrid.createDiv({ cls: "mr-gate-saved-box" });
+    savedBox.createDiv({
+      cls: "mr-field-label",
+      text: "Saved Prior Summaries (Self-Check)"
+    });
+    const list = savedBox.createDiv({ cls: "mr-context-list" });
+    const overwriteButtons: HTMLButtonElement[] = [];
+
     for (const ch of this.priorChapters) {
       const row = list.createDiv({ cls: "mr-context-item" });
-      row.createSpan({ cls: "mr-context-tag", text: `Ch. ${ch.chapter}` });
-      row.createSpan({
+      const rowHead = row.createDiv({ cls: "mr-gate-ch-head" });
+      rowHead.createSpan({ cls: "mr-context-tag", text: `Ch. ${ch.chapter}` });
+      const summaryTextEl = row.createSpan({
         cls: "mr-context-text",
         text: ch.summary ?? "(No chapter summary saved yet)"
       });
+
+      if (this.options.onOverwriteChapterSummary && ch.parts.length > 0) {
+        const useBtn = rowHead.createEl("button", {
+          cls: "mr-mini-btn",
+          text: "Use my recall"
+        });
+        useBtn.setAttr("type", "button");
+        useBtn.disabled = !ta.value.trim();
+        useBtn.addEventListener("click", () => {
+          const text = ta.value.trim();
+          if (!text) return;
+          useBtn.disabled = true;
+          useBtn.setText("Saving...");
+          void this.options.onOverwriteChapterSummary!(ch, text)
+            .then(() => {
+              ch.summary = text;
+              summaryTextEl.setText(text);
+              useBtn.setText("Saved ✓");
+              new Notice(`Updated Chapter ${ch.chapter} summary from your recall.`);
+            })
+            .catch(() => {
+              useBtn.disabled = false;
+              useBtn.setText("Use my recall");
+              new Notice(`Could not update Chapter ${ch.chapter} summary.`);
+            });
+        });
+        overwriteButtons.push(useBtn);
+      }
     }
+
+    ta.addEventListener("input", () => {
+      this.options.onDraftChange?.(ta.value);
+      const trimmed = ta.value.trim();
+      recallBox.toggleClass("mr-hidden", !trimmed);
+      recallTextEl.setText(trimmed);
+      for (const btn of overwriteButtons) {
+        btn.disabled = !trimmed;
+        if (btn.textContent === "Saved ✓") btn.setText("Use my recall");
+      }
+    });
 
     const statusHint = contentEl.createDiv({
       cls: "mr-inline-hint mr-hidden",
@@ -889,6 +1189,9 @@ export class ReviewDigestModal extends Modal {
   private hideSummaries = false;
   private currentQuiz: DigestEntry | null = null;
   private quizRevealed = false;
+  private recallStates: Record<string, QuizRecallState>;
+  private onRateQuiz?: (entry: DigestEntry, outcome: "clear" | "foggy") => QuizRecallState | void;
+  private keydownHandler: ((ev: KeyboardEvent) => void) | null = null;
 
   constructor(
     app: App,
@@ -896,7 +1199,9 @@ export class ReviewDigestModal extends Modal {
     entries: DigestEntry[],
     initialTab: "digest" | "quiz",
     onJump: (notePath: string, line: number) => void,
-    onEdit?: (entry: DigestEntry) => void
+    onEdit?: (entry: DigestEntry) => void,
+    recallStates: Record<string, QuizRecallState> = {},
+    onRateQuiz?: (entry: DigestEntry, outcome: "clear" | "foggy") => QuizRecallState | void
   ) {
     super(app);
     this.titleText = titleText;
@@ -904,11 +1209,59 @@ export class ReviewDigestModal extends Modal {
     this.activeTab = initialTab;
     this.onJump = onJump;
     this.onEdit = onEdit;
+    this.recallStates = { ...recallStates };
+    this.onRateQuiz = onRateQuiz;
+  }
+
+  private advanceQuiz(excludeKey?: string): void {
+    this.currentQuiz = pickPopQuizItem(this.entries, excludeKey, Math.random, this.recallStates);
+    this.quizRevealed = false;
+    this.render();
+  }
+
+  private rateAndAdvance(entry: DigestEntry, outcome: "clear" | "foggy"): void {
+    const updated = this.onRateQuiz?.(entry, outcome);
+    if (updated) {
+      this.recallStates[quizStateKey(entry.notePath, entry.block)] = updated;
+    }
+    this.advanceQuiz(entry.key);
   }
 
   onOpen(): void {
     this.modalEl.addClass("mr-modal-shell");
-    this.currentQuiz = pickPopQuizItem(this.entries);
+    this.currentQuiz = pickPopQuizItem(this.entries, undefined, Math.random, this.recallStates);
+    this.keydownHandler = (ev: KeyboardEvent) => {
+      if (this.activeTab !== "quiz" || !this.currentQuiz) return;
+      if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      const active = document.activeElement as HTMLElement | null;
+      if (
+        active &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable)
+      ) {
+        return;
+      }
+      if (!this.quizRevealed && (ev.key === " " || ev.key === "Enter")) {
+        if (active && active.tagName === "BUTTON" && !active.classList.contains("mr-quiz-reveal-btn")) {
+          return;
+        }
+        ev.preventDefault();
+        this.quizRevealed = true;
+        this.render();
+      } else if (this.quizRevealed && ev.key === "1") {
+        ev.preventDefault();
+        this.rateAndAdvance(this.currentQuiz, "foggy");
+      } else if (this.quizRevealed && ev.key === "2") {
+        ev.preventDefault();
+        this.rateAndAdvance(this.currentQuiz, "clear");
+      } else if (this.quizRevealed && (ev.key === "ArrowRight" || ev.key.toLowerCase() === "n")) {
+        ev.preventDefault();
+        this.advanceQuiz(this.currentQuiz.key);
+      }
+    };
+    document.addEventListener("keydown", this.keydownHandler);
     this.render();
   }
 
@@ -923,7 +1276,7 @@ export class ReviewDigestModal extends Modal {
       "Kaplan Rapid Review • No Rereading Needed",
       `${this.titleText} (${this.entries.length} margin ${this.entries.length === 1 ? "note" : "notes"})`,
       this.activeTab === "quiz"
-        ? "Pop Quiz: pause, answer aloud in your own words, then reveal to check your summary and concrete example."
+        ? "Pop Quiz: pause, answer aloud in your own words, then reveal and rate your recall (1 Foggy · 2 Clear)."
         : "Filter by quick symbol (★ Core, → Action, ? Verify) or skim your 1-sentence chain in 10 seconds."
     );
 
@@ -949,7 +1302,9 @@ export class ReviewDigestModal extends Modal {
     quizBtn.setText("Pop Quiz (1 Question)");
     quizBtn.addEventListener("click", () => {
       this.activeTab = "quiz";
-      if (!this.currentQuiz) this.currentQuiz = pickPopQuizItem(this.entries);
+      if (!this.currentQuiz) {
+        this.currentQuiz = pickPopQuizItem(this.entries, undefined, Math.random, this.recallStates);
+      }
       this.render();
     });
 
@@ -1102,11 +1457,28 @@ export class ReviewDigestModal extends Modal {
     if (!item) return;
 
     const card = parent.createDiv({ cls: "mr-quiz-card" });
+    const metaRow = card.createDiv({ cls: "mr-quiz-meta-row" });
     const symPrefix = item.block.symbol ? `${item.block.symbol} ` : "";
-    card.createSpan({
+    metaRow.createSpan({
       cls: "mr-kicker-text",
       text: `${item.section} • ${symPrefix}${item.block.title}`
     });
+
+    const stateKey = quizStateKey(item.notePath, item.block);
+    const state = this.recallStates[stateKey] ?? this.recallStates[item.key];
+    if (!state) {
+      metaRow.createSpan({ cls: "mr-quiz-status", text: "New" });
+    } else if (state.weight >= 1.2 || state.foggyCount > state.clearCount) {
+      metaRow.createSpan({
+        cls: "mr-quiz-status is-foggy",
+        text: `Foggy ×${state.foggyCount}`
+      });
+    } else {
+      metaRow.createSpan({
+        cls: "mr-quiz-status is-clear",
+        text: `Clear ×${state.clearCount}`
+      });
+    }
 
     const prompt =
       item.block.question ||
@@ -1142,8 +1514,8 @@ export class ReviewDigestModal extends Modal {
 
     if (!this.quizRevealed) {
       const revealBtn = actions.createEl("button", {
-        cls: "mr-btn mr-btn-primary",
-        text: "Reveal Answer"
+        cls: "mr-btn mr-btn-primary mr-quiz-reveal-btn",
+        text: "Reveal Answer (Space)"
       });
       revealBtn.setAttr("type", "button");
       revealBtn.addEventListener("click", () => {
@@ -1151,20 +1523,34 @@ export class ReviewDigestModal extends Modal {
         this.render();
       });
     } else {
+      const foggyBtn = actions.createEl("button", {
+        cls: "mr-btn mr-btn-foggy",
+        text: "Still foggy (1)"
+      });
+      foggyBtn.setAttr("type", "button");
+      foggyBtn.addEventListener("click", () => this.rateAndAdvance(item, "foggy"));
+
+      const clearBtn = actions.createEl("button", {
+        cls: "mr-btn mr-btn-clear",
+        text: "Clear recall (2)"
+      });
+      clearBtn.setAttr("type", "button");
+      clearBtn.addEventListener("click", () => this.rateAndAdvance(item, "clear"));
+
       const nextBtn = actions.createEl("button", {
-        cls: "mr-btn mr-btn-primary",
-        text: "Next Pop Quiz Question"
+        cls: "mr-btn mr-btn-ghost",
+        text: "Next"
       });
       nextBtn.setAttr("type", "button");
-      nextBtn.addEventListener("click", () => {
-        this.currentQuiz = pickPopQuizItem(this.entries, item.key);
-        this.quizRevealed = false;
-        this.render();
-      });
+      nextBtn.addEventListener("click", () => this.advanceQuiz(item.key));
     }
   }
 
   onClose(): void {
+    if (this.keydownHandler) {
+      document.removeEventListener("keydown", this.keydownHandler);
+      this.keydownHandler = null;
+    }
     this.contentEl.empty();
   }
 }

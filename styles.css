@@ -64,7 +64,7 @@
 }
 
 /* ─── Strategy 2: Scholarly [!margin] Callout & Container-Query Right Margin Rail ─── */
-.markdown-preview-view.is-readable-line-width {
+.mr-has-margins .markdown-preview-view.is-readable-line-width {
   container-type: inline-size;
 }
 
@@ -111,11 +111,11 @@
 }
 
 @container (min-width: 820px) {
-  .markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
+  .mr-has-margins .markdown-preview-view.is-readable-line-width .markdown-preview-sizer {
     padding-right: 268px;
   }
 
-  .markdown-preview-view.is-readable-line-width .callout[data-callout="margin"] {
+  .mr-has-margins .markdown-preview-view.is-readable-line-width .callout[data-callout="margin"] {
     float: right;
     clear: right;
     width: 248px;
@@ -125,14 +125,15 @@
   }
 }
 
-/* ─── Strategy 3: Fog of War & Floating Recall HUD ─── */
-body.mr-fog-of-war .markdown-preview-view,
-body.mr-fog-of-war .markdown-source-view {
+/* ─── Strategy 3: Per-Pane Fog of War & Floating Recall HUD ─── */
+.mr-fog-of-war .markdown-preview-view,
+.mr-fog-of-war .markdown-source-view {
   scroll-padding-bottom: 76px;
 }
 
-body.mr-fog-of-war .markdown-preview-view .mr-fog-target:not(.is-revealed),
-body.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.cm-callout *):not(.is-revealed) {
+.mr-fog-of-war .markdown-preview-view .mr-fog-target:not(.mr-fog-revealed),
+.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.cm-callout *):not(.mr-fog-revealed),
+.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block:not(:has(.callout[data-callout="margin"])):not(.mr-fog-revealed) {
   filter: blur(6px);
   opacity: 0.48;
   cursor: pointer;
@@ -140,14 +141,14 @@ body.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.cm-callout *):not
   transition: filter var(--mr-duration) var(--mr-ease), opacity var(--mr-duration) var(--mr-ease);
 }
 
-body.mr-fog-of-war .markdown-preview-view .mr-fog-target:not(.is-revealed):hover {
+.mr-fog-of-war .markdown-preview-view .mr-fog-target:not(.mr-fog-revealed):hover {
   filter: blur(4px);
   opacity: 0.68;
 }
 
-body.mr-fog-of-war .callout[data-callout="margin"],
-body.mr-fog-of-war .callout[data-callout="margin"] *,
-body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
+.mr-fog-of-war .callout[data-callout="margin"],
+.mr-fog-of-war .callout[data-callout="margin"] *,
+.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   filter: none !important;
   opacity: 1 !important;
 }
@@ -270,6 +271,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 
 /* ─── Strategy 1: Focus Session Studio (SVG Ring & Breathing Halo) ─── */
 .mr-focus-studio {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1761,6 +1763,179 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   transform: translateY(-1px);
 }
 
+/* ─── v3.6.0 Draft Bar, Strict Override, Focus Chime, Gate Compare & Weighted Quiz ─── */
+.mr-draft-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mr-space-2);
+  padding: 5px 10px;
+  border-radius: var(--mr-radius-sm);
+  border: 1px solid var(--mr-border-accent);
+  background: var(--mr-paper-bg);
+  color: var(--mr-accent);
+  font-size: 0.78em;
+  font-weight: 600;
+}
+
+.mr-draft-discard,
+.mr-override-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--mr-radius-pill);
+  border: 1px solid var(--mr-border-accent);
+  background: var(--mr-paper-elevated);
+  color: var(--mr-accent);
+  font-size: 0.9em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mr-error-summary,
+.mr-inline-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mr-space-2);
+}
+
+.mr-override-btn {
+  border-color: var(--mr-danger);
+  color: var(--mr-danger);
+}
+
+.mr-override-btn:hover,
+.mr-draft-discard:hover {
+  border-color: var(--mr-accent);
+  background: var(--mr-paper-bg);
+  color: var(--mr-accent);
+}
+
+.mr-focus-sound-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: var(--mr-radius-pill);
+  border: 1px solid var(--mr-border-subtle);
+  background: var(--mr-paper-elevated);
+  color: var(--text-muted);
+  font-size: 0.75em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mr-focus-sound-btn[aria-pressed="true"] {
+  border-color: var(--mr-border-accent);
+  color: var(--mr-accent);
+  background: var(--mr-paper-bg);
+}
+
+.modal.mr-modal-shell.is-gate-modal {
+  width: min(760px, 95vw);
+}
+
+.mr-gate-compare {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--mr-space-3);
+}
+
+@media (min-width: 540px) {
+  .mr-gate-compare:has(.mr-gate-recall-box:not(.mr-hidden)) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.mr-gate-recall-box,
+.mr-gate-saved-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mr-gate-recall-text {
+  margin: 0;
+  padding: var(--mr-space-2) var(--mr-space-3);
+  border-radius: var(--mr-radius-sm);
+  border: 1px solid var(--mr-border-subtle);
+  background: var(--mr-paper-elevated);
+  font-size: 0.86em;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  max-height: 165px;
+  overflow-y: auto;
+}
+
+.mr-gate-ch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mr-space-2);
+}
+
+.mr-quiz-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mr-space-2);
+}
+
+.mr-quiz-status {
+  font-size: 0.72em;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--mr-radius-pill);
+  border: 1px solid var(--mr-border-subtle);
+  background: var(--mr-paper-elevated);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.mr-quiz-status.is-foggy {
+  border-color: rgba(217, 119, 6, 0.4);
+  background: rgba(217, 119, 6, 0.12);
+  color: var(--mr-warn);
+}
+
+.mr-quiz-status.is-clear {
+  border-color: rgba(5, 150, 105, 0.4);
+  background: rgba(5, 150, 105, 0.12);
+  color: var(--mr-success);
+}
+
+.mr-btn-foggy {
+  background: rgba(217, 119, 6, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.45);
+  color: #92400e;
+}
+
+.theme-dark .mr-btn-foggy {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fbbf24;
+}
+
+.mr-btn-clear {
+  background: rgba(5, 150, 105, 0.12);
+  border: 1px solid rgba(5, 150, 105, 0.45);
+  color: #065f46;
+}
+
+.theme-dark .mr-btn-clear {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
 /* ─── Accessibility: WCAG 2.2 Focus Rings & Reduced Motion ─── */
 .mr-sidebar button:focus-visible,
 .mr-sidebar input:focus-visible,
@@ -1774,7 +1949,10 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
 .mr-fog-hud button:focus-visible,
 .mr-fog-target:focus-visible,
 .mr-selection-pill:focus-visible,
-.mr-source-chip-clear:focus-visible {
+.mr-source-chip-clear:focus-visible,
+.mr-focus-sound-btn:focus-visible,
+.mr-draft-discard:focus-visible,
+.mr-override-btn:focus-visible {
   outline: 2px solid var(--mr-accent) !important;
   outline-offset: 2px !important;
 }
@@ -1795,7 +1973,7 @@ body.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]) {
   .mr-hud-btn,
   .mr-selection-pill,
   .mr-guide-box,
-  body.mr-fog-of-war .mr-fog-target {
+  .mr-fog-of-war .mr-fog-target {
     transition: none !important;
     animation: none !important;
     transform: none !important;

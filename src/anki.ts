@@ -1,12 +1,12 @@
 import { requestUrl } from "obsidian";
-import { buildAnkiCard, type AnkiCardPayloadInput } from "./core";
+import { buildAnkiCard, buildAnkiTags, computeAnkiSyncTag, type AnkiCardPayloadInput } from "./core";
 
 interface AnkiConnectResponse<T> {
   result: T;
   error: string | null;
 }
 
-const DEFAULT_ANKI_TIMEOUT_MS = 5000;
+const DEFAULT_ANKI_TIMEOUT_MS = 12000;
 
 async function invokeAnki<T>(
   url: string,
@@ -64,17 +64,53 @@ export async function syncCardToAnki(
     [input.frontField]: card.frontHtml,
     [input.backField]: card.backHtml
   };
+  const tags = buildAnkiTags(input.notePath, input.block);
+  const syncTag = computeAnkiSyncTag(input.notePath, input.block);
+
+  const updateExistingNote = async (noteId: number, cards?: number[]) => {
+    await invokeAnki(url, "updateNoteFields", {
+      note: { id: noteId, fields }
+    });
+    if (cards && cards.length > 0) {
+      await invokeAnki(url, "changeDeck", {
+        cards,
+        deck: card.deckName
+      });
+    }
+    try {
+      await invokeAnki(url, "addTags", {
+        notes: [noteId],
+        tags: tags.join(" ")
+      });
+    } catch {
+      // Best-effort tag sync; field and deck updates already succeeded
+    }
+  };
 
   if (card.ankiId) {
-    const info = await invokeAnki<Array<{ noteId?: number }>>(url, "notesInfo", {
+    const info = await invokeAnki<Array<{ noteId?: number; cards?: number[] }>>(url, "notesInfo", {
       notes: [card.ankiId]
     });
     if (info?.[0]?.noteId) {
-      await invokeAnki(url, "updateNoteFields", {
-        note: { id: card.ankiId, fields }
-      });
+      await updateExistingNote(card.ankiId, info[0].cards);
       return { ankiId: card.ankiId, created: false };
     }
+  }
+
+  // Idempotency guard: avoid creating a duplicate card if a previous sync timed out before writing %%anki:<id>%%
+  try {
+    const existingIds = await invokeAnki<number[]>(url, "findNotes", {
+      query: `tag:${syncTag}`
+    });
+    if (existingIds.length === 1) {
+      const info = await invokeAnki<Array<{ noteId?: number; cards?: number[] }>>(url, "notesInfo", {
+        notes: [existingIds[0]]
+      });
+      await updateExistingNote(existingIds[0], info?.[0]?.cards);
+      return { ankiId: existingIds[0], created: false };
+    }
+  } catch {
+    // Fall back to addNote if findNotes query fails on a custom AnkiConnect build
   }
 
   const newId = await invokeAnki<number>(url, "addNote", {
@@ -83,7 +119,7 @@ export async function syncCardToAnki(
       modelName: card.modelName,
       fields,
       options: { allowDuplicate: true },
-      tags: ["obsidian", "marginalia-recall"]
+      tags
     }
   });
 

@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {
   applyAnkiIdUpdates,
   buildAnkiCard,
+  buildAnkiTags,
   buildDeckName,
   buildLibraryIndex,
+  computeAnkiSyncTag,
   computeBookProgress,
   computeCopyOverlap,
   countSentences,
@@ -19,21 +21,28 @@ import {
   findInsertLineAfterSnippet,
   findMarginBlockAtLine,
   findMarginBlocksInRange,
+  findSafeInsertLine,
   formatDigestMarkdown,
   formatMarginCallout,
   getLockedPriorChapters,
   getMergePair,
+  getPriorMarginBlocks,
+  hasMarginCallout,
   inferChapterNumber,
   isLineRangeInMarginBlock,
   normalizeWikiTarget,
   parseMarginBlocks,
   parseMarginSymbol,
   pickPopQuizItem,
+  quizStateKey,
+  renderInlineMarkdownToHtml,
   replaceMarginBlock,
+  replaceMarginBlockDetailed,
   resolveAnkiTargetBlock,
   resolveCaptureMode,
   shouldSyncToAnki,
   updateMarginBlockAnkiId,
+  updateQuizRecallState,
   validateMarginDraft,
   type DigestEntry,
   type NoteDescriptor
@@ -657,6 +666,303 @@ test("v3.4.0 WP2 & WP3: Reading-View findInsertLineAfterSnippet and replaceMargi
   assert.equal(reparsed[0].ankiId, 778899);
   assert.equal((edited.match(/%%anki:778899%%/g) ?? []).length, 1);
 });
+
+test("v3.6.0 hasMarginCallout is case-insensitive and parser handles empty first-line labels and adjacent callouts", () => {
+  assert.equal(hasMarginCallout("> [!MARGIN] Page 10\n> Summary"), true);
+  assert.equal(hasMarginCallout("> [!Margin] ★ Core"), true);
+  assert.equal(hasMarginCallout("> [!quote] Author quote\n> Just text [!margin]"), false);
+
+  const md = [
+    "> [!MARGIN] ¶1",
+    "> - **Current:** First summary.",
+    "> - **Example:**",
+    "> Sand is scarce and valuable.",
+    "> [!quote] Immediately adjacent quote",
+    "> Quoted author sentence must not merge into margin."
+  ].join("\n");
+
+  const blocks = parseMarginBlocks(md);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].current, "First summary.");
+  assert.equal(blocks[0].example, "Sand is scarce and valuable.");
+  assert.equal(blocks[0].endLine, 3);
+});
+
+test("v3.6.0 replaceMarginBlockDetailed reports match failure cleanly without false success", () => {
+  const md = formatMarginCallout({ index: 1, current: "Changed externally." });
+  const miss = replaceMarginBlockDetailed(
+    md,
+    1,
+    { index: 1, current: "Edited locally." },
+    { expectedCurrent: "Original summary." }
+  );
+  assert.equal(miss.replaced, false);
+  assert.equal(miss.text, md);
+
+  const hit = replaceMarginBlockDetailed(
+    md,
+    1,
+    { index: 1, current: "Edited locally." },
+    { expectedCurrent: "Changed externally." }
+  );
+  assert.equal(hit.replaced, true);
+  assert.equal(parseMarginBlocks(hit.text)[0].current, "Edited locally.");
+});
+
+test("v3.6.0 findSafeInsertLine, getPriorMarginBlocks, and extractPrecedingParagraph handle fences, frontmatter, and mid-doc inserts", () => {
+  const md = [
+    "---",
+    'book: "[[Outliers]]"',
+    "chapter: 1",
+    "---",
+    "# Intro",
+    "",
+    "Line 1 of paragraph one",
+    "Line 2 of paragraph one.",
+    "",
+    formatMarginCallout({ index: 1, current: "Summary 1." }),
+    "",
+    "Paragraph two before fence.",
+    "",
+    "```ts",
+    "const codeLine = 1;",
+    "```",
+    "",
+    "| Col A | Col B |",
+    "| --- | --- |",
+    "| 1 | 2 |",
+    "",
+    formatMarginCallout({ index: 2, current: "Summary 2." })
+  ].join("\n");
+
+  const blocks = parseMarginBlocks(md);
+  assert.equal(blocks.length, 2);
+
+  // Cursor inside frontmatter resolves to closing --- line (3)
+  assert.equal(findSafeInsertLine(md, 1), 3);
+  // Cursor mid-paragraph on line 6 resolves to end of paragraph (7)
+  assert.equal(findSafeInsertLine(md, 6), 7);
+  // Cursor inside fenced code block (15) resolves to closing fence line (16)
+  assert.equal(findSafeInsertLine(md, 15), 16);
+  // Cursor inside table (18) resolves to last table row (20)
+  assert.equal(findSafeInsertLine(md, 18), 20);
+  // Cursor inside margin callout 1 (line 9) resolves to endLine of margin 1
+  assert.equal(findSafeInsertLine(md, blocks[0].startLine), blocks[0].endLine);
+
+  // Cursor at line 12 (between ¶1 and ¶2) sees only ¶1 as prior -> nextIndex = 2
+  const safeMid = findSafeInsertLine(md, 12);
+  assert.equal(safeMid, 12);
+  const priors = getPriorMarginBlocks(blocks, safeMid);
+  assert.equal(priors.length, 1);
+  assert.equal(priors[0].current, "Summary 1.");
+
+  // extractPrecedingParagraph skips code block when cursor is right after fence (line 17)
+  assert.equal(extractPrecedingParagraph(md, 17), "Paragraph two before fence.");
+});
+
+test("v3.6.0 findInsertLineAfterSnippet normalizes Unicode NFD/NFC, math/footnotes, and multi-paragraph selections", () => {
+  const md = [
+    "Đoạn văn đầu tiên về **phương pháp** học tập[^1] với $x = y$ và %%ghi chú ẩn%%.",
+    "",
+    "Đoạn văn thứ hai độc nhất để đối chiếu vị trí chèn sau khi bôi đen."
+  ].join("\n");
+
+  const nfdSnippet = "phương pháp học tập với x = y".normalize("NFD");
+  assert.equal(findInsertLineAfterSnippet(md, nfdSnippet), 0);
+
+  const multiParaSnippet =
+    "Đoạn văn đầu tiên về phương pháp học tập\nĐoạn văn thứ hai độc nhất để đối chiếu vị trí chèn";
+  assert.equal(findInsertLineAfterSnippet(md, multiParaSnippet), 2);
+});
+
+test("v3.6.0 Vietnamese NFD copy overlap, URL/semver countSentences, and Strict Mode forceOverride", () => {
+  const sourceNfc =
+    "Đọc sâu giúp bộ não kết nối kiến thức mới với ký ức dài hạn một cách bền vững.".normalize("NFC");
+  const copiedNfd =
+    "Đọc sâu giúp bộ não kết nối kiến thức mới với ký ức dài hạn.".normalize("NFD");
+  assert.ok(computeCopyOverlap(copiedNfd, sourceNfc) >= 0.6);
+
+  assert.equal(
+    countSentences("Xem thêm tại https://obsidian.md/docs và Node.js v3.6.0 (Smith et al.)."),
+    1
+  );
+  assert.equal(
+    countSentences("Truy cập https://example.com. Câu thứ hai giải thích thêm."),
+    2
+  );
+
+  // Strict mode blocks copied/multi-sentence unless forceOverride is set (still requires non-empty current)
+  assert.ok(
+    validateMarginDraft({
+      cumulative: "",
+      current: "First sentence. Second sentence.",
+      needsCumulative: false,
+      strict: true,
+      sourceParagraph: ""
+    }) !== null
+  );
+  assert.equal(
+    validateMarginDraft({
+      cumulative: "",
+      current: "First sentence. Second sentence.",
+      needsCumulative: false,
+      strict: true,
+      sourceParagraph: "",
+      forceOverride: true
+    }),
+    null
+  );
+  assert.equal(
+    validateMarginDraft({
+      cumulative: "",
+      current: "   ",
+      needsCumulative: false,
+      strict: true,
+      sourceParagraph: "",
+      forceOverride: true
+    })?.field,
+    "current"
+  );
+});
+
+test("v3.6.0 library tree separates chapterSummary from Part 1 summary and isolates unassigned notes", () => {
+  const notes: NoteDescriptor[] = [
+    {
+      path: "Books/Sapiens/Intro.md",
+      basename: "Preface & Timeline",
+      book: "Sapiens",
+      isPaperBook: false,
+      margins: [{ index: 1, title: "¶1", startLine: 0, endLine: 2, cumulative: "", current: "Cognitive revolution overview", reflection: "", question: "" }]
+    },
+    {
+      path: "Books/Sapiens/Ch1-P1.md",
+      basename: "Ch1 Part 1",
+      book: "Sapiens",
+      chapter: 1,
+      part: 1,
+      summary: "Part 1 thesis stays intact.",
+      chapterSummary: "Full Chapter 1 rollup summary.",
+      isPaperBook: false,
+      margins: [{ index: 1, title: "¶1", startLine: 0, endLine: 2, cumulative: "", current: "M1", reflection: "", question: "" }]
+    },
+    {
+      path: "Books/Sapiens/Ch2.md",
+      basename: "Ch2",
+      book: "Sapiens",
+      chapter: 2,
+      isPaperBook: false,
+      margins: [{ index: 1, title: "¶1", startLine: 0, endLine: 2, cumulative: "", current: "Uncondensed ch2 margin", reflection: "", question: "" }]
+    }
+  ];
+
+  const index = buildLibraryIndex(notes);
+  assert.equal(index.books.length, 1);
+  const book = index.books[0];
+
+  // Intro note without chapter: goes into unassigned, NOT chapter 1
+  assert.equal(book.unassigned.length, 1);
+  assert.equal(book.unassigned[0].basename, "Preface & Timeline");
+  assert.equal(book.chapters.length, 2);
+  assert.equal(book.chapters[0].parts.length, 1);
+  assert.equal(book.chapters[0].summary, "Full Chapter 1 rollup summary.");
+  assert.equal(book.chapters[0].parts[0].summary, "Part 1 thesis stays intact.");
+
+  // Chapter 2 has only a margin fallback (no explicit summary), so summarizedChapters must stay 1/2 (50%)
+  const progress = computeBookProgress(book);
+  assert.equal(progress.totalChapters, 2);
+  assert.equal(progress.summarizedChapters, 1);
+  assert.equal(progress.totalNotes, 3);
+  assert.equal(progress.percent, 50);
+
+  const filtered = filterLibraryIndex(index, "cognitive revolution");
+  assert.equal(filtered.books.length, 1);
+  assert.equal(filtered.books[0].unassigned.length, 1);
+  assert.equal(filtered.books[0].chapters.length, 0);
+});
+
+test("v3.6.0 Pop Quiz never starves plain margins and adjusts selection weights from recall ratings", () => {
+  const plain = formatMarginCallout({ index: 1, current: "Plain margin without question or example." });
+  const rich = formatMarginCallout({
+    index: 2,
+    current: "Rich margin.",
+    question: "Why?",
+    example: "Beach sand."
+  });
+  const parsed = parseMarginBlocks(`${plain}\n\n${rich}`);
+  const entries: DigestEntry[] = [
+    { key: "n.md:1", section: "Ch 1", notePath: "n.md", block: parsed[0] },
+    { key: "n.md:2", section: "Ch 1", notePath: "n.md", block: parsed[1] }
+  ];
+
+  // Selecting excluding rich item or picking first with rng=0 reaches plain item instead of starving it
+  const firstPick = pickPopQuizItem(entries, undefined, () => 0);
+  assert.equal(firstPick?.key, "n.md:1");
+
+  const foggy = updateQuizRecallState(undefined, "foggy", 1000);
+  const clear = updateQuizRecallState(undefined, "clear", 1000);
+  assert.ok(foggy.weight > clear.weight);
+  assert.equal(foggy.foggyCount, 1);
+  assert.equal(clear.clearCount, 1);
+
+  const keyWithAnki = quizStateKey("a.md", { ankiId: 555, current: "Anything" });
+  const keyWithoutAnki = quizStateKey("a.md", { current: "  Hello   World  " });
+  assert.equal(keyWithAnki, "anki:555");
+  assert.equal(keyWithoutAnki, "a.md::hello world");
+
+  // With foggy weight on entry 1 (1.8) and clear weight on entry 2 (0.55 * 1.4 * 0.35 = 0.27),
+  // a mid-range roll 0.7 lands solidly on the foggy item
+  const states = {
+    [quizStateKey("n.md", parsed[0])]: foggy,
+    [quizStateKey("n.md", parsed[1])]: clear
+  };
+  const weightedPick = pickPopQuizItem(entries, undefined, () => 0.7, states, 1000);
+  assert.equal(weightedPick?.key, "n.md:1");
+});
+
+test("v3.6.0 renderInlineMarkdownToHtml, deterministic Anki sync tags, and rich Anki card formatting", () => {
+  const html = renderInlineMarkdownToHtml(
+    'Use **active recall**, *never* copy `raw <script>` from [[Book Note|the chapter]].'
+  );
+  assert.equal(
+    html,
+    "Use <strong>active recall</strong>, <em>never</em> copy <code>raw &lt;script&gt;</code> from the chapter."
+  );
+
+  const tag1 = computeAnkiSyncTag("Books/Ch1.md", { title: "¶1", current: "Core idea." });
+  const tag2 = computeAnkiSyncTag("Books/Ch1.md", { title: "¶1", current: "Core idea." });
+  assert.equal(tag1, tag2);
+  assert.match(tag1, /^mr-uid-[0-9a-f]{8}$/);
+
+  const parsed = parseMarginBlocks(
+    formatMarginCallout({
+      index: 1,
+      symbol: "★",
+      current: "Test **bold** and <100> with `inline`.",
+      question: "What does [[Concept|the concept]] mean?"
+    })
+  );
+  const tags = buildAnkiTags("Books/Ch1.md", parsed[0]);
+  assert.ok(tags.includes("obsidian"));
+  assert.ok(tags.includes("marginalia-recall"));
+  assert.ok(tags.includes("mr-core"));
+  assert.ok(tags.some((t) => t.startsWith("mr-uid-")));
+
+  const card = buildAnkiCard({
+    block: parsed[0],
+    vaultName: "Vault",
+    notePath: "Books/Ch1.md",
+    noteTitle: "Ch1",
+    bookTitle: "Book",
+    chapter: 1,
+    deckPrefix: "Books",
+    modelName: "Basic",
+    frontField: "Front",
+    backField: "Back"
+  });
+  assert.match(card.frontHtml, /What does the concept mean\?/);
+  assert.match(card.backHtml, /<strong>bold<\/strong> and &lt;100&gt; with <code>inline<\/code>/);
+});
+
 
 
 

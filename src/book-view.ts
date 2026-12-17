@@ -11,9 +11,9 @@ import {
   formatMarginCallout,
   getLockedPriorChapters,
   getMergePair,
-  parseMarginBlocks,
   validateMarginDraft,
   type BookTree,
+  type MarginComposerDraft,
   type MarginSymbol,
   type NoteDescriptor
 } from "./core";
@@ -27,25 +27,16 @@ export interface PendingMarginSource {
   text: string;
 }
 
-interface PadDraft {
-  symbol?: MarginSymbol;
-  title?: string;
-  cumulative: string;
-  current: string;
-  example: string;
-  reflection: string;
-  question: string;
-}
-
 export class BookLibraryView extends ItemView {
   private plugin: MarginaliaRecallPlugin;
   private activeTab: SidebarTab = "library";
+  private lastRenderedTab: SidebarTab | null = null;
   private focusPending = false;
   private searchQuery = "";
   private expandedChapters = new Set<string>();
-  private drafts = new Map<string, PadDraft>();
   private pendingSource: PendingMarginSource | null = null;
   private renderSeq = 0;
+  private readonly uid = Math.random().toString(36).slice(2, 7);
 
   constructor(leaf: WorkspaceLeaf, plugin: MarginaliaRecallPlugin) {
     super(leaf);
@@ -62,6 +53,10 @@ export class BookLibraryView extends ItemView {
 
   getIcon(): string {
     return "book-open-check";
+  }
+
+  getActiveTab(): SidebarTab {
+    return this.activeTab;
   }
 
   async onOpen(): Promise<void> {
@@ -84,6 +79,13 @@ export class BookLibraryView extends ItemView {
   async render(): Promise<void> {
     const seq = ++this.renderSeq;
     const container = this.containerEl.children[1] as HTMLElement;
+    const preserveScroll = this.lastRenderedTab === this.activeTab;
+    const prevScrollTop = preserveScroll ? container.scrollTop : 0;
+    const prevTimelineTop = preserveScroll
+      ? (container.querySelector<HTMLElement>(".mr-timeline")?.scrollTop ?? 0)
+      : 0;
+    this.lastRenderedTab = this.activeTab;
+
     container.empty();
     container.addClass("mr-sidebar");
 
@@ -171,10 +173,19 @@ export class BookLibraryView extends ItemView {
 
     if (this.activeTab === "margin") {
       await this.renderMarginPad(panel, seq);
-      return;
+    } else {
+      await this.renderLibrary(panel, seq);
     }
 
-    await this.renderLibrary(panel, seq);
+    if (seq !== this.renderSeq) return;
+    if (prevScrollTop > 0 || prevTimelineTop > 0) {
+      window.requestAnimationFrame(() => {
+        if (seq !== this.renderSeq) return;
+        if (prevScrollTop > 0) container.scrollTop = prevScrollTop;
+        const timelineEl = container.querySelector<HTMLElement>(".mr-timeline");
+        if (timelineEl && prevTimelineTop > 0) timelineEl.scrollTop = prevTimelineTop;
+      });
+    }
   }
 
   private async renderMarginPad(container: HTMLElement, seq: number): Promise<void> {
@@ -189,24 +200,28 @@ export class BookLibraryView extends ItemView {
       return;
     }
 
-    const raw = await this.app.vault.cachedRead(file);
-    if (seq !== this.renderSeq) return;
-    const blocks = parseMarginBlocks(raw);
-    const nextIndex = blocks.length + 1;
-    const needsCumulative = blocks.length >= 2;
-    const strict = this.plugin.settings.strictKaplanMode;
     if (this.pendingSource && this.pendingSource.path !== file.path) {
       this.pendingSource = null;
     }
     const usingSelection = Boolean(
       this.pendingSource && this.pendingSource.path === file.path && this.pendingSource.text
     );
-    const sourceParagraph = usingSelection
-      ? this.pendingSource!.text
-      : await this.plugin.getPrecedingParagraphForFile(file);
+    const ctx = await this.plugin.getCaptureContextForFile(
+      file,
+      usingSelection ? this.pendingSource!.text : undefined
+    );
     if (seq !== this.renderSeq) return;
-    const mergePair = getMergePair(blocks);
+
+    const blocks = ctx.allBlocks;
+    const priorBlocks = ctx.priorBlocks;
+    const nextIndex = priorBlocks.length + 1;
+    const savedDraft = this.plugin.getDraft(file.path);
+    const needsCumulative = priorBlocks.length >= 2 || Boolean(savedDraft?.cumulative.trim());
+    const strict = this.plugin.settings.strictKaplanMode;
+    const sourceParagraph = ctx.sourceParagraph;
+    const mergePair = getMergePair(priorBlocks);
     const syncedCount = blocks.filter((b) => Boolean(b.ankiId)).length;
+    const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
 
     // Active Note Banner
     const noteCard = container.createDiv({ cls: "mr-active-note-card" });
@@ -276,7 +291,7 @@ export class BookLibraryView extends ItemView {
       }
     }
 
-    // Clean Capture Composer (v3.4.1 — synced with Popup Modal)
+    // Clean Capture Composer (v3.4.1 — synced with Popup Modal & persistent drafts)
     const composer = container.createDiv({ cls: "mr-composer-card" });
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
     compHead.createSpan({
@@ -319,14 +334,38 @@ export class BookLibraryView extends ItemView {
       previewEl.setAttr("title", "Source paragraph used for anti-copy check");
     }
 
-    const draft: PadDraft = this.drafts.get(file.path) ?? {
-      cumulative: "",
-      current: "",
-      example: "",
-      reflection: "",
-      question: ""
+    const draft: MarginComposerDraft = savedDraft
+      ? { ...savedDraft }
+      : {
+          cumulative: "",
+          current: "",
+          example: "",
+          reflection: "",
+          question: "",
+          updatedAt: Date.now()
+        };
+    const saveDraft = () => {
+      const customTitle =
+        draft.title?.trim() && draft.title !== defaultTitle ? draft.title : undefined;
+      const hasContent = Boolean(
+        draft.symbol ||
+          customTitle ||
+          draft.cumulative.trim() ||
+          draft.current.trim() ||
+          draft.example.trim() ||
+          draft.reflection.trim() ||
+          draft.question.trim()
+      );
+      if (!hasContent) {
+        this.plugin.clearDraft(file.path);
+        return;
+      }
+      this.plugin.setDraft(file.path, {
+        ...draft,
+        title: customTitle,
+        updatedAt: Date.now()
+      });
     };
-    const saveDraft = () => this.drafts.set(file.path, draft);
 
     // Compact 1-row Symbol Picker + Location Input
     let selectedSymbol: MarginSymbol | undefined = draft.symbol;
@@ -346,8 +385,8 @@ export class BookLibraryView extends ItemView {
       cls: "mr-input-pill mr-loc-compact is-sidebar-loc",
       type: "text"
     });
-    titleInput.id = "mr-pad-loc";
-    titleInput.value = draft.title ?? defaultLocationLabel(nextIndex, sourceParagraph);
+    titleInput.id = `mr-pad-loc-${this.uid}`;
+    titleInput.value = draft.title || defaultTitle;
     titleInput.setAttr("aria-label", "Location label");
     titleInput.addEventListener("input", () => {
       draft.title = titleInput.value;
@@ -385,16 +424,17 @@ export class BookLibraryView extends ItemView {
 
     let cumInput: HTMLTextAreaElement | null = null;
     if (needsCumulative) {
+      const cumId = `mr-pad-cum-${this.uid}`;
       const cumRow = composer.createDiv({ cls: "mr-field-head" });
       const cumLbl = cumRow.createEl("label", {
         cls: "mr-pad-label",
-        text: `Rollup 1–${nextIndex - 1}${strict ? " *" : ""}`
+        text: `Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " *" : ""}`
       });
-      cumLbl.setAttr("for", "mr-pad-cum");
+      cumLbl.setAttr("for", cumId);
       const cumCoach = cumRow.createSpan({ cls: "mr-word-counter", text: "0w" });
 
       cumInput = composer.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-      cumInput.id = "mr-pad-cum";
+      cumInput.id = cumId;
       cumInput.rows = 2;
       cumInput.value = draft.cumulative;
       attachAutoGrow(cumInput, 180);
@@ -407,18 +447,19 @@ export class BookLibraryView extends ItemView {
       });
     }
 
+    const curId = `mr-pad-cur-${this.uid}`;
     const curRow = composer.createDiv({ cls: "mr-field-head" });
     const curLbl = curRow.createEl("label", {
       cls: "mr-pad-label",
       text: "Summary *"
     });
-    curLbl.setAttr("for", "mr-pad-cur");
+    curLbl.setAttr("for", curId);
     const curCoach = curRow.createSpan({ cls: "mr-word-counter", text: "0w" });
 
     const curInput = composer.createEl("textarea", {
       cls: "mr-editorial-textarea mr-flat-textarea is-main-input"
     });
-    curInput.id = "mr-pad-cur";
+    curInput.id = curId;
     curInput.rows = 3;
     curInput.value = draft.current;
     attachAutoGrow(curInput, 180);
@@ -439,10 +480,11 @@ export class BookLibraryView extends ItemView {
     });
     const moreBody = moreDetails.createDiv({ cls: "mr-pad-details-body" });
 
+    const exId = `mr-pad-ex-${this.uid}`;
     const exLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Example" });
-    exLbl.setAttr("for", "mr-pad-ex");
+    exLbl.setAttr("for", exId);
     const exInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    exInput.id = "mr-pad-ex";
+    exInput.id = exId;
     exInput.rows = 2;
     exInput.value = draft.example;
     attachAutoGrow(exInput, 140);
@@ -451,10 +493,11 @@ export class BookLibraryView extends ItemView {
       saveDraft();
     });
 
+    const refId = `mr-pad-ref-${this.uid}`;
     const refLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Reflection" });
-    refLbl.setAttr("for", "mr-pad-ref");
+    refLbl.setAttr("for", refId);
     const refInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    refInput.id = "mr-pad-ref";
+    refInput.id = refId;
     refInput.rows = 2;
     refInput.value = draft.reflection;
     attachAutoGrow(refInput, 140);
@@ -463,10 +506,11 @@ export class BookLibraryView extends ItemView {
       saveDraft();
     });
 
+    const qId = `mr-pad-q-${this.uid}`;
     const qLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Anki Question" });
-    qLbl.setAttr("for", "mr-pad-q");
+    qLbl.setAttr("for", qId);
     const qInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    qInput.id = "mr-pad-q";
+    qInput.id = qId;
     qInput.rows = 2;
     qInput.value = draft.question;
     attachAutoGrow(qInput, 140);
@@ -475,16 +519,28 @@ export class BookLibraryView extends ItemView {
       saveDraft();
     });
 
-    const submit = async () => {
+    const submit = async (forceOverride = false) => {
       const err = validateMarginDraft({
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
-        needsCumulative,
+        needsCumulative: priorBlocks.length >= 2,
         strict,
-        sourceParagraph
+        sourceParagraph,
+        forceOverride
       });
       if (err) {
-        errorMsg.setText(err.message);
+        errorMsg.empty();
+        errorMsg.createSpan({ text: err.message });
+        if (strict && curInput.value.trim().length > 0) {
+          const overrideBtn = errorMsg.createEl("button", {
+            cls: "mr-override-btn",
+            text: "Save anyway (Ctrl+Shift+↵)"
+          });
+          overrideBtn.setAttr("type", "button");
+          overrideBtn.addEventListener("click", () => {
+            void submit(true);
+          });
+        }
         errorMsg.removeClass("mr-hidden");
         (err.field === "cumulative" && cumInput ? cumInput : curInput).focus();
         return;
@@ -501,17 +557,16 @@ export class BookLibraryView extends ItemView {
         question: qInput.value
       });
       const snippetForAnchor = usingSelection ? sourceParagraph : undefined;
-      this.drafts.delete(file.path);
+      this.plugin.clearDraft(file.path);
       this.pendingSource = null;
-      await this.plugin.insertMarginaliaIntoFile(file, callout, snippetForAnchor);
       this.focusPending = true;
-      await this.render();
+      await this.plugin.insertMarginaliaIntoFile(file, callout, snippetForAnchor);
     };
 
     const onKeyDown = (ev: KeyboardEvent) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
         ev.preventDefault();
-        void submit();
+        void submit(ev.shiftKey);
       }
     };
     const inputs: Array<HTMLElement | null> = [titleInput, cumInput, curInput, exInput, refInput, qInput];
@@ -525,7 +580,7 @@ export class BookLibraryView extends ItemView {
     });
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => {
-      void submit();
+      void submit(false);
     });
 
     if (this.focusPending) {
@@ -536,7 +591,11 @@ export class BookLibraryView extends ItemView {
 
   hasFocusedComposerInput(): boolean {
     const active = document.activeElement;
-    return Boolean(active && this.containerEl.contains(active) && (active.tagName === "TEXTAREA" || active.tagName === "INPUT"));
+    return Boolean(
+      active &&
+        this.containerEl.contains(active) &&
+        (active.tagName === "TEXTAREA" || active.tagName === "INPUT")
+    );
   }
 
   private async renderLibrary(container: HTMLElement, seq: number): Promise<void> {
@@ -698,8 +757,54 @@ export class BookLibraryView extends ItemView {
 
     const unlockedUpTo = this.plugin.getUnlockedChapter(book.bookKey);
 
-    // Chapter Accordion List
+    // Chapter Accordion List (plus Intro / Unassigned notes)
     const chList = card.createDiv({ cls: "mr-chapter-accordion" });
+    const unassigned = book.unassigned ?? [];
+    if (unassigned.length > 0) {
+      const unId = `${book.bookKey}::unassigned`;
+      const isUnExpanded = this.expandedChapters.has(unId) || Boolean(this.searchQuery.trim());
+      const unItem = chList.createDiv({
+        cls: `mr-chapter-item${isUnExpanded ? " is-open" : ""}`
+      });
+
+      const unHeader = unItem.createDiv({ cls: "mr-chapter-header" });
+      const unToggle = unHeader.createEl("button", { cls: "mr-chapter-toggle" });
+      unToggle.setAttr("type", "button");
+      unToggle.setAttr("aria-expanded", String(isUnExpanded));
+
+      const uIcon = unToggle.createSpan({ cls: "mr-btn-icon" });
+      uIcon.setAttr("aria-hidden", "true");
+      setIcon(uIcon, isUnExpanded ? "chevron-down" : "chevron-right");
+
+      unToggle.createSpan({ cls: "mr-chapter-label", text: "Intro / Unassigned" });
+      unToggle.createSpan({ cls: "mr-chapter-count", text: `${unassigned.length}n` });
+
+      const unBody = unItem.createDiv({ cls: `mr-chapter-body${isUnExpanded ? "" : " mr-hidden"}` });
+      for (const note of unassigned) {
+        const noteBtn = unBody.createEl("button", { cls: "mr-part-btn" });
+        noteBtn.setAttr("type", "button");
+        const pIcon = noteBtn.createSpan({ cls: "mr-btn-icon" });
+        pIcon.setAttr("aria-hidden", "true");
+        setIcon(pIcon, note.isPaperBook ? "book" : "file-text");
+        noteBtn.createSpan({ cls: "mr-part-name", text: note.basename });
+        noteBtn.createSpan({ cls: "mr-part-meta", text: `${note.margins.length}` });
+        noteBtn.addEventListener("click", () => {
+          void this.plugin.openNoteByPath(note.path);
+        });
+      }
+
+      unToggle.addEventListener("click", () => {
+        if (this.expandedChapters.has(unId)) this.expandedChapters.delete(unId);
+        else this.expandedChapters.add(unId);
+        const nowOpen = this.expandedChapters.has(unId);
+        unToggle.setAttr("aria-expanded", String(nowOpen));
+        unItem.toggleClass("is-open", nowOpen);
+        unBody.toggleClass("mr-hidden", !nowOpen);
+        uIcon.empty();
+        setIcon(uIcon, nowOpen ? "chevron-down" : "chevron-right");
+      });
+    }
+
     for (const ch of book.chapters) {
       const lockedPriors = this.plugin.settings.enforceChapterGate
         ? getLockedPriorChapters(book, ch.chapter, unlockedUpTo)

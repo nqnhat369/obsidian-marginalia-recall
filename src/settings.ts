@@ -84,6 +84,16 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
+    new Setting(containerEl)
+      .setName("Focus session chimes")
+      .setDesc("Play soft chime cues when the gaze timer ends and on each physiological sigh phase so you can keep your eyes focused or closed.")
+      .addToggle((tg) =>
+        tg.setValue(this.plugin.settings.focusSound).onChange(async (v) => {
+          this.plugin.settings.focusSound = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
     new Setting(containerEl).setName("2. Book structure (frontmatter)").setHeading();
     new Setting(containerEl)
       .setName("Enable chapter chain gate")
@@ -116,6 +126,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         t.setValue(this.plugin.settings.bookField).onChange(async (v) => {
           this.plugin.settings.bookField = v.trim() || "book";
           await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
         })
       );
 
@@ -126,12 +138,28 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         t.setValue(this.plugin.settings.chapterField).onChange(async (v) => {
           this.plugin.settings.chapterField = v.trim() || "chapter";
           await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
         })
       )
       .addText((t) =>
         t.setValue(this.plugin.settings.partField).onChange(async (v) => {
           this.plugin.settings.partField = v.trim() || "part";
           await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName("Chapter summary frontmatter key")
+      .setDesc("Stores multi-part chapter rollups separately so Part 1's own summary is never overwritten.")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.chapterSummaryField).onChange(async (v) => {
+          this.plugin.settings.chapterSummaryField = v.trim() || "chapter_summary";
+          await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
         })
       );
 
