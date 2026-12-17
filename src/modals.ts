@@ -40,7 +40,9 @@ export function renderSymbolPicker(
   compact = false
 ): void {
   let active = initial;
-  const bar = parent.createDiv({ cls: compact ? "mr-symbol-bar is-compact" : "mr-symbol-bar" });
+  const bar = parent.createDiv({
+    cls: compact ? "mr-symbol-bar is-segmented is-compact" : "mr-symbol-bar is-segmented"
+  });
   bar.setAttr("role", "group");
   bar.setAttr("aria-label", "Quick margin symbol");
 
@@ -1325,7 +1327,7 @@ export class ReviewDigestModal extends Modal {
 
   private renderDigestTab(parent: HTMLElement): void {
     // 1-Tap Symbol Filter Pills
-    const filterBar = parent.createDiv({ cls: "mr-symbol-bar" });
+    const filterBar = parent.createDiv({ cls: "mr-symbol-bar is-filter" });
     filterBar.setAttr("role", "group");
     filterBar.setAttr("aria-label", "Filter digest by symbol");
 
@@ -1504,8 +1506,11 @@ export class ReviewDigestModal extends Modal {
       }
     }
 
-    const actions = parent.createDiv({ cls: "mr-modal-actions" });
-    const jumpBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Open Source Note" });
+    const actions = parent.createDiv({ cls: "mr-modal-actions mr-quiz-actions" });
+    const jumpBtn = actions.createEl("button", {
+      cls: "mr-btn mr-btn-ghost mr-quiz-source-btn",
+      text: "Open Source Note"
+    });
     jumpBtn.setAttr("type", "button");
     jumpBtn.addEventListener("click", () => {
       this.close();
@@ -1523,14 +1528,15 @@ export class ReviewDigestModal extends Modal {
         this.render();
       });
     } else {
-      const foggyBtn = actions.createEl("button", {
+      const ratingGroup = actions.createDiv({ cls: "mr-quiz-rating-group" });
+      const foggyBtn = ratingGroup.createEl("button", {
         cls: "mr-btn mr-btn-foggy",
         text: "Still foggy (1)"
       });
       foggyBtn.setAttr("type", "button");
       foggyBtn.addEventListener("click", () => this.rateAndAdvance(item, "foggy"));
 
-      const clearBtn = actions.createEl("button", {
+      const clearBtn = ratingGroup.createEl("button", {
         cls: "mr-btn mr-btn-clear",
         text: "Clear recall (2)"
       });

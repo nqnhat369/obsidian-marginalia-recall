@@ -94,7 +94,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl).setName("2. Book structure (frontmatter)").setHeading();
+    new Setting(containerEl).setName("2. Book structure").setHeading();
     new Setting(containerEl)
       .setName("Enable chapter chain gate")
       .setDesc("Require recalling prior chapters before unlocking the next chapter in Library view.")
@@ -118,50 +118,6 @@ export class MarginaliaSettingTab extends PluginSettingTab {
           })
         );
     }
-
-    new Setting(containerEl)
-      .setName("Book frontmatter key")
-      .setDesc("e.g. `book` (value pointing to `[[Book Title]]`)")
-      .addText((t) =>
-        t.setValue(this.plugin.settings.bookField).onChange(async (v) => {
-          this.plugin.settings.bookField = v.trim() || "book";
-          await this.plugin.saveSettings();
-          this.plugin.invalidateLibraryIndex();
-          await this.plugin.refreshBookViews();
-        })
-      );
-
-    new Setting(containerEl)
-      .setName("Chapter & part frontmatter keys")
-      .setDesc("Defaults: `chapter` and `part`")
-      .addText((t) =>
-        t.setValue(this.plugin.settings.chapterField).onChange(async (v) => {
-          this.plugin.settings.chapterField = v.trim() || "chapter";
-          await this.plugin.saveSettings();
-          this.plugin.invalidateLibraryIndex();
-          await this.plugin.refreshBookViews();
-        })
-      )
-      .addText((t) =>
-        t.setValue(this.plugin.settings.partField).onChange(async (v) => {
-          this.plugin.settings.partField = v.trim() || "part";
-          await this.plugin.saveSettings();
-          this.plugin.invalidateLibraryIndex();
-          await this.plugin.refreshBookViews();
-        })
-      );
-
-    new Setting(containerEl)
-      .setName("Chapter summary frontmatter key")
-      .setDesc("Stores multi-part chapter rollups separately so Part 1's own summary is never overwritten.")
-      .addText((t) =>
-        t.setValue(this.plugin.settings.chapterSummaryField).onChange(async (v) => {
-          this.plugin.settings.chapterSummaryField = v.trim() || "chapter_summary";
-          await this.plugin.saveSettings();
-          this.plugin.invalidateLibraryIndex();
-          await this.plugin.refreshBookViews();
-        })
-      );
 
     new Setting(containerEl).setName("3. Anki sync (AnkiConnect)").setHeading();
     new Setting(containerEl)
@@ -198,7 +154,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Root Anki deck")
-      .setDesc("Creates hierarchical decks: `<Root>::<Book Title>::Chapter <N>`")
+      .setDesc("Creates hierarchical decks: Root::Book Title::Chapter N")
       .addText((t) =>
         t.setValue(this.plugin.settings.ankiDeckPrefix).onChange(async (v) => {
           this.plugin.settings.ankiDeckPrefix = v.trim() || "Books";
@@ -206,7 +162,58 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl)
+    const advanced = containerEl.createEl("details", { cls: "mr-settings-advanced" });
+    advanced.createEl("summary", {
+      cls: "mr-settings-advanced-summary",
+      text: "Advanced: Frontmatter & Anki field mapping"
+    });
+    const advancedBody = advanced.createDiv({ cls: "mr-settings-advanced-body" });
+
+    new Setting(advancedBody)
+      .setName("Book frontmatter key")
+      .setDesc("e.g. book (value pointing to [[Book Title]])")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.bookField).onChange(async (v) => {
+          this.plugin.settings.bookField = v.trim() || "book";
+          await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
+        })
+      );
+
+    new Setting(advancedBody)
+      .setName("Chapter & part frontmatter keys")
+      .setDesc("Defaults: chapter and part")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.chapterField).onChange(async (v) => {
+          this.plugin.settings.chapterField = v.trim() || "chapter";
+          await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
+        })
+      )
+      .addText((t) =>
+        t.setValue(this.plugin.settings.partField).onChange(async (v) => {
+          this.plugin.settings.partField = v.trim() || "part";
+          await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
+        })
+      );
+
+    new Setting(advancedBody)
+      .setName("Chapter summary frontmatter key")
+      .setDesc("Default: chapter_summary. Stores multi-part chapter rollups separately so Part 1's own summary is never overwritten.")
+      .addText((t) =>
+        t.setValue(this.plugin.settings.chapterSummaryField).onChange(async (v) => {
+          this.plugin.settings.chapterSummaryField = v.trim() || "chapter_summary";
+          await this.plugin.saveSettings();
+          this.plugin.invalidateLibraryIndex();
+          await this.plugin.refreshBookViews();
+        })
+      );
+
+    new Setting(advancedBody)
       .setName("Note type & field names (Front / Back)")
       .setDesc("Defaults to Anki's built-in 'Basic' note type with 'Front' and 'Back' fields.")
       .addText((t) =>

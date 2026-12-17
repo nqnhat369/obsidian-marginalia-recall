@@ -256,7 +256,9 @@ export class BookLibraryView extends ItemView {
           setIcon(checkIcon, "check");
           syncBadge.createSpan({ text: "Anki" });
         }
-        const editBtn = rightMeta.createEl("button", { cls: "mr-mini-btn mr-icon-mini-btn" });
+        const editBtn = rightMeta.createEl("button", {
+          cls: "mr-mini-btn mr-icon-mini-btn mr-timeline-edit-btn"
+        });
         editBtn.setAttr("type", "button");
         editBtn.setAttr("aria-label", "Edit margin note");
         editBtn.setAttr("title", "Edit margin note");
