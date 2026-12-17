@@ -57,7 +57,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         );
     }
 
-    new Setting(containerEl).setName("1. Focus session").setHeading();
+    new Setting(containerEl).setName("Focus session").setHeading();
     new Setting(containerEl)
       .setName("Visual gaze duration (seconds)")
       .setDesc("Default 60 seconds of fixed-point visual focus before reading.")
@@ -94,7 +94,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl).setName("2. Book structure").setHeading();
+    new Setting(containerEl).setName("Book structure").setHeading();
     new Setting(containerEl)
       .setName("Enable chapter chain gate")
       .setDesc("Require recalling prior chapters before unlocking the next chapter in Library view.")
@@ -119,7 +119,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         );
     }
 
-    new Setting(containerEl).setName("3. Anki sync (AnkiConnect)").setHeading();
+    new Setting(containerEl).setName("Anki sync (AnkiConnect)").setHeading();
     new Setting(containerEl)
       .setName("AnkiConnect URL")
       .setDesc("Keep Anki Desktop running with the AnkiConnect add-on installed (code: 2055492159).")

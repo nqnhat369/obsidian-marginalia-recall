@@ -17,7 +17,13 @@ import {
   type MarginSymbol,
   type NoteDescriptor
 } from "./core";
-import { attachAutoGrow, renderKaplanGuideBox, renderSymbolPicker } from "./modals";
+import {
+  attachAutoGrow,
+  createKbd,
+  renderKaplanGuideBox,
+  renderSymbolPicker,
+  shortcutModLabel
+} from "./modals";
 
 export const BOOK_VIEW_TYPE = "marginalia-recall-book-view";
 export type SidebarTab = "margin" | "library";
@@ -89,56 +95,6 @@ export class BookLibraryView extends ItemView {
     container.empty();
     container.addClass("mr-sidebar");
 
-    // Brand Header
-    const header = container.createDiv({ cls: "mr-sidebar-header" });
-    const brandRow = header.createDiv({ cls: "mr-brand-row" });
-    const brandIcon = brandRow.createSpan({ cls: "mr-brand-icon" });
-    brandIcon.setAttr("aria-hidden", "true");
-    setIcon(brandIcon, "feather");
-    brandRow.createEl("h3", { text: "Marginalia Recall" });
-    brandRow.createSpan({ cls: "mr-version-pill", text: `v${this.plugin.manifest.version}` });
-
-    // Quick Action Toolbar
-    const quickBar = container.createDiv({ cls: "mr-quick-bar" });
-    this.createActionButton(
-      quickBar,
-      "eye",
-      "Focus",
-      "Start Focus Session (60s gaze + physiological sigh)",
-      () => this.plugin.openFocusSession()
-    );
-
-    const fogBtn = this.createActionButton(
-      quickBar,
-      "cloud-fog",
-      this.plugin.isFogActive() ? "Exit Fog" : "Fog",
-      "Toggle Fog of War active recall mode",
-      () => {
-        this.plugin.toggleFogOfWar();
-      }
-    );
-    fogBtn.setAttr("aria-pressed", String(this.plugin.isFogActive()));
-
-    this.createActionButton(
-      quickBar,
-      "help-circle",
-      "Quiz",
-      "Open Margin Digest & Surprise Pop Quiz",
-      () => {
-        void this.plugin.openReviewDigestModal("quiz");
-      }
-    );
-
-    this.createActionButton(
-      quickBar,
-      "upload-cloud",
-      "Anki",
-      "Sync [!margin] notes from the active note to Anki",
-      () => {
-        void this.plugin.syncActiveNoteToAnki();
-      }
-    );
-
     // Accessible Segmented Tab Switcher
     const tabBar = container.createDiv({ cls: "mr-segmented" });
     tabBar.setAttr("role", "tablist");
@@ -167,6 +123,47 @@ export class BookLibraryView extends ItemView {
     libTabBtn.addEventListener("click", () => {
       void this.setTab("library", false);
     });
+
+    // Unified 4-Column Quick Action Dock
+    const quickBar = container.createDiv({ cls: "mr-quick-bar" });
+    this.createActionButton(
+      quickBar,
+      "eye",
+      "Focus",
+      "Start Focus Session (60s gaze + physiological sigh)",
+      () => this.plugin.openFocusSession()
+    );
+
+    const fogBtn = this.createActionButton(
+      quickBar,
+      "cloud-fog",
+      this.plugin.isFogActive() ? "Fog On" : "Fog",
+      "Toggle Fog of War active recall mode",
+      () => {
+        this.plugin.toggleFogOfWar();
+      }
+    );
+    fogBtn.setAttr("aria-pressed", String(this.plugin.isFogActive()));
+
+    this.createActionButton(
+      quickBar,
+      "help-circle",
+      "Quiz",
+      "Open Margin Digest & Surprise Pop Quiz",
+      () => {
+        void this.plugin.openReviewDigestModal("quiz");
+      }
+    );
+
+    this.createActionButton(
+      quickBar,
+      "upload-cloud",
+      "Anki",
+      "Sync [!margin] notes from the active note to Anki",
+      () => {
+        void this.plugin.syncActiveNoteToAnki();
+      }
+    );
 
     const panel = container.createDiv({ cls: "mr-tab-panel" });
     panel.setAttr("role", "tabpanel");
@@ -226,12 +223,18 @@ export class BookLibraryView extends ItemView {
     // Active Note Banner
     const noteCard = container.createDiv({ cls: "mr-active-note-card" });
     const noteTop = noteCard.createDiv({ cls: "mr-active-note-top" });
+    const noteIcon = noteTop.createSpan({ cls: "mr-btn-icon mr-note-icon" });
+    noteIcon.setAttr("aria-hidden", "true");
+    setIcon(noteIcon, "file-text");
     const noteName = noteTop.createSpan({ cls: "mr-active-note-title", text: file.basename });
     noteName.setAttr("title", file.path);
-    noteTop.createSpan({ cls: "mr-badge", text: `${blocks.length} notes` });
-    if (syncedCount > 0) {
-      noteTop.createSpan({ cls: "mr-badge is-synced", text: `${syncedCount} Anki` });
-    }
+    noteTop.createSpan({
+      cls: "mr-note-meta",
+      text:
+        syncedCount > 0
+          ? `${blocks.length} · ${syncedCount} Anki`
+          : `${blocks.length} ${blocks.length === 1 ? "note" : "notes"}`
+    });
 
     if (blocks.length > 0) {
       const timeline = container.createDiv({ cls: "mr-timeline" });
@@ -251,10 +254,11 @@ export class BookLibraryView extends ItemView {
         const rightMeta = head.createDiv({ cls: "mr-item-actions" });
         if (b.ankiId) {
           const syncBadge = rightMeta.createSpan({ cls: "mr-anki-chip" });
+          syncBadge.setAttr("title", "Synced to Anki");
+          syncBadge.setAttr("aria-label", "Synced to Anki");
           const checkIcon = syncBadge.createSpan({ cls: "mr-btn-icon" });
           checkIcon.setAttr("aria-hidden", "true");
           setIcon(checkIcon, "check");
-          syncBadge.createSpan({ text: "Anki" });
         }
         const editBtn = rightMeta.createEl("button", {
           cls: "mr-mini-btn mr-icon-mini-btn mr-timeline-edit-btn"
@@ -312,6 +316,27 @@ export class BookLibraryView extends ItemView {
       padGuideBox.toggleClass("mr-hidden", !open);
       padHelpBtn.setAttr("aria-expanded", String(open));
     });
+
+    const hasDraftContent = Boolean(
+      savedDraft &&
+        (savedDraft.symbol ||
+          savedDraft.title ||
+          savedDraft.cumulative.trim() ||
+          savedDraft.current.trim() ||
+          savedDraft.example.trim() ||
+          savedDraft.reflection.trim() ||
+          savedDraft.question.trim())
+    );
+    if (hasDraftContent) {
+      const draftBar = composer.createDiv({ cls: "mr-draft-bar" });
+      draftBar.createSpan({ text: "Draft restored" });
+      const discardBtn = draftBar.createEl("button", { cls: "mr-draft-discard", text: "Discard" });
+      discardBtn.setAttr("type", "button");
+      discardBtn.addEventListener("click", () => {
+        this.plugin.clearDraft(file.path);
+        void this.render();
+      });
+    }
 
     if (usingSelection) {
       const srcChip = composer.createDiv({ cls: "mr-source-chip" });
@@ -438,6 +463,7 @@ export class BookLibraryView extends ItemView {
       cumInput = composer.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       cumInput.id = cumId;
       cumInput.rows = 2;
+      cumInput.placeholder = "Fuse the prior ideas above into 1 connecting sentence...";
       cumInput.value = draft.cumulative;
       attachAutoGrow(cumInput, 180);
       if (draft.cumulative) updateCoach(cumCoach, draft.cumulative, false);
@@ -463,6 +489,7 @@ export class BookLibraryView extends ItemView {
     });
     curInput.id = curId;
     curInput.rows = 3;
+    curInput.placeholder = "Summarize the core idea in 1 sentence, in your own words...";
     curInput.value = draft.current;
     attachAutoGrow(curInput, 180);
     if (draft.current) updateCoach(curCoach, draft.current, true);
@@ -473,49 +500,76 @@ export class BookLibraryView extends ItemView {
       if (countWords(curInput.value) > 0) errorMsg.addClass("mr-hidden");
     });
 
-    // Expandable secondary fields
-    const moreDetails = composer.createEl("details", { cls: "mr-pad-details" });
-    if (draft.example || draft.reflection || draft.question) moreDetails.open = true;
-    moreDetails.createEl("summary", {
-      cls: "mr-pad-details-summary",
-      text: "+ Example / Reflection / Question"
-    });
-    const moreBody = moreDetails.createDiv({ cls: "mr-pad-details-body" });
+    // Progressive Pill Toggles for optional fields (auto-expanded when populated)
+    const extrasRow = composer.createDiv({ cls: "mr-extra-pills-row" });
+    const pillBar = extrasRow.createDiv({ cls: "mr-extra-pills" });
+    const extrasGrid = composer.createDiv({ cls: "mr-extras-stack" });
 
-    const exId = `mr-pad-ex-${this.uid}`;
-    const exLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Example" });
-    exLbl.setAttr("for", exId);
-    const exInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    exInput.id = exId;
-    exInput.rows = 2;
-    exInput.value = draft.example;
-    attachAutoGrow(exInput, 140);
+    const createProgressiveField = (
+      pillText: string,
+      labelText: string,
+      id: string,
+      initialVal: string,
+      placeholder: string
+    ): HTMLTextAreaElement => {
+      const hasInitial = initialVal.trim().length > 0;
+      const pill = pillBar.createEl("button", { cls: "mr-extra-pill", text: pillText });
+      pill.setAttr("type", "button");
+      pill.setAttr("aria-pressed", String(hasInitial));
+
+      const group = extrasGrid.createDiv({
+        cls: hasInitial ? "mr-field-flat" : "mr-field-flat mr-hidden"
+      });
+      const lbl = group.createEl("label", { cls: "mr-pad-label", text: labelText });
+      lbl.setAttr("for", id);
+      const ta = group.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
+      ta.id = id;
+      ta.rows = 2;
+      ta.placeholder = placeholder;
+      ta.value = initialVal;
+      attachAutoGrow(ta, 140);
+
+      pill.addEventListener("click", () => {
+        const open = group.hasClass("mr-hidden");
+        group.toggleClass("mr-hidden", !open);
+        pill.setAttr("aria-pressed", String(open));
+        if (open) ta.focus();
+      });
+
+      return ta;
+    };
+
+    const exInput = createProgressiveField(
+      "+ Example",
+      "Example",
+      `mr-pad-ex-${this.uid}`,
+      draft.example,
+      "1 concrete everyday example..."
+    );
     exInput.addEventListener("input", () => {
       draft.example = exInput.value;
       saveDraft();
     });
 
-    const refId = `mr-pad-ref-${this.uid}`;
-    const refLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Reflection" });
-    refLbl.setAttr("for", refId);
-    const refInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    refInput.id = refId;
-    refInput.rows = 2;
-    refInput.value = draft.reflection;
-    attachAutoGrow(refInput, 140);
+    const refInput = createProgressiveField(
+      "+ Reflection",
+      "Reflection",
+      `mr-pad-ref-${this.uid}`,
+      draft.reflection,
+      "Connection, skepticism, or takeaway..."
+    );
     refInput.addEventListener("input", () => {
       draft.reflection = refInput.value;
       saveDraft();
     });
 
-    const qId = `mr-pad-q-${this.uid}`;
-    const qLbl = moreBody.createEl("label", { cls: "mr-pad-label", text: "Anki Question" });
-    qLbl.setAttr("for", qId);
-    const qInput = moreBody.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-    qInput.id = qId;
-    qInput.rows = 2;
-    qInput.value = draft.question;
-    attachAutoGrow(qInput, 140);
+    const qInput = createProgressiveField(
+      "+ Anki Q",
+      "Anki Question",
+      `mr-pad-q-${this.uid}`,
+      draft.question,
+      "Self-test prompt for Pop Quiz / Anki..."
+    );
     qInput.addEventListener("input", () => {
       draft.question = qInput.value;
       saveDraft();
@@ -577,9 +631,10 @@ export class BookLibraryView extends ItemView {
     });
 
     const saveBtn = composer.createEl("button", {
-      cls: "mr-btn mr-btn-primary mr-full-btn",
-      text: "Insert [!margin] (Ctrl ↵)"
+      cls: "mr-btn mr-btn-primary mr-full-btn"
     });
+    saveBtn.createSpan({ text: "Save Margin" });
+    createKbd(saveBtn, `${shortcutModLabel()}↵`, "is-on-accent");
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => {
       void submit(false);
@@ -609,7 +664,7 @@ export class BookLibraryView extends ItemView {
         container,
         "book-open",
         "Your Reading Library is Empty",
-        "Add `book: \"[[Book Title]]\"` and `chapter: 1` to any note's frontmatter, or insert your first `[!margin]` note."
+        'Add book: "[[Book Title]]" and chapter: 1 to any note\'s frontmatter, or save your first margin note.'
       );
       return;
     }
@@ -623,7 +678,7 @@ export class BookLibraryView extends ItemView {
       cls: "mr-search-input",
       type: "search"
     });
-    searchInput.placeholder = "Filter books, chapters, or margin notes...";
+    searchInput.placeholder = "Filter books, chapters, notes...";
     searchInput.setAttr("aria-label", "Filter library");
     searchInput.value = this.searchQuery;
 

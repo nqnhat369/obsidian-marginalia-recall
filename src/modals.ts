@@ -1,4 +1,4 @@
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { App, Modal, Notice, Platform, setIcon } from "obsidian";
 import {
   computeCopyOverlap,
   COPY_THRESHOLD,
@@ -31,6 +31,14 @@ export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
   ta.addClass("mr-autogrow");
   ta.addEventListener("input", resize);
   window.setTimeout(resize, 0);
+}
+
+export function shortcutModLabel(): string {
+  return Platform.isMacOS ? "⌘" : "Ctrl ";
+}
+
+export function createKbd(parent: HTMLElement, text: string, extraCls = ""): HTMLElement {
+  return parent.createEl("kbd", { cls: extraCls ? `mr-kbd ${extraCls}` : "mr-kbd", text });
 }
 
 export function renderSymbolPicker(
@@ -72,18 +80,18 @@ export function renderSymbolPicker(
 
 export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLElement {
   const box = parent.createDiv({ cls: hidden ? "mr-guide-box mr-hidden" : "mr-guide-box" });
-  box.createEl("strong", { text: "Jeffrey Kaplan Method & Quick Symbols" });
-  const ul = box.createEl("ul");
+  box.createDiv({ cls: "mr-guide-head", text: "Kaplan Method & Quick Symbols" });
+  const grid = box.createDiv({ cls: "mr-guide-grid" });
   const items: Array<[string, string]> = [
-    ["Summary *:", "1 sentence in your own words — copying text skips semantic processing."],
-    ["Rollup (P3+):", "Fuse prior summaries into 1 connecting sentence, leaving minor details out."],
-    ["Example:", "1 concrete everyday example (Kaplan's 'Beach Sand' trick) to lock the idea in."],
-    ["Symbols:", "★ Core · ? Verify · ! Insight · → Action · e.g. Example (10-second margin scan)."]
+    ["Summary *", "1 sentence in your own words—copying skips memory encoding."],
+    ["Rollup (P3+)", "Fuse prior ideas into 1 connecting line, leaving detail out."],
+    ["Example", "1 concrete everyday analogy (Kaplan's Beach Sand trick)."],
+    ["Symbols", "★ Core · ? Verify · ! Insight · → Action · e.g. Example."]
   ];
   for (const [lead, body] of items) {
-    const li = ul.createEl("li");
-    li.createEl("strong", { text: `${lead} ` });
-    li.appendText(body);
+    const card = grid.createDiv({ cls: "mr-guide-item" });
+    card.createSpan({ cls: "mr-guide-lead", text: lead });
+    card.createSpan({ cls: "mr-guide-desc", text: body });
   }
   return box;
 }
@@ -232,7 +240,7 @@ export class FocusSessionModal extends Modal {
     svg.setAttribute("class", "mr-ring-svg");
     svg.setAttribute("aria-hidden", "true");
 
-    const radius = 66;
+    const radius = 70;
     const circumference = 2 * Math.PI * radius;
 
     const trackCircle = document.createElementNS(svgNS, "circle");
@@ -610,6 +618,7 @@ export class AddMarginaliaModal extends Modal {
       cumInput = cumGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       cumInput.id = "mr-input-cum";
       cumInput.rows = 2;
+      cumInput.placeholder = "Fuse the prior ideas above into 1 connecting sentence...";
       cumInput.value = initial?.cumulative ?? initialDraft?.cumulative ?? "";
       attachAutoGrow(cumInput);
       if (cumInput.value) updateCoach(cumCoachEl, cumInput.value, false);
@@ -636,6 +645,7 @@ export class AddMarginaliaModal extends Modal {
     });
     curInput.id = "mr-input-current";
     curInput.rows = 3;
+    curInput.placeholder = "Summarize the core idea in 1 sentence, in your own words...";
     curInput.value = initial?.current ?? initialDraft?.current ?? "";
     curInput.setAttr("aria-describedby", "mr-current-error");
     attachAutoGrow(curInput);
@@ -665,7 +675,8 @@ export class AddMarginaliaModal extends Modal {
       pillText: string,
       labelText: string,
       id: string,
-      initialVal: string
+      initialVal: string,
+      placeholder: string
     ): { ta: HTMLTextAreaElement; reset: () => void } => {
       const hasInitial = initialVal.trim().length > 0;
       const pill = pillBar.createEl("button", { cls: "mr-extra-pill", text: pillText });
@@ -680,6 +691,7 @@ export class AddMarginaliaModal extends Modal {
       const ta = group.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       ta.id = id;
       ta.rows = 2;
+      ta.placeholder = placeholder;
       ta.value = initialVal;
       attachAutoGrow(ta);
       ta.addEventListener("input", () => emitDraft());
@@ -704,19 +716,22 @@ export class AddMarginaliaModal extends Modal {
       "+ Example",
       "Example",
       "mr-input-example",
-      initial?.example ?? initialDraft?.example ?? ""
+      initial?.example ?? initialDraft?.example ?? "",
+      "1 concrete everyday example..."
     );
     const refField = createProgressiveField(
       "+ Reflection",
       "Reflection",
       "mr-input-ref",
-      initial?.reflection ?? initialDraft?.reflection ?? ""
+      initial?.reflection ?? initialDraft?.reflection ?? "",
+      "Connection, skepticism, or takeaway..."
     );
     const qField = createProgressiveField(
       "+ Anki Q",
       "Anki Question",
       "mr-input-q",
-      initial?.question ?? initialDraft?.question ?? ""
+      initial?.question ?? initialDraft?.question ?? "",
+      "Self-test prompt for Pop Quiz / Anki..."
     );
     const exInput = exField.ta;
     const refInput = refField.ta;
@@ -871,10 +886,14 @@ export class AddMarginaliaModal extends Modal {
 
     // Sticky Footer
     const footer = contentEl.createDiv({ cls: "mr-modal-footer mr-sticky-footer" });
-    footer.createSpan({
-      cls: "mr-kbd-hint",
-      text: strict ? "Ctrl ↵ · Shift to override" : "Ctrl ↵"
-    });
+    const hintEl = footer.createSpan({ cls: "mr-kbd-hint" });
+    createKbd(hintEl, `${shortcutModLabel()}↵`);
+    hintEl.appendText(" Save");
+    if (strict) {
+      hintEl.appendText(" · ");
+      createKbd(hintEl, `${shortcutModLabel()}⇧↵`);
+      hintEl.appendText(" override");
+    }
 
     const actions = footer.createDiv({ cls: "mr-modal-actions" });
     const cancelBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Cancel" });
@@ -883,7 +902,7 @@ export class AddMarginaliaModal extends Modal {
 
     const saveBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: isEditing ? "Update [!margin]" : "Insert [!margin]"
+      text: isEditing ? "Update Margin" : "Save Margin"
     });
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => submit(false));
@@ -928,7 +947,7 @@ export class CondenseLevelModal extends Modal {
       "layers",
       "Fractal Condensation",
       this.heading,
-      "Distill all child summaries below into one high-leverage sentence stored in `summary:` frontmatter."
+      "Distill all child summaries below into one high-leverage sentence stored in summary frontmatter."
     );
 
     const errorBanner = contentEl.createDiv({ cls: "mr-error-summary mr-hidden" });
@@ -993,7 +1012,9 @@ export class CondenseLevelModal extends Modal {
     });
 
     const footer = contentEl.createDiv({ cls: "mr-modal-footer" });
-    footer.createSpan({ cls: "mr-kbd-hint", text: "Ctrl/Cmd + Enter to save" });
+    const hintEl = footer.createSpan({ cls: "mr-kbd-hint" });
+    createKbd(hintEl, `${shortcutModLabel()}↵`);
+    hintEl.appendText(" to save");
     const actions = footer.createDiv({ cls: "mr-modal-actions" });
     const cancelBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Cancel" });
     cancelBtn.setAttr("type", "button");
@@ -1408,7 +1429,7 @@ export class ReviewDigestModal extends Modal {
       }
       titleWrap.createSpan({ cls: "mr-context-tag", text: entry.block.title });
 
-      const actionsWrap = top.createDiv({ cls: "mr-item-actions" });
+      const actionsWrap = top.createDiv({ cls: "mr-item-actions mr-digest-actions" });
       if (this.onEdit) {
         const editBtn = actionsWrap.createEl("button", { cls: "mr-mini-btn mr-icon-mini-btn" });
         editBtn.setAttr("type", "button");
@@ -1519,9 +1540,10 @@ export class ReviewDigestModal extends Modal {
 
     if (!this.quizRevealed) {
       const revealBtn = actions.createEl("button", {
-        cls: "mr-btn mr-btn-primary mr-quiz-reveal-btn",
-        text: "Reveal Answer (Space)"
+        cls: "mr-btn mr-btn-primary mr-quiz-reveal-btn"
       });
+      revealBtn.createSpan({ text: "Reveal Answer" });
+      createKbd(revealBtn, "Space", "is-on-accent");
       revealBtn.setAttr("type", "button");
       revealBtn.addEventListener("click", () => {
         this.quizRevealed = true;
@@ -1530,23 +1552,26 @@ export class ReviewDigestModal extends Modal {
     } else {
       const ratingGroup = actions.createDiv({ cls: "mr-quiz-rating-group" });
       const foggyBtn = ratingGroup.createEl("button", {
-        cls: "mr-btn mr-btn-foggy",
-        text: "Still foggy (1)"
+        cls: "mr-btn mr-btn-foggy"
       });
+      foggyBtn.createSpan({ text: "Still foggy" });
+      createKbd(foggyBtn, "1");
       foggyBtn.setAttr("type", "button");
       foggyBtn.addEventListener("click", () => this.rateAndAdvance(item, "foggy"));
 
       const clearBtn = ratingGroup.createEl("button", {
-        cls: "mr-btn mr-btn-clear",
-        text: "Clear recall (2)"
+        cls: "mr-btn mr-btn-clear"
       });
+      clearBtn.createSpan({ text: "Clear recall" });
+      createKbd(clearBtn, "2");
       clearBtn.setAttr("type", "button");
       clearBtn.addEventListener("click", () => this.rateAndAdvance(item, "clear"));
 
       const nextBtn = actions.createEl("button", {
-        cls: "mr-btn mr-btn-ghost",
-        text: "Next"
+        cls: "mr-btn mr-btn-ghost"
       });
+      nextBtn.createSpan({ text: "Next" });
+      createKbd(nextBtn, "→");
       nextBtn.setAttr("type", "button");
       nextBtn.addEventListener("click", () => this.advanceQuiz(item.key));
     }
