@@ -9,6 +9,8 @@ import {
   formatDigestMarkdown,
   formatMarginCallout,
   getMergePair,
+  getRollupSources,
+  isClusterBoundary,
   MARGIN_SYMBOLS,
   pickPopQuizItem,
   quizStateKey,
@@ -80,13 +82,15 @@ export function renderSymbolPicker(
 
 export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLElement {
   const box = parent.createDiv({ cls: hidden ? "mr-guide-box mr-hidden" : "mr-guide-box" });
-  box.createDiv({ cls: "mr-guide-head", text: "Kaplan Method & Quick Symbols" });
+  box.createDiv({ cls: "mr-guide-head", text: "Kaplan method & quick symbols" });
   const grid = box.createDiv({ cls: "mr-guide-grid" });
   const items: Array<[string, string]> = [
-    ["Summary *", "1 sentence in your own words—copying skips memory encoding."],
-    ["Rollup (P3+)", "Fuse prior ideas into 1 connecting line, leaving detail out."],
-    ["Example", "1 concrete everyday analogy (Kaplan's Beach Sand trick)."],
-    ["Symbols", "★ Core · ? Verify · ! Insight · → Action · e.g. Example."]
+    ["Summary *", "One sentence in your own words. Copying the source skips recall."],
+    ["Rollup (optional)", "Under '+ More' (required on P3, P5… only in Strict mode). Written from original summaries."],
+    ["Everyday example", "Concrete everyday example to anchor memory."],
+    ["Personal takeaway", "Personal connection, doubt, or lesson learned."],
+    ["Recall question", "Front-of-card prompt for Pop Quiz & Anki."],
+    ["Symbols", "★ Core · ? Verify · ! Insight · → Action · e.g. Example"]
   ];
   for (const [lead, body] of items) {
     const card = grid.createDiv({ cls: "mr-guide-item" });
@@ -274,7 +278,7 @@ export class FocusSessionModal extends Modal {
     });
     const phaseDisplay = readout.createDiv({
       cls: "mr-focus-phase",
-      text: "Ready for fixed-point visual gaze"
+      text: "Ready when you are"
     });
     phaseDisplay.setAttr("aria-live", "polite");
 
@@ -292,19 +296,19 @@ export class FocusSessionModal extends Modal {
     const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
     const gazeBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: `Start ${this.gazeSeconds}s Gaze`
+      text: `Start ${this.gazeSeconds}s gaze`
     });
     gazeBtn.setAttr("type", "button");
 
     const sighBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-secondary",
-      text: `Physiological Sigh (${this.sighTotal}x)`
+      text: `Physiological sigh (${this.sighTotal}×)`
     });
     sighBtn.setAttr("type", "button");
 
     const beginBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-ghost",
-      text: "Skip to Reading"
+      text: "Skip to reading"
     });
     beginBtn.setAttr("type", "button");
 
@@ -322,8 +326,8 @@ export class FocusSessionModal extends Modal {
         this.clearTimers();
         gazeRunning = false;
         dot.removeClass("is-gazing");
-        gazeBtn.setText("Resume Gaze");
-        phaseDisplay.setText("Paused — click Resume Gaze to continue.");
+        gazeBtn.setText("Resume gaze");
+        phaseDisplay.setText("Paused. Click Resume gaze to continue.");
         return;
       }
 
@@ -351,8 +355,8 @@ export class FocusSessionModal extends Modal {
           dot.removeClass("is-gazing");
           setRingProgress(1);
           timerDisplay.setText("Done");
-          gazeBtn.setText(`Restart ${this.gazeSeconds}s Gaze`);
-          phaseDisplay.setText("Visual focus engaged. Continue with physiological sighs or begin reading.");
+          gazeBtn.setText(`Restart ${this.gazeSeconds}s gaze`);
+          phaseDisplay.setText("Gaze complete. Continue with the sighs, or begin reading.");
           this.playChime("gaze-done");
           sighBtn.focus();
         }
@@ -363,7 +367,7 @@ export class FocusSessionModal extends Modal {
     sighBtn.addEventListener("click", () => {
       gazeRunning = false;
       gazeElapsed = 0;
-      gazeBtn.setText(`Start ${this.gazeSeconds}s Gaze`);
+      gazeBtn.setText(`Start ${this.gazeSeconds}s gaze`);
       this.clearTimers();
       dot.className = "mr-focus-dot";
       pillEls.forEach((p) => p.removeClass("is-active", "is-done"));
@@ -374,9 +378,9 @@ export class FocusSessionModal extends Modal {
           halo.className = "mr-breath-halo";
           setRingProgress(1);
           timerDisplay.setText("Calm");
-          phaseDisplay.setText("Acetylcholine primed & nervous system settled. Begin deep reading.");
+          phaseDisplay.setText("Breaths complete. Settle in and begin reading.");
           this.playChime("all-done");
-          beginBtn.setText("Begin Deep Reading");
+          beginBtn.setText("Begin deep reading");
           beginBtn.className = "mr-btn mr-btn-primary";
           beginBtn.focus();
           return;
@@ -453,9 +457,10 @@ export interface CaptureModalOptions {
   onSubmitPayload?: (payload: FormatMarginInput) => void;
   initialDraft?: MarginComposerDraft;
   onDraftChange?: (draft: MarginComposerDraft | null) => void;
+  onClose?: () => void;
 }
 
-// ─── Strategy 2: Editorial Marginalia Capture Modal (Jeffrey Kaplan v3.1) ───
+// ─── Strategy 2: Editorial Marginalia Capture Modal ───
 export class AddMarginaliaModal extends Modal {
   private priorBlocks: MarginBlock[];
   private onSubmit: (calloutMarkdown: string) => void;
@@ -493,39 +498,36 @@ export class AddMarginaliaModal extends Modal {
           initialDraft.question.trim())
     );
     const nextIndex = initial ? initial.index : this.priorBlocks.length + 1;
-    const needsCumulative =
-      this.priorBlocks.length >= 2 ||
-      Boolean(initial?.cumulative) ||
-      Boolean(initialDraft?.cumulative.trim());
     const strict = Boolean(this.options.strictKaplan);
+    const forceRollup = strict && isClusterBoundary(this.priorBlocks.length);
+    const canOfferRollup = this.priorBlocks.length >= 2 && !forceRollup;
+    const hasExistingRollup = Boolean(initial?.cumulative?.trim() || initialDraft?.cumulative.trim());
     const sourceParagraph = this.options.sourceParagraph ?? "";
     const mergePair = getMergePair(this.priorBlocks);
+    const rollupSources = getRollupSources(this.priorBlocks);
     const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
+    const rollupTitle = mergePair ? `Rollup (${mergePair.priorLabel} + ${mergePair.lastLabel})` : "Rollup";
 
-    // Compact 1-row header: Title + Selection badge + ? Quick Guide toggle
     const head = contentEl.createDiv({ cls: "mr-compact-head" });
     const headLeft = head.createDiv({ cls: "mr-compact-head-left" });
+    const mark = headLeft.createSpan({ cls: "mr-compact-mark" });
+    mark.setAttr("aria-hidden", "true");
+    setIcon(mark, isEditing ? "pencil" : "pen-line");
     headLeft.createEl("h2", {
       cls: "mr-compact-title",
-      text: isEditing ? "Edit Margin" : "Margin"
+      text: isEditing ? "Edit margin" : "New margin"
     });
-    if (strict) {
-      headLeft.createSpan({ cls: "mr-badge", text: "Strict" });
-    }
+    if (strict) headLeft.createSpan({ cls: "mr-badge", text: "Strict" });
     if (this.options.sourceFromSelection && sourceParagraph) {
-      headLeft.createSpan({
-        cls: "mr-source-pill",
-        text: `Selection · ${countWords(sourceParagraph)}w`
-      });
+      headLeft.createSpan({ cls: "mr-source-pill", text: `Selection · ${countWords(sourceParagraph)}w` });
     }
 
     const helpBtn = head.createEl("button", { cls: "mr-help-btn", text: "?" });
     helpBtn.setAttr("type", "button");
     helpBtn.setAttr("aria-expanded", "false");
-    helpBtn.setAttr("aria-label", "Kaplan method quick guide");
-    helpBtn.setAttr("title", "Kaplan method quick guide");
+    helpBtn.setAttr("aria-label", "Quick guide: Kaplan method and symbols");
+    helpBtn.setAttr("title", "Quick guide: Kaplan method and symbols");
 
-    // Scrollable modal body (keeps sticky footer always visible)
     const body = contentEl.createDiv({ cls: "mr-capture-body" });
     const guideBox = renderKaplanGuideBox(body, true);
     helpBtn.addEventListener("click", () => {
@@ -534,14 +536,12 @@ export class AddMarginaliaModal extends Modal {
       helpBtn.setAttr("aria-expanded", String(open));
     });
 
-    // Accessible focusable error summary
     const errorBanner = body.createDiv({ cls: "mr-error-summary mr-hidden" });
     errorBanner.setAttr("role", "alert");
     errorBanner.setAttr("tabindex", "-1");
 
     const draftBarHost = body.createDiv();
 
-    // 1-row metadata: Quick symbols (left) + Location input (right)
     let selectedSymbol: MarginSymbol | undefined = initial?.symbol ?? initialDraft?.symbol;
     const metaRow = body.createDiv({ cls: "mr-meta-row" });
     let emitDraft = () => {};
@@ -550,41 +550,13 @@ export class AddMarginaliaModal extends Modal {
       emitDraft();
     });
 
-    const titleInput = metaRow.createEl("input", {
-      cls: "mr-input-pill mr-loc-compact",
-      type: "text"
-    });
+    const titleInput = metaRow.createEl("input", { cls: "mr-input-pill mr-loc-compact", type: "text" });
     titleInput.id = "mr-input-title";
     titleInput.value = initial?.title ?? (initialDraft?.title || defaultTitle);
     titleInput.setAttr("aria-label", "Location label");
     titleInput.addEventListener("input", () => emitDraft());
 
-    // Focused Merge 2 -> 1 card (Kaplan Paragraph 3+ procedure)
-    if (mergePair) {
-      const mergeBox = body.createDiv({ cls: "mr-merge-box" });
-      const r1 = mergeBox.createDiv({ cls: "mr-merge-row" });
-      r1.createSpan({ cls: "mr-context-tag", text: mergePair.priorLabel });
-      r1.createSpan({ cls: "mr-context-text", text: mergePair.priorText });
-
-      const r2 = mergeBox.createDiv({ cls: "mr-merge-row" });
-      r2.createSpan({ cls: "mr-context-tag", text: mergePair.lastLabel });
-      r2.createSpan({ cls: "mr-context-text", text: mergePair.lastText });
-    } else if (this.priorBlocks.length > 0) {
-      const details = body.createEl("details", { cls: "mr-context-drawer" });
-      const summary = details.createEl("summary", {
-        cls: "mr-context-summary",
-        text: `Prior note (${this.priorBlocks.length})`
-      });
-      summary.setAttr("aria-label", `Review ${this.priorBlocks.length} prior margin note`);
-      const list = details.createDiv({ cls: "mr-context-list" });
-      const b = this.priorBlocks[0];
-      const item = list.createDiv({ cls: "mr-context-item" });
-      item.createSpan({ cls: "mr-context-tag", text: b.title });
-      item.createSpan({ cls: "mr-context-text", text: b.current });
-    }
-
     const form = body.createDiv({ cls: "mr-editorial-form" });
-
     const updateCoach = (el: HTMLElement, text: string, checkCopy: boolean) => {
       const words = countWords(text);
       const sentences = countSentences(text);
@@ -602,47 +574,12 @@ export class AddMarginaliaModal extends Modal {
       return { words, sentences, overlap };
     };
 
-    let cumInput: HTMLTextAreaElement | null = null;
-    let cumGroup: HTMLElement | null = null;
-    let cumCoachEl: HTMLElement | null = null;
-    if (needsCumulative) {
-      cumGroup = form.createDiv({ cls: "mr-field-flat" });
-      const cumHead = cumGroup.createDiv({ cls: "mr-field-head" });
-      const cumLabel = cumHead.createEl("label", {
-        cls: "mr-field-label",
-        text: `1. Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " *" : ""}`
-      });
-      cumLabel.setAttr("for", "mr-input-cum");
-      cumCoachEl = cumHead.createSpan({ cls: "mr-word-counter", text: "0w" });
-
-      cumInput = cumGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-      cumInput.id = "mr-input-cum";
-      cumInput.rows = 2;
-      cumInput.placeholder = "Fuse the prior ideas above into 1 connecting sentence...";
-      cumInput.value = initial?.cumulative ?? initialDraft?.cumulative ?? "";
-      attachAutoGrow(cumInput);
-      if (cumInput.value) updateCoach(cumCoachEl, cumInput.value, false);
-      cumInput.addEventListener("input", () => {
-        if (cumCoachEl) updateCoach(cumCoachEl, cumInput!.value, false);
-        cumGroup?.removeClass("has-error");
-        errorBanner.addClass("mr-hidden");
-        emitDraft();
-      });
-    }
-
-    // Required Summary (larger, uniform flat focus-only style)
-    const curGroup = form.createDiv({ cls: "mr-field-flat" });
+    const curGroup = form.createDiv({ cls: "mr-field-flat is-primary-field" });
     const curHead = curGroup.createDiv({ cls: "mr-field-head" });
-    const curLabel = curHead.createEl("label", {
-      cls: "mr-field-label",
-      text: needsCumulative ? "2. Summary *" : "Summary *"
-    });
-    curLabel.setAttr("for", "mr-input-current");
+    curHead.createEl("label", { cls: "mr-field-label is-primary-label", text: "Summary *" }).setAttr("for", "mr-input-current");
     const curCoach = curHead.createSpan({ cls: "mr-word-counter", text: "0w" });
 
-    const curInput = curGroup.createEl("textarea", {
-      cls: "mr-editorial-textarea mr-flat-textarea is-main-input"
-    });
+    const curInput = curGroup.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea is-main-input" });
     curInput.id = "mr-input-current";
     curInput.rows = 3;
     curInput.placeholder = "Summarize the core idea in 1 sentence, in your own words...";
@@ -651,9 +588,7 @@ export class AddMarginaliaModal extends Modal {
     attachAutoGrow(curInput);
     if (curInput.value) updateCoach(curCoach, curInput.value, true);
 
-    const curInlineErr = curGroup.createDiv({
-      cls: "mr-inline-error mr-hidden"
-    });
+    const curInlineErr = curGroup.createDiv({ cls: "mr-inline-error mr-hidden" });
     curInlineErr.id = "mr-current-error";
 
     curInput.addEventListener("input", () => {
@@ -666,28 +601,139 @@ export class AddMarginaliaModal extends Modal {
       emitDraft();
     });
 
-    // Progressive Pill Toggles for optional fields (auto-expanded when populated)
-    const extrasRow = form.createDiv({ cls: "mr-extra-pills-row" });
-    const pillBar = extrasRow.createDiv({ cls: "mr-extra-pills" });
-    const extrasGrid = form.createDiv({ cls: "mr-extras-stack" });
+    const renderRollupSources = (parent: HTMLElement) => {
+      if (rollupSources.length === 0) return;
+      const box = parent.createDiv({ cls: "mr-rollup-sources" });
+      box.createDiv({ cls: "mr-rollup-sources-head", text: "Original summaries (rewrite from these)" });
+      for (const b of rollupSources) {
+        const row = box.createDiv({ cls: "mr-merge-row" });
+        row.createSpan({ cls: "mr-context-tag", text: b.title });
+        row.createSpan({ cls: "mr-context-text", text: b.current });
+      }
+    };
+
+    let cumInput: HTMLTextAreaElement | null = null;
+    let cumGroup: HTMLElement | null = null;
+    let cumCoachEl: HTMLElement | null = null;
+    const buildRollupField = (parent: HTMLElement, isRequired: boolean): HTMLTextAreaElement => {
+      const cumHead = parent.createDiv({ cls: "mr-field-head" });
+      cumHead
+        .createEl("label", { cls: "mr-field-label is-secondary-label", text: `${rollupTitle}${isRequired ? " *" : ""}` })
+        .setAttr("for", "mr-input-cum");
+      cumCoachEl = cumHead.createSpan({ cls: "mr-word-counter", text: "0w" });
+      parent.createDiv({ cls: "mr-field-hint", text: "Combine the original summaries above into one connecting sentence." });
+      renderRollupSources(parent);
+
+      const ta = parent.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
+      ta.id = "mr-input-cum";
+      ta.rows = 2;
+      ta.placeholder = "Fuse the original summaries into 1 connecting sentence...";
+      ta.value = initial?.cumulative ?? initialDraft?.cumulative ?? "";
+      attachAutoGrow(ta);
+      if (ta.value) updateCoach(cumCoachEl, ta.value, false);
+      ta.addEventListener("input", () => {
+        if (cumCoachEl) updateCoach(cumCoachEl, ta.value, false);
+        parent.removeClass("has-error");
+        errorBanner.addClass("mr-hidden");
+        emitDraft();
+      });
+      return ta;
+    };
+
+    if (forceRollup) {
+      cumGroup = form.createDiv({ cls: "mr-field-flat is-secondary-field" });
+      cumInput = buildRollupField(cumGroup, true);
+    }
+
+    const showOptionalRollup = canOfferRollup || (!forceRollup && hasExistingRollup);
+    const hasOptionalInitial = Boolean(
+      (!forceRollup && hasExistingRollup) ||
+        (initial?.example ?? initialDraft?.example ?? "").trim() ||
+        (initial?.reflection ?? initialDraft?.reflection ?? "").trim() ||
+        (initial?.question ?? initialDraft?.question ?? "").trim()
+    );
+    const moreWrap = form.createDiv({ cls: "mr-more-context" });
+    const moreToggle = moreWrap.createEl("button", { cls: "mr-more-toggle" });
+    moreToggle.setAttr("type", "button");
+    moreToggle.setAttr("aria-expanded", String(hasOptionalInitial));
+    const moreLabel = moreToggle.createSpan({ text: hasOptionalInitial ? "− More" : "+ More" });
+    moreToggle.createSpan({
+      cls: "mr-more-hint",
+      text: showOptionalRollup ? "Rollup · Example · Takeaway · Anki Q" : "Example · Takeaway · Anki Q"
+    });
+
+    const morePanel = moreWrap.createDiv({
+      cls: hasOptionalInitial ? "mr-more-panel is-open" : "mr-more-panel mr-hidden"
+    });
+    moreToggle.addEventListener("click", () => {
+      const open = morePanel.hasClass("mr-hidden");
+      morePanel.toggleClass("mr-hidden", !open);
+      morePanel.toggleClass("is-open", open);
+      moreLabel.setText(open ? "− More" : "+ More");
+      moreToggle.setAttr("aria-expanded", String(open));
+    });
+
+    const pillBar = morePanel.createDiv({ cls: "mr-extra-pills" });
+    const extrasGrid = morePanel.createDiv({ cls: "mr-extras-stack" });
+
+    let resetCum: (() => void) | null = null;
+    if (showOptionalRollup) {
+      const cumPill = pillBar.createEl("button", { cls: "mr-extra-pill" });
+      cumPill.setAttr("type", "button");
+      const setCumPill = (active: boolean) => {
+        cumPill.setText(`${active ? "−" : "+"} Rollup`);
+        cumPill.setAttr("aria-pressed", String(active));
+      };
+      setCumPill(hasExistingRollup);
+
+      cumGroup = extrasGrid.createDiv({
+        cls: hasExistingRollup
+          ? "mr-field-flat is-secondary-field mr-reveal-anim"
+          : "mr-field-flat is-secondary-field mr-hidden"
+      });
+      cumInput = buildRollupField(cumGroup, false);
+      cumPill.addEventListener("click", () => {
+        const open = cumGroup!.hasClass("mr-hidden");
+        cumGroup!.toggleClass("mr-hidden", !open);
+        cumGroup!.toggleClass("mr-reveal-anim", open);
+        setCumPill(open);
+        if (open) cumInput?.focus();
+      });
+      resetCum = () => {
+        if (cumInput) cumInput.value = "";
+        if (cumCoachEl) updateCoach(cumCoachEl, "", false);
+        cumGroup?.addClass("mr-hidden");
+        cumGroup?.removeClass("has-error");
+        setCumPill(false);
+      };
+    }
 
     const createProgressiveField = (
-      pillText: string,
+      pillName: string,
       labelText: string,
       id: string,
       initialVal: string,
+      hint: string,
       placeholder: string
     ): { ta: HTMLTextAreaElement; reset: () => void } => {
       const hasInitial = initialVal.trim().length > 0;
-      const pill = pillBar.createEl("button", { cls: "mr-extra-pill", text: pillText });
+      const pill = pillBar.createEl("button", { cls: "mr-extra-pill" });
       pill.setAttr("type", "button");
-      pill.setAttr("aria-pressed", String(hasInitial));
+      pill.setAttr("aria-label", `Show or hide ${labelText}`);
+      pill.setAttr("title", hint);
+      const setPill = (active: boolean) => {
+        pill.setText(`${active ? "−" : "+"} ${pillName}`);
+        pill.setAttr("aria-pressed", String(active));
+      };
+      setPill(hasInitial);
 
       const group = extrasGrid.createDiv({
-        cls: hasInitial ? "mr-field-flat" : "mr-field-flat mr-hidden"
+        cls: hasInitial
+          ? "mr-field-flat is-secondary-field mr-reveal-anim"
+          : "mr-field-flat is-secondary-field mr-hidden"
       });
-      const lbl = group.createEl("label", { cls: "mr-field-label", text: labelText });
-      lbl.setAttr("for", id);
+      group.createEl("label", { cls: "mr-field-label is-secondary-label", text: labelText }).setAttr("for", id);
+      group.createDiv({ cls: "mr-field-hint", text: hint });
       const ta = group.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       ta.id = id;
       ta.rows = 2;
@@ -699,38 +745,43 @@ export class AddMarginaliaModal extends Modal {
       pill.addEventListener("click", () => {
         const open = group.hasClass("mr-hidden");
         group.toggleClass("mr-hidden", !open);
-        pill.setAttr("aria-pressed", String(open));
+        group.toggleClass("mr-reveal-anim", open);
+        setPill(open);
         if (open) ta.focus();
       });
 
-      const reset = () => {
-        ta.value = "";
-        group.addClass("mr-hidden");
-        pill.setAttr("aria-pressed", "false");
+      return {
+        ta,
+        reset: () => {
+          ta.value = "";
+          group.addClass("mr-hidden");
+          setPill(false);
+        }
       };
-
-      return { ta, reset };
     };
 
     const exField = createProgressiveField(
-      "+ Example",
       "Example",
+      "Everyday example",
       "mr-input-example",
       initial?.example ?? initialDraft?.example ?? "",
+      "Concrete everyday example to anchor memory.",
       "1 concrete everyday example..."
     );
     const refField = createProgressiveField(
-      "+ Reflection",
-      "Reflection",
+      "Takeaway",
+      "Personal takeaway",
       "mr-input-ref",
       initial?.reflection ?? initialDraft?.reflection ?? "",
-      "Connection, skepticism, or takeaway..."
+      "Personal connection, doubt, or lesson learned.",
+      "Your connection, doubt, or lesson..."
     );
     const qField = createProgressiveField(
-      "+ Anki Q",
-      "Anki Question",
+      "Anki Q",
+      "Recall question",
       "mr-input-q",
       initial?.question ?? initialDraft?.question ?? "",
+      "Front-of-card prompt for Pop Quiz & Anki.",
       "Self-test prompt for Pop Quiz / Anki..."
     );
     const exInput = exField.ta;
@@ -778,10 +829,12 @@ export class AddMarginaliaModal extends Modal {
           btn.setAttr("aria-pressed", "false");
         });
         titleInput.value = defaultTitle;
-        if (cumInput) {
+        if (forceRollup && cumInput) {
           cumInput.value = "";
           if (cumCoachEl) updateCoach(cumCoachEl, "", false);
           cumGroup?.removeClass("has-error");
+        } else {
+          resetCum?.();
         }
         curInput.value = "";
         updateCoach(curCoach, "", true);
@@ -793,12 +846,11 @@ export class AddMarginaliaModal extends Modal {
         qField.reset();
         draftBar.remove();
         this.options.onDraftChange?.(null);
-        (cumInput ?? curInput).focus();
+        (forceRollup && cumInput ? cumInput : curInput).focus();
       });
     }
 
     let submitFn: (forceOverride?: boolean) => void = () => {};
-
     const showError = (
       msg: string,
       targetEl: HTMLElement,
@@ -807,11 +859,7 @@ export class AddMarginaliaModal extends Modal {
     ) => {
       errorBanner.empty();
       errorBanner.removeClass("mr-hidden");
-      const errLink = errorBanner.createEl("a", {
-        cls: "mr-error-link",
-        text: msg,
-        href: `#${targetEl.id}`
-      });
+      const errLink = errorBanner.createEl("a", { cls: "mr-error-link", text: msg, href: `#${targetEl.id}` });
       errLink.addEventListener("click", (ev) => {
         ev.preventDefault();
         targetEl.focus();
@@ -819,7 +867,7 @@ export class AddMarginaliaModal extends Modal {
       if (allowStrictOverride) {
         const overrideBtn = errorBanner.createEl("button", {
           cls: "mr-override-btn",
-          text: "Save anyway (Ctrl+Shift+↵)"
+          text: "Save anyway (Ctrl+Shift+Enter)"
         });
         overrideBtn.setAttr("type", "button");
         overrideBtn.addEventListener("click", () => submitFn(true));
@@ -836,7 +884,7 @@ export class AddMarginaliaModal extends Modal {
       const err = validateMarginDraft({
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
-        needsCumulative: this.priorBlocks.length >= 2,
+        needsCumulative: forceRollup,
         strict,
         sourceParagraph,
         forceOverride
@@ -879,12 +927,10 @@ export class AddMarginaliaModal extends Modal {
         }
       });
     };
-    const inputs: Array<HTMLElement | null> = [titleInput, cumInput, curInput, exInput, refInput, qInput];
-    inputs.forEach((el) => {
+    [titleInput, cumInput, curInput, exInput, refInput, qInput].forEach((el) => {
       if (el) bindShortcut(el);
     });
 
-    // Sticky Footer
     const footer = contentEl.createDiv({ cls: "mr-modal-footer mr-sticky-footer" });
     const hintEl = footer.createSpan({ cls: "mr-kbd-hint" });
     createKbd(hintEl, `${shortcutModLabel()}↵`);
@@ -902,16 +948,17 @@ export class AddMarginaliaModal extends Modal {
 
     const saveBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: isEditing ? "Update Margin" : "Save Margin"
+      text: isEditing ? "Update margin" : "Save margin"
     });
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => submit(false));
 
-    window.setTimeout(() => (isEditing ? curInput : cumInput ?? curInput).focus(), 30);
+    window.setTimeout(() => (forceRollup && cumInput ? cumInput : curInput).focus(), 30);
   }
 
   onClose(): void {
     this.contentEl.empty();
+    this.options.onClose?.();
   }
 }
 
@@ -972,7 +1019,7 @@ export class CondenseLevelModal extends Modal {
     const head = card.createDiv({ cls: "mr-field-head" });
     const label = head.createEl("label", {
       cls: "mr-field-label",
-      text: "Single Condensed Sentence"
+      text: "Condensed sentence"
     });
     label.setAttr("for", "mr-condense-textarea");
     const counter = head.createSpan({
@@ -984,7 +1031,7 @@ export class CondenseLevelModal extends Modal {
     ta.id = "mr-condense-textarea";
     ta.rows = 3;
     ta.value = this.initialSummary;
-    ta.placeholder = "Synthesize the core thesis in your own words...";
+    ta.placeholder = "Write the core idea in one sentence...";
     attachAutoGrow(ta);
 
     ta.addEventListener("input", () => {
@@ -1020,7 +1067,7 @@ export class CondenseLevelModal extends Modal {
     cancelBtn.setAttr("type", "button");
     cancelBtn.addEventListener("click", () => this.close());
 
-    const saveBtn = actions.createEl("button", { cls: "mr-btn mr-btn-primary", text: "Save Summary" });
+    const saveBtn = actions.createEl("button", { cls: "mr-btn mr-btn-primary", text: "Save summary" });
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", submit);
 
@@ -1073,7 +1120,7 @@ export class ChapterGateModal extends Modal {
       "film",
       `Strategy 3 • Chapter Chain Recall`,
       `Unlock Chapter ${this.targetChapter} — ${this.bookTitle}`,
-      "Close your eyes and replay prior chapters like a vivid movie on a cinema screen, speaking the core ideas aloud before checking."
+      "Close your eyes. Walk through the earlier chapters as if telling a friend, then check yourself."
     );
 
     const card = contentEl.createDiv({ cls: "mr-field-card is-primary-card" });
@@ -1095,7 +1142,7 @@ export class ChapterGateModal extends Modal {
     const recallBox = compareGrid.createDiv({
       cls: ta.value.trim() ? "mr-gate-recall-box" : "mr-gate-recall-box mr-hidden"
     });
-    recallBox.createDiv({ cls: "mr-field-label", text: "Your Recall" });
+    recallBox.createDiv({ cls: "mr-field-label", text: "Your recall" });
     const recallTextEl = recallBox.createEl("p", {
       cls: "mr-gate-recall-text",
       text: ta.value.trim()
@@ -1104,7 +1151,7 @@ export class ChapterGateModal extends Modal {
     const savedBox = compareGrid.createDiv({ cls: "mr-gate-saved-box" });
     savedBox.createDiv({
       cls: "mr-field-label",
-      text: "Saved Prior Summaries (Self-Check)"
+      text: "Saved summaries"
     });
     const list = savedBox.createDiv({ cls: "mr-context-list" });
     const overwriteButtons: HTMLButtonElement[] = [];
@@ -1167,7 +1214,7 @@ export class ChapterGateModal extends Modal {
     const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
     const revealBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-secondary",
-      text: "Reveal Prior Summaries"
+      text: "Show saved summaries"
     });
     revealBtn.setAttr("type", "button");
 
@@ -1271,8 +1318,7 @@ export class ReviewDigestModal extends Modal {
           return;
         }
         ev.preventDefault();
-        this.quizRevealed = true;
-        this.render();
+        this.revealQuizCard();
       } else if (this.quizRevealed && ev.key === "1") {
         ev.preventDefault();
         this.rateAndAdvance(this.currentQuiz, "foggy");
@@ -1312,7 +1358,7 @@ export class ReviewDigestModal extends Modal {
     digestBtn.setAttr("type", "button");
     digestBtn.setAttr("role", "tab");
     digestBtn.setAttr("aria-selected", String(this.activeTab === "digest"));
-    digestBtn.setText("Margin Digest");
+    digestBtn.setText("Margin digest");
     digestBtn.addEventListener("click", () => {
       this.activeTab = "digest";
       this.render();
@@ -1322,7 +1368,7 @@ export class ReviewDigestModal extends Modal {
     quizBtn.setAttr("type", "button");
     quizBtn.setAttr("role", "tab");
     quizBtn.setAttr("aria-selected", String(this.activeTab === "quiz"));
-    quizBtn.setText("Pop Quiz (1 Question)");
+    quizBtn.setText("Pop quiz · 1 question");
     quizBtn.addEventListener("click", () => {
       this.activeTab = "quiz";
       if (!this.currentQuiz) {
@@ -1380,7 +1426,7 @@ export class ReviewDigestModal extends Modal {
     const toolbar = parent.createDiv({ cls: "mr-digest-toolbar" });
     const hideBtn = toolbar.createEl("button", {
       cls: "mr-btn mr-btn-secondary",
-      text: this.hideSummaries ? "Show All Summaries" : "Self-Test: Hide Summaries"
+      text: this.hideSummaries ? "Show summaries" : "Hide summaries"
     });
     hideBtn.setAttr("type", "button");
     hideBtn.addEventListener("click", () => {
@@ -1390,7 +1436,7 @@ export class ReviewDigestModal extends Modal {
 
     const copyBtn = toolbar.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: this.activeSymbol === "all" ? "Copy Digest as Markdown" : `Copy ${this.activeSymbol} as Markdown`
+      text: this.activeSymbol === "all" ? "Copy as Markdown" : `Copy ${this.activeSymbol} as Markdown`
     });
     copyBtn.setAttr("type", "button");
     copyBtn.addEventListener("click", async () => {
@@ -1466,71 +1512,36 @@ export class ReviewDigestModal extends Modal {
       }
 
       if (entry.block.cumulative) {
-        body.createDiv({ cls: "mr-timeline-cum", text: `Rollup: ${entry.block.cumulative}` });
+        body.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${entry.block.cumulative}` });
       }
       body.createDiv({ cls: "mr-timeline-cur", text: entry.block.current });
       if (entry.block.example) {
-        body.createDiv({ cls: "mr-digest-example", text: `Example: ${entry.block.example}` });
+        body.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${entry.block.example}` });
       }
     }
   }
 
-  private renderQuizTab(parent: HTMLElement): void {
-    const item = this.currentQuiz;
-    if (!item) return;
+  private quizFlipperEl: HTMLElement | null = null;
+  private quizActionsEl: HTMLElement | null = null;
 
-    const card = parent.createDiv({ cls: "mr-quiz-card" });
-    const metaRow = card.createDiv({ cls: "mr-quiz-meta-row" });
-    const symPrefix = item.block.symbol ? `${item.block.symbol} ` : "";
-    metaRow.createSpan({
-      cls: "mr-kicker-text",
-      text: `${item.section} • ${symPrefix}${item.block.title}`
-    });
-
-    const stateKey = quizStateKey(item.notePath, item.block);
-    const state = this.recallStates[stateKey] ?? this.recallStates[item.key];
-    if (!state) {
-      metaRow.createSpan({ cls: "mr-quiz-status", text: "New" });
-    } else if (state.weight >= 1.2 || state.foggyCount > state.clearCount) {
-      metaRow.createSpan({
-        cls: "mr-quiz-status is-foggy",
-        text: `Foggy ×${state.foggyCount}`
-      });
-    } else {
-      metaRow.createSpan({
-        cls: "mr-quiz-status is-clear",
-        text: `Clear ×${state.clearCount}`
-      });
+  private revealQuizCard(): void {
+    if (this.quizRevealed || !this.currentQuiz) return;
+    this.quizRevealed = true;
+    if (this.quizFlipperEl) {
+      this.quizFlipperEl.addClass("is-flipped");
     }
-
-    const prompt =
-      item.block.question ||
-      `Without looking at the text, explain aloud the core idea of "${item.block.title}" (${item.section}).`;
-    card.createEl("h3", { cls: "mr-quiz-prompt", text: prompt });
-
-    if (!this.quizRevealed) {
-      card.createEl("p", {
-        cls: "mr-editorial-sub",
-        text: "Pause for 10 seconds and say your answer out loud—including a concrete everyday example if you remember one."
-      });
+    if (this.quizActionsEl) {
+      this.renderQuizActions(this.quizActionsEl, this.currentQuiz);
     } else {
-      const ans = card.createDiv({ cls: "mr-quiz-answer" });
-      if (item.block.cumulative) {
-        ans.createDiv({ cls: "mr-timeline-cum", text: `Cumulative: ${item.block.cumulative}` });
-      }
-      ans.createDiv({ cls: "mr-timeline-cur", text: item.block.current });
-      if (item.block.example) {
-        ans.createDiv({ cls: "mr-digest-example", text: `Example: ${item.block.example}` });
-      }
-      if (item.block.reflection) {
-        ans.createDiv({ cls: "mr-timeline-ref", text: `Reflection: ${item.block.reflection}` });
-      }
+      this.render();
     }
+  }
 
-    const actions = parent.createDiv({ cls: "mr-modal-actions mr-quiz-actions" });
+  private renderQuizActions(actions: HTMLElement, item: DigestEntry): void {
+    actions.empty();
     const jumpBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-ghost mr-quiz-source-btn",
-      text: "Open Source Note"
+      text: "Open source note"
     });
     jumpBtn.setAttr("type", "button");
     jumpBtn.addEventListener("click", () => {
@@ -1542,39 +1553,89 @@ export class ReviewDigestModal extends Modal {
       const revealBtn = actions.createEl("button", {
         cls: "mr-btn mr-btn-primary mr-quiz-reveal-btn"
       });
-      revealBtn.createSpan({ text: "Reveal Answer" });
+      revealBtn.createSpan({ text: "Reveal answer" });
       createKbd(revealBtn, "Space", "is-on-accent");
       revealBtn.setAttr("type", "button");
-      revealBtn.addEventListener("click", () => {
-        this.quizRevealed = true;
-        this.render();
-      });
+      revealBtn.addEventListener("click", () => this.revealQuizCard());
     } else {
       const ratingGroup = actions.createDiv({ cls: "mr-quiz-rating-group" });
-      const foggyBtn = ratingGroup.createEl("button", {
-        cls: "mr-btn mr-btn-foggy"
-      });
+      const foggyBtn = ratingGroup.createEl("button", { cls: "mr-btn mr-btn-foggy" });
       foggyBtn.createSpan({ text: "Still foggy" });
       createKbd(foggyBtn, "1");
       foggyBtn.setAttr("type", "button");
       foggyBtn.addEventListener("click", () => this.rateAndAdvance(item, "foggy"));
 
-      const clearBtn = ratingGroup.createEl("button", {
-        cls: "mr-btn mr-btn-clear"
-      });
+      const clearBtn = ratingGroup.createEl("button", { cls: "mr-btn mr-btn-clear" });
       clearBtn.createSpan({ text: "Clear recall" });
       createKbd(clearBtn, "2");
       clearBtn.setAttr("type", "button");
       clearBtn.addEventListener("click", () => this.rateAndAdvance(item, "clear"));
 
-      const nextBtn = actions.createEl("button", {
-        cls: "mr-btn mr-btn-ghost"
-      });
+      const nextBtn = actions.createEl("button", { cls: "mr-btn mr-btn-secondary" });
       nextBtn.createSpan({ text: "Next" });
       createKbd(nextBtn, "→");
       nextBtn.setAttr("type", "button");
       nextBtn.addEventListener("click", () => this.advanceQuiz(item.key));
     }
+  }
+
+  private renderQuizTab(parent: HTMLElement): void {
+    const item = this.currentQuiz;
+    if (!item) return;
+
+    const stage = parent.createDiv({ cls: "mr-quiz-stage" });
+    const flipper = stage.createDiv({
+      cls: this.quizRevealed ? "mr-quiz-flipper is-flipped" : "mr-quiz-flipper"
+    });
+    this.quizFlipperEl = flipper;
+
+    const symPrefix = item.block.symbol ? `${item.block.symbol} ` : "";
+    const stateKey = quizStateKey(item.notePath, item.block);
+    const state = this.recallStates[stateKey] ?? this.recallStates[item.key];
+    const renderMeta = (face: HTMLElement) => {
+      const metaRow = face.createDiv({ cls: "mr-quiz-meta-row" });
+      metaRow.createSpan({ cls: "mr-kicker-text", text: `${item.section} • ${symPrefix}${item.block.title}` });
+      if (!state) {
+        metaRow.createSpan({ cls: "mr-quiz-status", text: "New" });
+      } else if (state.weight >= 1.2 || state.foggyCount > state.clearCount) {
+        metaRow.createSpan({ cls: "mr-quiz-status is-foggy", text: `Foggy ×${state.foggyCount}` });
+      } else {
+        metaRow.createSpan({ cls: "mr-quiz-status is-clear", text: `Clear ×${state.clearCount}` });
+      }
+    };
+
+    const prompt =
+      item.block.question ||
+      `Without looking at the text, explain the core idea of "${item.block.title}" (${item.section}).`;
+
+    // Front face
+    const front = flipper.createDiv({ cls: "mr-quiz-card mr-quiz-face is-front" });
+    renderMeta(front);
+    front.createEl("h3", { cls: "mr-quiz-prompt", text: prompt });
+    front.createEl("p", {
+      cls: "mr-editorial-sub",
+      text: "Pause for 10 seconds and say your answer out loud. Add a concrete everyday example if you remember one."
+    });
+
+    // Back face
+    const back = flipper.createDiv({ cls: "mr-quiz-card mr-quiz-face is-back" });
+    renderMeta(back);
+    back.createDiv({ cls: "mr-quiz-prompt-recap", text: prompt });
+    const ans = back.createDiv({ cls: "mr-quiz-answer" });
+    if (item.block.cumulative) {
+      ans.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${item.block.cumulative}` });
+    }
+    ans.createDiv({ cls: "mr-timeline-cur", text: item.block.current });
+    if (item.block.example) {
+      ans.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${item.block.example}` });
+    }
+    if (item.block.reflection) {
+      ans.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${item.block.reflection}` });
+    }
+
+    const actions = parent.createDiv({ cls: "mr-modal-actions mr-quiz-actions" });
+    this.quizActionsEl = actions;
+    this.renderQuizActions(actions, item);
   }
 
   onClose(): void {

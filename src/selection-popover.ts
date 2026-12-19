@@ -232,7 +232,7 @@ export class SelectionPopover {
     const icon = pill.createSpan({ cls: "mr-btn-icon" });
     icon.setAttr("aria-hidden", "true");
     setIcon(icon, "plus");
-    pill.createSpan({ text: "Margin" });
+    pill.createSpan({ text: "Add margin" });
 
     const pillRect = pill.getBoundingClientRect();
     const w = pillRect.width || 92;

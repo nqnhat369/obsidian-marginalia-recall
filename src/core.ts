@@ -45,7 +45,7 @@ export interface MarginaliaSettings {
 }
 
 export const DEFAULT_SETTINGS: MarginaliaSettings = {
-  captureMode: "popup",
+  captureMode: "auto",
   strictKaplanMode: false,
   ankiConnectUrl: "http://127.0.0.1:8765",
   ankiDeckPrefix: "Books",
@@ -89,7 +89,7 @@ export const MARGIN_SYMBOLS: readonly MarginSymbolMeta[] = [
   { symbol: "?", label: "Verify", hint: "Unclear, questionable, or needs verification" },
   { symbol: "!", label: "Insight", hint: "Memorable insight, surprise, or quote" },
   { symbol: "→", label: "Action", hint: "Actionable takeaway to apply immediately" },
-  { symbol: "e.g.", label: "Example", hint: "Illustrative example for the point above" }
+  { symbol: "e.g.", label: "Everyday example", hint: "One concrete everyday analogy for the point above" }
 ] as const;
 
 export function parseMarginSymbol(rawTitle: string): { symbol?: MarginSymbol; cleanTitle: string } {
@@ -712,10 +712,10 @@ export function buildAnkiCard(input: AnkiCardPayloadInput): BuiltAnkiCard {
   }
   backParts.push(`<div style="margin-top:4px;"><strong>Core idea:</strong> ${renderInlineMarkdownToHtml(input.block.current)}</div>`);
   if (input.block.example) {
-    backParts.push(`<div style="margin-top:6px;"><em>Example:</em> ${renderInlineMarkdownToHtml(input.block.example)}</div>`);
+    backParts.push(`<div style="margin-top:6px;"><em>Everyday example:</em> ${renderInlineMarkdownToHtml(input.block.example)}</div>`);
   }
   if (input.block.reflection) {
-    backParts.push(`<div style="margin-top:6px;color:#444;"><em>Reflection:</em> ${renderInlineMarkdownToHtml(input.block.reflection)}</div>`);
+    backParts.push(`<div style="margin-top:6px;color:#444;"><em>Personal takeaway:</em> ${renderInlineMarkdownToHtml(input.block.reflection)}</div>`);
   }
   backParts.push(`<div style="margin-top:10px;font-size:0.85em;"><a href="${uri}">Open in Obsidian</a></div>`);
 
@@ -1052,11 +1052,16 @@ function stripInlineMarkdown(text: string): string {
     .toLowerCase();
 }
 
+export interface LineRange {
+  startLine: number;
+  endLine: number;
+}
+
 /**
- * Locates the closing line (0-indexed) of the unique non-margin paragraph/block containing `snippet`.
+ * Locates the line range (0-indexed) of the unique non-margin paragraph/block containing `snippet`.
  * Returns `null` when empty, not found, or ambiguous across multiple paragraphs.
  */
-export function findInsertLineAfterSnippet(markdown: string, snippet: string): number | null {
+export function findParagraphRangeForSnippet(markdown: string, snippet: string): LineRange | null {
   const cleanSnippet = stripInlineMarkdown(snippet);
   if (!cleanSnippet) return null;
 
@@ -1075,8 +1080,8 @@ export function findInsertLineAfterSnippet(markdown: string, snippet: string): n
   }
 
   let inFence: string | null = null;
-  const blockEntries: Array<{ text: string; endLine: number }> = [];
-  const matchedEndLines: number[] = [];
+  const blockEntries: Array<LineRange & { text: string }> = [];
+  const matched: LineRange[] = [];
 
   while (i < lines.length) {
     const fenceMatch = lines[i].match(FENCE_RE);
@@ -1093,6 +1098,7 @@ export function findInsertLineAfterSnippet(markdown: string, snippet: string): n
     }
 
     const blockLines: string[] = [];
+    const startLine = i;
     let endLine = i;
     while (
       i < lines.length &&
@@ -1107,28 +1113,33 @@ export function findInsertLineAfterSnippet(markdown: string, snippet: string): n
 
     const normalizedBlock = blockLines.filter(Boolean).join(" ");
     if (normalizedBlock) {
-      blockEntries.push({ text: normalizedBlock, endLine });
+      blockEntries.push({ text: normalizedBlock, startLine, endLine });
       if (normalizedBlock.includes(cleanSnippet)) {
-        matchedEndLines.push(endLine);
+        matched.push({ startLine, endLine });
       }
     }
   }
 
-  if (matchedEndLines.length === 1) return matchedEndLines[0];
+  if (matched.length === 1) return matched[0];
 
-  if (matchedEndLines.length === 0 && /\r?\n/.test(snippet)) {
+  if (matched.length === 0 && /\r?\n/.test(snippet)) {
     const segments = snippet
       .split(/\r?\n/)
       .map((s) => stripInlineMarkdown(s))
       .filter((s) => s.length >= 15);
     if (segments.length > 0) {
       const tail = segments[segments.length - 1];
-      const tailMatches = blockEntries.filter((b) => b.text.includes(tail)).map((b) => b.endLine);
-      if (tailMatches.length === 1) return tailMatches[0];
+      const tailMatches = blockEntries.filter((b) => b.text.includes(tail));
+      if (tailMatches.length === 1) return { startLine: tailMatches[0].startLine, endLine: tailMatches[0].endLine };
     }
   }
 
   return null;
+}
+
+/** Closing line (0-indexed) of the unique paragraph containing `snippet`, or `null`. */
+export function findInsertLineAfterSnippet(markdown: string, snippet: string): number | null {
+  return findParagraphRangeForSnippet(markdown, snippet)?.endLine ?? null;
 }
 
 export interface ReplaceMarginOptions {
@@ -1196,24 +1207,31 @@ export interface MergePair {
   lastText: string;
 }
 
+/** Strict mode asks for a rollup on every second note (P3, P5, ...), merging the two summaries before it. */
+export function isClusterBoundary(priorCount: number): boolean {
+  return priorCount >= 2 && priorCount % 2 === 0;
+}
+
 export function getMergePair(priorBlocks: MarginBlock[]): MergePair | null {
-  if (priorBlocks.length < 2) return null;
-  if (priorBlocks.length === 2) {
-    return {
-      priorLabel: priorBlocks[0].title,
-      priorText: priorBlocks[0].current,
-      lastLabel: priorBlocks[1].title,
-      lastText: priorBlocks[1].current
-    };
-  }
+  if (!isClusterBoundary(priorBlocks.length)) return null;
   const last = priorBlocks[priorBlocks.length - 1];
   const prev = priorBlocks[priorBlocks.length - 2];
-  return {
-    priorLabel: `Rollup 1–${priorBlocks.length - 1}`,
-    priorText: last.cumulative || prev.current,
-    lastLabel: last.title,
-    lastText: last.current
-  };
+  return { priorLabel: prev.title, priorText: prev.current, lastLabel: last.title, lastText: last.current };
+}
+
+/**
+ * Original summaries written since the last rollup (the block carrying it included, since its own
+ * summary is not merged yet). Rollups are rebuilt from these, not from the previous rollup.
+ */
+export function getRollupSources(priorBlocks: MarginBlock[], max = 8): MarginBlock[] {
+  let start = 0;
+  for (let i = priorBlocks.length - 1; i >= 0; i--) {
+    if (priorBlocks[i].cumulative) {
+      start = i;
+      break;
+    }
+  }
+  return priorBlocks.slice(Math.max(start, priorBlocks.length - max)).filter((b) => b.current.trim());
 }
 
 export interface DigestEntry {
@@ -1235,9 +1253,9 @@ export function formatDigestMarkdown(title: string, entries: DigestEntry[]): str
     const b = entry.block;
     const prefix = b.symbol ? `${b.symbol} ` : "";
     lines.push(`- **${prefix}${b.title}:** ${b.current}`);
-    if (b.cumulative) lines.push(`  - *Cumulative:* ${b.cumulative}`);
-    if (b.example) lines.push(`  - *Example:* ${b.example}`);
-    if (b.reflection) lines.push(`  - *Reflection:* ${b.reflection}`);
+    if (b.cumulative) lines.push(`  - *Cluster rollup:* ${b.cumulative}`);
+    if (b.example) lines.push(`  - *Everyday example:* ${b.example}`);
+    if (b.reflection) lines.push(`  - *Personal takeaway:* ${b.reflection}`);
   }
   lines.push("");
   return lines.join("\n");
@@ -1364,10 +1382,10 @@ export function validateMarginDraft(d: MarginDraft): { field: "cumulative" | "cu
   if (!d.current.trim()) return { field: "current", message: "Write at least one summary sentence first." };
   if (!d.strict || d.forceOverride) return null;
   if (d.needsCumulative && !d.cumulative.trim()) {
-    return { field: "cumulative", message: "Strict Kaplan mode: write Sentence 1 merging all prior paragraphs." };
+    return { field: "cumulative", message: "Strict Kaplan mode: merge the two summaries in this cluster into 1 connecting sentence." };
   }
   if (d.needsCumulative && countSentences(d.cumulative) > 1) {
-    return { field: "cumulative", message: "Strict Kaplan mode: Sentence 1 must be a single sentence." };
+    return { field: "cumulative", message: "Strict Kaplan mode: the cluster rollup must be a single sentence." };
   }
   if (countSentences(d.current) > 1) {
     return { field: "current", message: "Strict Kaplan mode: condense the current paragraph into a single sentence." };

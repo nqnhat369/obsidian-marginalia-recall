@@ -11,6 +11,8 @@ import {
   formatMarginCallout,
   getLockedPriorChapters,
   getMergePair,
+  getRollupSources,
+  isClusterBoundary,
   validateMarginDraft,
   type BookTree,
   type MarginComposerDraft,
@@ -31,6 +33,9 @@ export type SidebarTab = "margin" | "library";
 export interface PendingMarginSource {
   path: string;
   text: string;
+  startLine?: number;
+  endLine?: number;
+  anchored?: boolean;
 }
 
 export class BookLibraryView extends ItemView {
@@ -41,6 +46,7 @@ export class BookLibraryView extends ItemView {
   private searchQuery = "";
   private expandedChapters = new Set<string>();
   private pendingSource: PendingMarginSource | null = null;
+  private lastSavedKey: string | null = null;
   private renderSeq = 0;
   private readonly uid = Math.random().toString(36).slice(2, 7);
 
@@ -191,8 +197,8 @@ export class BookLibraryView extends ItemView {
       this.renderEmptyCard(
         container,
         "file-text",
-        "No Active Note",
-        "Open any Markdown note on the left to read and capture progressive margin notes."
+        "No active note",
+        "Open a Markdown note to read it and add margin notes here."
       );
       return;
     }
@@ -200,6 +206,10 @@ export class BookLibraryView extends ItemView {
     if (this.pendingSource && this.pendingSource.path !== file.path) {
       this.pendingSource = null;
     }
+    if (this.plugin.getActivePassagePath() && this.plugin.getActivePassagePath() !== file.path) {
+      this.plugin.clearActivePassage();
+    }
+
     const usingSelection = Boolean(
       this.pendingSource && this.pendingSource.path === file.path && this.pendingSource.text
     );
@@ -213,14 +223,17 @@ export class BookLibraryView extends ItemView {
     const priorBlocks = ctx.priorBlocks;
     const nextIndex = priorBlocks.length + 1;
     const savedDraft = this.plugin.getDraft(file.path);
-    const needsCumulative = priorBlocks.length >= 2 || Boolean(savedDraft?.cumulative.trim());
     const strict = this.plugin.settings.strictKaplanMode;
+    const forceRollup = strict && isClusterBoundary(priorBlocks.length);
+    const canOfferRollup = priorBlocks.length >= 2 && !forceRollup;
     const sourceParagraph = ctx.sourceParagraph;
     const mergePair = getMergePair(priorBlocks);
+    const rollupSources = getRollupSources(priorBlocks);
     const syncedCount = blocks.filter((b) => Boolean(b.ankiId)).length;
     const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
+    const rollupTitle = mergePair ? `Rollup (${mergePair.priorLabel} + ${mergePair.lastLabel})` : "Rollup";
 
-    // Active Note Banner
+    // Active Note Header
     const noteCard = container.createDiv({ cls: "mr-active-note-card" });
     const noteTop = noteCard.createDiv({ cls: "mr-active-note-top" });
     const noteIcon = noteTop.createSpan({ cls: "mr-btn-icon mr-note-icon" });
@@ -236,79 +249,16 @@ export class BookLibraryView extends ItemView {
           : `${blocks.length} ${blocks.length === 1 ? "note" : "notes"}`
     });
 
-    if (blocks.length > 0) {
-      const timeline = container.createDiv({ cls: "mr-timeline" });
-      for (const b of blocks) {
-        const item = timeline.createDiv({ cls: "mr-timeline-card" });
-        item.setAttr("role", "button");
-        item.setAttr("tabindex", "0");
-        item.setAttr("aria-label", `Jump to ${b.title}`);
-
-        const head = item.createDiv({ cls: "mr-timeline-head" });
-        const titleWrap = head.createDiv({ cls: "mr-title-with-sym" });
-        if (b.symbol) {
-          titleWrap.createSpan({ cls: "mr-sym-badge", text: b.symbol });
-        }
-        titleWrap.createSpan({ cls: "mr-timeline-tag", text: b.title });
-
-        const rightMeta = head.createDiv({ cls: "mr-item-actions" });
-        if (b.ankiId) {
-          const syncBadge = rightMeta.createSpan({ cls: "mr-anki-chip" });
-          syncBadge.setAttr("title", "Synced to Anki");
-          syncBadge.setAttr("aria-label", "Synced to Anki");
-          const checkIcon = syncBadge.createSpan({ cls: "mr-btn-icon" });
-          checkIcon.setAttr("aria-hidden", "true");
-          setIcon(checkIcon, "check");
-        }
-        const editBtn = rightMeta.createEl("button", {
-          cls: "mr-mini-btn mr-icon-mini-btn mr-timeline-edit-btn"
-        });
-        editBtn.setAttr("type", "button");
-        editBtn.setAttr("aria-label", "Edit margin note");
-        editBtn.setAttr("title", "Edit margin note");
-        setIcon(editBtn, "pencil");
-        editBtn.addEventListener("click", (ev) => {
-          ev.stopPropagation();
-          void this.plugin.openEditMarginaliaModal(file, b);
-        });
-
-        if (b.cumulative) {
-          item.createDiv({ cls: "mr-timeline-cum", text: `Rollup: ${b.cumulative}` });
-        }
-        item.createDiv({ cls: "mr-timeline-cur", text: b.current });
-        if (b.example) {
-          item.createDiv({ cls: "mr-digest-example", text: `Example: ${b.example}` });
-        }
-        if (b.reflection) {
-          item.createDiv({ cls: "mr-timeline-ref", text: b.reflection });
-        }
-
-        const jump = () => {
-          void this.plugin.jumpToLineInFile(file, b.startLine);
-        };
-        item.addEventListener("click", jump);
-        item.addEventListener("keydown", (ev: KeyboardEvent) => {
-          if (ev.target !== item) return;
-          if (ev.key === "Enter" || ev.key === " ") {
-            ev.preventDefault();
-            jump();
-          }
-        });
-      }
-    }
-
-    // Clean Capture Composer (v3.4.1 — synced with Popup Modal & persistent drafts)
+    // Composer First — Saved Margins Below
     const composer = container.createDiv({ cls: "mr-composer-card" });
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
-    compHead.createSpan({
-      cls: "mr-kicker-text",
-      text: strict ? "New Margin (Strict)" : "New Margin"
-    });
+    compHead.createSpan({ cls: "mr-kicker-text", text: "New margin" });
+    if (strict) compHead.createSpan({ cls: "mr-badge", text: "Strict" });
     const padHelpBtn = compHead.createEl("button", { cls: "mr-help-btn", text: "?" });
     padHelpBtn.setAttr("type", "button");
     padHelpBtn.setAttr("aria-expanded", "false");
-    padHelpBtn.setAttr("aria-label", "Kaplan method quick guide");
-    padHelpBtn.setAttr("title", "Kaplan method quick guide");
+    padHelpBtn.setAttr("aria-label", "Quick guide: Kaplan method and symbols");
+    padHelpBtn.setAttr("title", "Quick guide: Kaplan method and symbols");
 
     const padGuideBox = renderKaplanGuideBox(composer, true);
     padHelpBtn.addEventListener("click", () => {
@@ -339,18 +289,47 @@ export class BookLibraryView extends ItemView {
     }
 
     if (usingSelection) {
-      const srcChip = composer.createDiv({ cls: "mr-source-chip" });
-      srcChip.createSpan({
-        text: `Selection · ${countWords(sourceParagraph)}w`
+      const anchored = this.pendingSource?.anchored ?? typeof this.pendingSource?.startLine === "number";
+      const passageCard = composer.createDiv({
+        cls: anchored ? "mr-passage-card" : "mr-passage-card is-unanchored"
       });
-      const clearBtn = srcChip.createEl("button", {
-        cls: "mr-source-chip-clear",
-        text: "×"
-      });
+      const passageHead = passageCard.createDiv({ cls: "mr-passage-head" });
+      passageHead.createSpan({ cls: "mr-kicker-text", text: "Active passage" });
+      passageHead.createSpan({ cls: "mr-note-meta", text: `${countWords(sourceParagraph)}w` });
+      const quote = passageCard.createDiv({ cls: "mr-passage-quote", text: sourceParagraph });
+      quote.setAttr("title", anchored ? "Click to jump to this passage" : sourceParagraph);
+      if (anchored) {
+        quote.setAttr("role", "button");
+        quote.setAttr("tabindex", "0");
+        const jumpPassage = () => void this.plugin.jumpToActivePassage(file);
+        quote.addEventListener("click", jumpPassage);
+        quote.addEventListener("keydown", (ev: KeyboardEvent) => {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            jumpPassage();
+          }
+        });
+      }
+      const pActions = passageCard.createDiv({ cls: "mr-passage-actions" });
+      if (anchored) {
+        const jumpBtn = pActions.createEl("button", {
+          cls: "mr-mini-btn mr-passage-jump",
+          text: "Jump to passage"
+        });
+        jumpBtn.setAttr("type", "button");
+        jumpBtn.addEventListener("click", () => {
+          void this.plugin.jumpToActivePassage(file);
+        });
+      } else {
+        pActions.createSpan({ cls: "mr-badge is-unanchored", text: "Passage unanchored" });
+      }
+      const clearBtn = pActions.createEl("button", { cls: "mr-source-chip-clear", text: "×" });
       clearBtn.setAttr("type", "button");
-      clearBtn.setAttr("aria-label", "Clear selection source");
+      clearBtn.setAttr("aria-label", "Unpin active passage");
+      clearBtn.setAttr("title", "Unpin active passage");
       clearBtn.addEventListener("click", () => {
         this.pendingSource = null;
+        this.plugin.clearActivePassage();
         void this.render();
       });
     } else if (sourceParagraph) {
@@ -420,16 +399,6 @@ export class BookLibraryView extends ItemView {
       saveDraft();
     });
 
-    if (mergePair) {
-      const mergeBox = composer.createDiv({ cls: "mr-merge-box" });
-      const r1 = mergeBox.createDiv({ cls: "mr-merge-row" });
-      r1.createSpan({ cls: "mr-context-tag", text: mergePair.priorLabel });
-      r1.createSpan({ cls: "mr-context-text", text: mergePair.priorText });
-      const r2 = mergeBox.createDiv({ cls: "mr-merge-row" });
-      r2.createSpan({ cls: "mr-context-tag", text: mergePair.lastLabel });
-      r2.createSpan({ cls: "mr-context-text", text: mergePair.lastText });
-    }
-
     const errorMsg = composer.createDiv({ cls: "mr-inline-error mr-hidden" });
     errorMsg.setAttr("role", "alert");
 
@@ -449,42 +418,18 @@ export class BookLibraryView extends ItemView {
       }
     };
 
-    let cumInput: HTMLTextAreaElement | null = null;
-    if (needsCumulative) {
-      const cumId = `mr-pad-cum-${this.uid}`;
-      const cumRow = composer.createDiv({ cls: "mr-field-head" });
-      const cumLbl = cumRow.createEl("label", {
-        cls: "mr-pad-label",
-        text: `Rollup 1–${Math.max(1, nextIndex - 1)}${strict ? " *" : ""}`
-      });
-      cumLbl.setAttr("for", cumId);
-      const cumCoach = cumRow.createSpan({ cls: "mr-word-counter", text: "0w" });
-
-      cumInput = composer.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
-      cumInput.id = cumId;
-      cumInput.rows = 2;
-      cumInput.placeholder = "Fuse the prior ideas above into 1 connecting sentence...";
-      cumInput.value = draft.cumulative;
-      attachAutoGrow(cumInput, 180);
-      if (draft.cumulative) updateCoach(cumCoach, draft.cumulative, false);
-      cumInput.addEventListener("input", () => {
-        draft.cumulative = cumInput!.value;
-        saveDraft();
-        updateCoach(cumCoach, cumInput!.value, false);
-        errorMsg.addClass("mr-hidden");
-      });
-    }
-
+    // Primary field: always visible alone by default
     const curId = `mr-pad-cur-${this.uid}`;
-    const curRow = composer.createDiv({ cls: "mr-field-head" });
+    const curGroup = composer.createDiv({ cls: "mr-field-flat is-primary-field" });
+    const curRow = curGroup.createDiv({ cls: "mr-field-head" });
     const curLbl = curRow.createEl("label", {
-      cls: "mr-pad-label",
+      cls: "mr-pad-label is-primary-label",
       text: "Summary *"
     });
     curLbl.setAttr("for", curId);
     const curCoach = curRow.createSpan({ cls: "mr-word-counter", text: "0w" });
 
-    const curInput = composer.createEl("textarea", {
+    const curInput = curGroup.createEl("textarea", {
       cls: "mr-editorial-textarea mr-flat-textarea is-main-input"
     });
     curInput.id = curId;
@@ -500,28 +445,138 @@ export class BookLibraryView extends ItemView {
       if (countWords(curInput.value) > 0) errorMsg.addClass("mr-hidden");
     });
 
-    // Progressive Pill Toggles for optional fields (auto-expanded when populated)
-    const extrasRow = composer.createDiv({ cls: "mr-extra-pills-row" });
-    const pillBar = extrasRow.createDiv({ cls: "mr-extra-pills" });
-    const extrasGrid = composer.createDiv({ cls: "mr-extras-stack" });
+    const renderRollupSources = (parent: HTMLElement) => {
+      if (rollupSources.length === 0) return;
+      const box = parent.createDiv({ cls: "mr-rollup-sources" });
+      box.createDiv({ cls: "mr-rollup-sources-head", text: "Original summaries (rewrite from these)" });
+      for (const b of rollupSources) {
+        const row = box.createDiv({ cls: "mr-merge-row" });
+        row.createSpan({ cls: "mr-context-tag", text: b.title });
+        row.createSpan({ cls: "mr-context-text", text: b.current });
+      }
+    };
+
+    const buildRollupField = (parent: HTMLElement, isRequired: boolean): HTMLTextAreaElement => {
+      const cumId = `mr-pad-cum-${this.uid}`;
+      const cumHead = parent.createDiv({ cls: "mr-field-head" });
+      const cumLbl = cumHead.createEl("label", {
+        cls: "mr-pad-label is-secondary-label",
+        text: `${rollupTitle}${isRequired ? " *" : ""}`
+      });
+      cumLbl.setAttr("for", cumId);
+      const cumCoach = cumHead.createSpan({ cls: "mr-word-counter", text: "0w" });
+      parent.createDiv({
+        cls: "mr-field-hint",
+        text: "Combine the original summaries above into one connecting sentence."
+      });
+      renderRollupSources(parent);
+
+      const ta = parent.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
+      ta.id = cumId;
+      ta.rows = 2;
+      ta.placeholder = "Fuse the original summaries into 1 connecting sentence...";
+      ta.value = draft.cumulative;
+      attachAutoGrow(ta, 180);
+      if (draft.cumulative) updateCoach(cumCoach, draft.cumulative, false);
+      ta.addEventListener("input", () => {
+        draft.cumulative = ta.value;
+        saveDraft();
+        updateCoach(cumCoach, ta.value, false);
+        errorMsg.addClass("mr-hidden");
+      });
+      return ta;
+    };
+
+    // Strict mode forces rollup only at cluster boundaries (P3, P5, …)
+    let cumInput: HTMLTextAreaElement | null = null;
+    if (forceRollup) {
+      const cumGroup = composer.createDiv({ cls: "mr-field-flat is-secondary-field" });
+      cumInput = buildRollupField(cumGroup, true);
+    }
+
+    // Muted "+ More" disclosure bar for optional fields
+    const hasOptionalDraft = Boolean(
+      (!forceRollup && draft.cumulative.trim()) ||
+        draft.example.trim() ||
+        draft.reflection.trim() ||
+        draft.question.trim()
+    );
+    const moreWrap = composer.createDiv({ cls: "mr-more-context" });
+    const moreToggle = moreWrap.createEl("button", { cls: "mr-more-toggle" });
+    moreToggle.setAttr("type", "button");
+    moreToggle.setAttr("aria-expanded", String(hasOptionalDraft));
+    const moreLabel = moreToggle.createSpan({
+      text: hasOptionalDraft ? "− More" : "+ More"
+    });
+    moreToggle.createSpan({
+      cls: "mr-more-hint",
+      text: canOfferRollup ? "Rollup · Example · Takeaway · Anki Q" : "Example · Takeaway · Anki Q"
+    });
+
+    const morePanel = moreWrap.createDiv({
+      cls: hasOptionalDraft ? "mr-more-panel is-open" : "mr-more-panel mr-hidden"
+    });
+    moreToggle.addEventListener("click", () => {
+      const open = morePanel.hasClass("mr-hidden");
+      morePanel.toggleClass("mr-hidden", !open);
+      morePanel.toggleClass("is-open", open);
+      moreLabel.setText(open ? "− More" : "+ More");
+      moreToggle.setAttr("aria-expanded", String(open));
+    });
+
+    const pillBar = morePanel.createDiv({ cls: "mr-extra-pills" });
+    const extrasGrid = morePanel.createDiv({ cls: "mr-extras-stack" });
+
+    if (canOfferRollup) {
+      const hasCum = draft.cumulative.trim().length > 0;
+      const cumPill = pillBar.createEl("button", { cls: "mr-extra-pill" });
+      cumPill.setAttr("type", "button");
+      const setCumPill = (active: boolean) => {
+        cumPill.setText(`${active ? "−" : "+"} Rollup`);
+        cumPill.setAttr("aria-pressed", String(active));
+      };
+      setCumPill(hasCum);
+
+      const cumGroup = extrasGrid.createDiv({
+        cls: hasCum ? "mr-field-flat is-secondary-field mr-reveal-anim" : "mr-field-flat is-secondary-field mr-hidden"
+      });
+      cumInput = buildRollupField(cumGroup, false);
+      cumPill.addEventListener("click", () => {
+        const open = cumGroup.hasClass("mr-hidden");
+        cumGroup.toggleClass("mr-hidden", !open);
+        cumGroup.toggleClass("mr-reveal-anim", open);
+        setCumPill(open);
+        if (open) cumInput?.focus();
+      });
+    }
 
     const createProgressiveField = (
-      pillText: string,
+      pillName: string,
       labelText: string,
       id: string,
       initialVal: string,
+      hint: string,
       placeholder: string
     ): HTMLTextAreaElement => {
       const hasInitial = initialVal.trim().length > 0;
-      const pill = pillBar.createEl("button", { cls: "mr-extra-pill", text: pillText });
+      const pill = pillBar.createEl("button", { cls: "mr-extra-pill" });
       pill.setAttr("type", "button");
-      pill.setAttr("aria-pressed", String(hasInitial));
+      pill.setAttr("aria-label", `Show or hide ${labelText}`);
+      pill.setAttr("title", hint);
+      const setPill = (active: boolean) => {
+        pill.setText(`${active ? "−" : "+"} ${pillName}`);
+        pill.setAttr("aria-pressed", String(active));
+      };
+      setPill(hasInitial);
 
       const group = extrasGrid.createDiv({
-        cls: hasInitial ? "mr-field-flat" : "mr-field-flat mr-hidden"
+        cls: hasInitial
+          ? "mr-field-flat is-secondary-field mr-reveal-anim"
+          : "mr-field-flat is-secondary-field mr-hidden"
       });
-      const lbl = group.createEl("label", { cls: "mr-pad-label", text: labelText });
+      const lbl = group.createEl("label", { cls: "mr-pad-label is-secondary-label", text: labelText });
       lbl.setAttr("for", id);
+      group.createDiv({ cls: "mr-field-hint", text: hint });
       const ta = group.createEl("textarea", { cls: "mr-editorial-textarea mr-flat-textarea" });
       ta.id = id;
       ta.rows = 2;
@@ -532,7 +587,8 @@ export class BookLibraryView extends ItemView {
       pill.addEventListener("click", () => {
         const open = group.hasClass("mr-hidden");
         group.toggleClass("mr-hidden", !open);
-        pill.setAttr("aria-pressed", String(open));
+        group.toggleClass("mr-reveal-anim", open);
+        setPill(open);
         if (open) ta.focus();
       });
 
@@ -540,10 +596,11 @@ export class BookLibraryView extends ItemView {
     };
 
     const exInput = createProgressiveField(
-      "+ Example",
       "Example",
+      "Everyday example",
       `mr-pad-ex-${this.uid}`,
       draft.example,
+      "Concrete everyday example to anchor memory.",
       "1 concrete everyday example..."
     );
     exInput.addEventListener("input", () => {
@@ -552,11 +609,12 @@ export class BookLibraryView extends ItemView {
     });
 
     const refInput = createProgressiveField(
-      "+ Reflection",
-      "Reflection",
+      "Takeaway",
+      "Personal takeaway",
       `mr-pad-ref-${this.uid}`,
       draft.reflection,
-      "Connection, skepticism, or takeaway..."
+      "Personal connection, doubt, or lesson learned.",
+      "Your connection, doubt, or lesson..."
     );
     refInput.addEventListener("input", () => {
       draft.reflection = refInput.value;
@@ -564,10 +622,11 @@ export class BookLibraryView extends ItemView {
     });
 
     const qInput = createProgressiveField(
-      "+ Anki Q",
-      "Anki Question",
+      "Anki Q",
+      "Recall question",
       `mr-pad-q-${this.uid}`,
       draft.question,
+      "Front-of-card prompt for Pop Quiz & Anki.",
       "Self-test prompt for Pop Quiz / Anki..."
     );
     qInput.addEventListener("input", () => {
@@ -579,7 +638,7 @@ export class BookLibraryView extends ItemView {
       const err = validateMarginDraft({
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
-        needsCumulative: priorBlocks.length >= 2,
+        needsCumulative: forceRollup,
         strict,
         sourceParagraph,
         forceOverride
@@ -613,8 +672,14 @@ export class BookLibraryView extends ItemView {
         question: qInput.value
       });
       const snippetForAnchor = usingSelection ? sourceParagraph : undefined;
+      const savedKey = `${file.path}::${nextIndex}`;
+      this.lastSavedKey = savedKey;
+      window.setTimeout(() => {
+        if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
+      }, 1200);
       this.plugin.clearDraft(file.path);
       this.pendingSource = null;
+      this.plugin.clearActivePassage();
       this.focusPending = true;
       await this.plugin.insertMarginaliaIntoFile(file, callout, snippetForAnchor);
     };
@@ -633,7 +698,7 @@ export class BookLibraryView extends ItemView {
     const saveBtn = composer.createEl("button", {
       cls: "mr-btn mr-btn-primary mr-full-btn"
     });
-    saveBtn.createSpan({ text: "Save Margin" });
+    saveBtn.createSpan({ text: "Save margin" });
     createKbd(saveBtn, `${shortcutModLabel()}↵`, "is-on-accent");
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => {
@@ -642,7 +707,75 @@ export class BookLibraryView extends ItemView {
 
     if (this.focusPending) {
       this.focusPending = false;
-      window.setTimeout(() => (cumInput ?? curInput).focus(), 30);
+      window.setTimeout(() => (forceRollup && cumInput ? cumInput : curInput).focus(), 30);
+    }
+
+    // Saved Margins Timeline (below composer so input stays immediately focused)
+    if (blocks.length > 0) {
+      const savedSection = container.createDiv({ cls: "mr-saved-margins" });
+      const savedHead = savedSection.createDiv({ cls: "mr-saved-head" });
+      savedHead.createSpan({ cls: "mr-kicker-text", text: `Saved margins (${blocks.length})` });
+
+      const timeline = savedSection.createDiv({ cls: "mr-timeline" });
+      for (const b of blocks) {
+        const isJustSaved = this.lastSavedKey === `${file.path}::${b.index}`;
+        const item = timeline.createDiv({
+          cls: isJustSaved ? "mr-timeline-card is-just-saved" : "mr-timeline-card"
+        });
+        item.setAttr("role", "button");
+        item.setAttr("tabindex", "0");
+        item.setAttr("aria-label", `Jump to ${b.title}`);
+
+        const head = item.createDiv({ cls: "mr-timeline-head" });
+        const titleWrap = head.createDiv({ cls: "mr-title-with-sym" });
+        if (b.symbol) titleWrap.createSpan({ cls: "mr-sym-badge", text: b.symbol });
+        titleWrap.createSpan({ cls: "mr-timeline-tag", text: b.title });
+
+        const rightMeta = head.createDiv({ cls: "mr-item-actions" });
+        if (b.ankiId) {
+          const syncBadge = rightMeta.createSpan({ cls: "mr-anki-chip" });
+          syncBadge.setAttr("title", "Synced to Anki");
+          syncBadge.setAttr("aria-label", "Synced to Anki");
+          const checkIcon = syncBadge.createSpan({ cls: "mr-btn-icon" });
+          checkIcon.setAttr("aria-hidden", "true");
+          setIcon(checkIcon, "check");
+        }
+        const editBtn = rightMeta.createEl("button", {
+          cls: "mr-mini-btn mr-icon-mini-btn mr-timeline-edit-btn"
+        });
+        editBtn.setAttr("type", "button");
+        editBtn.setAttr("aria-label", "Edit margin note");
+        editBtn.setAttr("title", "Edit margin note");
+        setIcon(editBtn, "pencil");
+        editBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          void this.plugin.openEditMarginaliaModal(file, b);
+        });
+
+        if (b.cumulative) {
+          item.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${b.cumulative}` });
+        }
+        item.createDiv({ cls: "mr-timeline-cur", text: b.current });
+        if (b.example) {
+          item.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${b.example}` });
+        }
+        if (b.reflection) {
+          item.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${b.reflection}` });
+        }
+        if (b.question) {
+          item.createDiv({ cls: "mr-timeline-q", text: `Recall question: ${b.question}` });
+        }
+
+        const jump = () => void this.plugin.jumpToLineInFile(file, b.startLine);
+        item.addEventListener("click", jump);
+        item.addEventListener("keydown", (ev: KeyboardEvent) => {
+          if (ev.target !== item) return;
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            jump();
+          }
+        });
+      }
     }
   }
 
@@ -663,7 +796,7 @@ export class BookLibraryView extends ItemView {
       this.renderEmptyCard(
         container,
         "book-open",
-        "Your Reading Library is Empty",
+        "No notes yet",
         'Add book: "[[Book Title]]" and chapter: 1 to any note\'s frontmatter, or save your first margin note.'
       );
       return;
@@ -678,7 +811,7 @@ export class BookLibraryView extends ItemView {
       cls: "mr-search-input",
       type: "search"
     });
-    searchInput.placeholder = "Filter books, chapters, notes...";
+    searchInput.placeholder = "Search notes and books...";
     searchInput.setAttr("aria-label", "Filter library");
     searchInput.value = this.searchQuery;
 
@@ -709,7 +842,7 @@ export class BookLibraryView extends ItemView {
       if (filtered.standalone.length > 0) {
         resultsContainer.createEl("h4", {
           cls: "mr-section-title",
-          text: `Standalone / Web / Video (${filtered.standalone.length})`
+          text: `Standalone / web / video (${filtered.standalone.length})`
         });
         for (const note of filtered.standalone) {
           this.renderNoteRow(resultsContainer, note);

@@ -14,18 +14,19 @@ export class MarginaliaSettingTab extends PluginSettingTab {
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
+    containerEl.addClass("mr-settings-tab");
 
-    renderKaplanGuideBox(containerEl, false);
+    renderKaplanGuideBox(containerEl, false).addClass("mr-settings-guide");
 
     new Setting(containerEl).setName("Margin capture").setHeading();
     new Setting(containerEl)
-      .setName("Capture mode for [!margin] notes")
-      .setDesc("Default is Popup. Choose 'Right sidebar' to take margin notes without covering the text, or 'Auto' (Desktop: Right sidebar • Mobile: Popup).")
+      .setName("Capture mode for margin notes")
+      .setDesc("Auto opens the Margin Pad sidebar on desktop so the text stays visible, and the popup on mobile. Pick Popup or Sidebar to lock one flow.")
       .addDropdown((dd) =>
         dd
-          .addOption("popup", "Popup modal (Default)")
+          .addOption("auto", "Auto (desktop: sidebar, mobile: popup)")
           .addOption("sidebar", "Right sidebar (Margin Pad)")
-          .addOption("auto", "Auto-detect device (Desktop: Sidebar • Mobile: Popup)")
+          .addOption("popup", "Popup modal")
           .setValue(this.plugin.settings.captureMode)
           .onChange(async (v) => {
             this.plugin.settings.captureMode = v as "popup" | "sidebar" | "auto";
@@ -35,7 +36,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Strict Kaplan mode")
-      .setDesc("By default, 1-sentence and copy-paste checks show a soft amber nudge. Enable strict mode to block saving >1 sentence, >60% source copy overlap, or skipping the cumulative rollup from paragraph 3+.")
+      .setDesc("By default, Rollup is optional under '+ More' and multi-sentence or copied text shows a soft warning. Strict mode enforces 1 sentence, <60% copied text, and cluster rollups on P3, P5, …")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.strictKaplanMode).onChange(async (v) => {
           this.plugin.settings.strictKaplanMode = v;
@@ -47,7 +48,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
     if (!Platform.isMobile) {
       new Setting(containerEl)
         .setName("Selection popover")
-        .setDesc("Show a minimal '+ Margin' pill near text selections of 20+ characters in both editor and Reading View (desktop only).")
+        .setDesc("Show a small '+ Add margin' button beside selected text (20+ characters) in the editor and Reading view. Desktop only.")
         .addToggle((tg) =>
           tg.setValue(this.plugin.settings.selectionPopover).onChange(async (v) => {
             this.plugin.settings.selectionPopover = v;
@@ -59,8 +60,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("Focus session").setHeading();
     new Setting(containerEl)
-      .setName("Visual gaze duration (seconds)")
-      .setDesc("Default 60 seconds of fixed-point visual focus before reading.")
+      .setName("Gaze duration (seconds)")
+      .setDesc("Seconds to hold a fixed-point gaze before reading. Default: 60.")
       .addText((t) =>
         t.setValue(String(this.plugin.settings.gazeSeconds)).onChange(async (v) => {
           const n = Number.parseInt(v, 10);
@@ -73,7 +74,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Physiological sigh cycles")
-      .setDesc("Default 3–5 cycles (Andrew Huberman breathing protocol).")
+      .setDesc("Rounds of physiological sighs in a focus session. Default: 3.")
       .addText((t) =>
         t.setValue(String(this.plugin.settings.sighCount)).onChange(async (v) => {
           const n = Number.parseInt(v, 10);
@@ -86,7 +87,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Focus session chimes")
-      .setDesc("Play soft chime cues when the gaze timer ends and on each physiological sigh phase so you can keep your eyes focused or closed.")
+      .setDesc("Play soft chimes when the gaze timer ends and on each sigh phase, so you can keep your eyes focused or closed.")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.focusSound).onChange(async (v) => {
           this.plugin.settings.focusSound = v;
@@ -96,8 +97,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl).setName("Book structure").setHeading();
     new Setting(containerEl)
-      .setName("Enable chapter chain gate")
-      .setDesc("Require recalling prior chapters before unlocking the next chapter in Library view.")
+      .setName("Enable chapter check")
+      .setDesc("Ask for recall of earlier chapters before unlocking the next one in Library.")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.enforceChapterGate).onChange(async (v) => {
           this.plugin.settings.enforceChapterGate = v;
@@ -109,8 +110,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     if (this.plugin.settings.enforceChapterGate) {
       new Setting(containerEl)
-        .setName("Enforce chapter gate vault-wide")
-        .setDesc("Also prompt prior-chapter recall when opening a locked chapter from Quick Switcher, File Explorer, or links.")
+        .setName("Check from anywhere in the vault")
+        .setDesc("Also show the chapter check when opening a locked chapter from Quick Switcher, File Explorer, or a link.")
         .addToggle((tg) =>
           tg.setValue(this.plugin.settings.enforceChapterGateVaultWide).onChange(async (v) => {
             this.plugin.settings.enforceChapterGateVaultWide = v;
@@ -122,7 +123,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName("Anki sync (AnkiConnect)").setHeading();
     new Setting(containerEl)
       .setName("AnkiConnect URL")
-      .setDesc("Keep Anki Desktop running with the AnkiConnect add-on installed (code: 2055492159).")
+      .setDesc("Keep Anki open with the AnkiConnect add-on installed (code 2055492159).")
       .addText((t) =>
         t.setValue(this.plugin.settings.ankiConnectUrl).onChange(async (v) => {
           this.plugin.settings.ankiConnectUrl = v.trim() || "http://127.0.0.1:8765";
@@ -142,9 +143,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Selective Anki sync")
-      .setDesc(
-        "Recommended: only sync [!margin] notes that have a Question or a key symbol (★, !, →), plus notes already in Anki."
-      )
+      .setDesc("Sync only margin notes with a recall question or a key symbol (★, !, →), plus notes already in Anki.")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.ankiSelectiveSync).onChange(async (v) => {
           this.plugin.settings.ankiSelectiveSync = v;
@@ -154,7 +153,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Root Anki deck")
-      .setDesc("Creates hierarchical decks: Root::Book Title::Chapter N")
+      .setDesc("Builds decks as Root::Book Title::Chapter N.")
       .addText((t) =>
         t.setValue(this.plugin.settings.ankiDeckPrefix).onChange(async (v) => {
           this.plugin.settings.ankiDeckPrefix = v.trim() || "Books";
@@ -165,13 +164,13 @@ export class MarginaliaSettingTab extends PluginSettingTab {
     const advanced = containerEl.createEl("details", { cls: "mr-settings-advanced" });
     advanced.createEl("summary", {
       cls: "mr-settings-advanced-summary",
-      text: "Advanced: Frontmatter & Anki field mapping"
+      text: "Advanced: frontmatter and Anki fields"
     });
     const advancedBody = advanced.createDiv({ cls: "mr-settings-advanced-body" });
 
     new Setting(advancedBody)
       .setName("Book frontmatter key")
-      .setDesc("e.g. book (value pointing to [[Book Title]])")
+      .setDesc("For example, book pointing to [[Book Title]].")
       .addText((t) =>
         t.setValue(this.plugin.settings.bookField).onChange(async (v) => {
           this.plugin.settings.bookField = v.trim() || "book";
@@ -182,8 +181,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(advancedBody)
-      .setName("Chapter & part frontmatter keys")
-      .setDesc("Defaults: chapter and part")
+      .setName("Chapter and part frontmatter keys")
+      .setDesc("Defaults: chapter and part.")
       .addText((t) =>
         t.setValue(this.plugin.settings.chapterField).onChange(async (v) => {
           this.plugin.settings.chapterField = v.trim() || "chapter";
@@ -203,7 +202,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(advancedBody)
       .setName("Chapter summary frontmatter key")
-      .setDesc("Default: chapter_summary. Stores multi-part chapter rollups separately so Part 1's own summary is never overwritten.")
+      .setDesc("Default: chapter_summary. Saves multi-part chapter rollups without overwriting Part 1's own summary.")
       .addText((t) =>
         t.setValue(this.plugin.settings.chapterSummaryField).onChange(async (v) => {
           this.plugin.settings.chapterSummaryField = v.trim() || "chapter_summary";
@@ -214,8 +213,8 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(advancedBody)
-      .setName("Note type & field names (Front / Back)")
-      .setDesc("Defaults to Anki's built-in 'Basic' note type with 'Front' and 'Back' fields.")
+      .setName("Note type and field names (Front / Back)")
+      .setDesc("Defaults to Anki's built-in Basic note type with Front and Back fields.")
       .addText((t) =>
         t
           .setPlaceholder("Basic")

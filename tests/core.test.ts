@@ -25,7 +25,10 @@ import {
   formatDigestMarkdown,
   formatMarginCallout,
   getLockedPriorChapters,
+  findParagraphRangeForSnippet,
   getMergePair,
+  getRollupSources,
+  isClusterBoundary,
   getPriorMarginBlocks,
   hasMarginCallout,
   inferChapterNumber,
@@ -318,7 +321,7 @@ test("Kaplan v3.1 helpers: countSentences, computeCopyOverlap, extractPrecedingP
   ];
   const digest = formatDigestMarkdown("Intro Econ", entries);
   assert.match(digest, /# Intro Econ — Margin Digest/);
-  assert.match(digest, /\*Example:\* Beach sand is limited/);
+  assert.match(digest, /\*Everyday example:\* Beach sand is limited/);
 
   const picked = pickPopQuizItem(entries, undefined, () => 0);
   assert.equal(picked?.key, "a:1");
@@ -963,7 +966,32 @@ test("v3.6.0 renderInlineMarkdownToHtml, deterministic Anki sync tags, and rich 
   assert.match(card.backHtml, /<strong>bold<\/strong> and &lt;100&gt; with <code>inline<\/code>/);
 });
 
+test("v4.1.0 helpers: captureMode auto, findParagraphRangeForSnippet, cluster rollup, and getRollupSources", () => {
+  assert.equal(DEFAULT_SETTINGS.captureMode, "auto");
 
+  const doc = "# H\n\nFirst line\nsecond line.\n\nAnother para.";
+  assert.deepEqual(findParagraphRangeForSnippet(doc, "second line."), { startLine: 2, endLine: 3 });
+  assert.equal(findParagraphRangeForSnippet(doc, "not present"), null);
 
+  assert.equal(isClusterBoundary(1), false);
+  assert.equal(isClusterBoundary(2), true);
+  assert.equal(isClusterBoundary(3), false);
+  assert.equal(isClusterBoundary(4), true);
 
-
+  const blocks = [
+    { index: 1, title: "¶1", startLine: 0, endLine: 1, cumulative: "", current: "Idea 1.", reflection: "", question: "" },
+    { index: 2, title: "¶2", startLine: 3, endLine: 4, cumulative: "", current: "Idea 2.", reflection: "", question: "" },
+    { index: 3, title: "¶3", startLine: 6, endLine: 7, cumulative: "Rollup 1+2.", current: "Idea 3.", reflection: "", question: "" },
+    { index: 4, title: "¶4", startLine: 9, endLine: 10, cumulative: "", current: "Idea 4.", reflection: "", question: "" }
+  ];
+  assert.equal(getMergePair(blocks.slice(0, 3)), null);
+  assert.deepEqual(getMergePair(blocks), {
+    priorLabel: "¶3",
+    priorText: "Idea 3.",
+    lastLabel: "¶4",
+    lastText: "Idea 4."
+  });
+  // Rollup sources start from the block carrying the last rollup (never older merged text)
+  assert.deepEqual(getRollupSources(blocks).map((b) => b.title), ["¶3", "¶4"]);
+  assert.deepEqual(getRollupSources(blocks.slice(0, 2)).map((b) => b.title), ["¶1", "¶2"]);
+});

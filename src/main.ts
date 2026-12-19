@@ -1,3 +1,5 @@
+import { RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
+import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import { debounce, MarkdownView, Notice, Platform, Plugin, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { syncCardToAnki } from "./anki";
 import { BOOK_VIEW_TYPE, BookLibraryView, type PendingMarginSource, type SidebarTab } from "./book-view";
@@ -10,6 +12,7 @@ import {
   extractPrecedingParagraph,
   findInsertLineAfterSnippet,
   findMarginBlocksInRange,
+  findParagraphRangeForSnippet,
   findSafeInsertLine,
   formatMarginCallout,
   getLockedPriorChapters,
@@ -47,11 +50,54 @@ import {
 import { SelectionPopover } from "./selection-popover";
 import { MarginaliaSettingTab } from "./settings";
 
+interface ActivePassageRange {
+  startLine: number;
+  endLine: number;
+}
+
+interface ActivePassageState {
+  path: string;
+  text: string;
+  startLine: number | null;
+  endLine: number | null;
+  anchored: boolean;
+}
+
+const setActivePassageEffect = StateEffect.define<ActivePassageRange | null>();
+
+const activePassageField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const eff of tr.effects) {
+      if (eff.is(setActivePassageEffect)) {
+        if (!eff.value) return Decoration.none;
+        const { doc } = tr.state;
+        const from = Math.max(1, Math.min(doc.lines, eff.value.startLine + 1));
+        const to = Math.max(from, Math.min(doc.lines, eff.value.endLine + 1));
+        const builder = new RangeSetBuilder<Decoration>();
+        for (let ln = from; ln <= to; ln++) {
+          const classes = ["mr-active-passage"];
+          if (ln === from) classes.push("mr-active-passage-start");
+          if (ln === to) classes.push("mr-active-passage-end");
+          const linePos = doc.line(ln).from;
+          builder.add(linePos, linePos, Decoration.line({ class: classes.join(" ") }));
+        }
+        return builder.finish();
+      }
+    }
+    return tr.docChanged ? deco.map(tr.changes) : deco;
+  },
+  provide: (f) => EditorView.decorations.from(f)
+});
+
 export interface CaptureContext {
   allBlocks: MarginBlock[];
   priorBlocks: MarginBlock[];
   sourceParagraph: string;
   safeInsertLine: number | null;
+  passageStartLine: number | null;
+  passageEndLine: number | null;
+  passageAnchored: boolean;
 }
 
 export default class MarginaliaRecallPlugin extends Plugin {
@@ -72,6 +118,9 @@ export default class MarginaliaRecallPlugin extends Plugin {
   private dirtyFiles = new Set<TFile>();
   private settingsDirty = false;
   private selectionPopover: SelectionPopover | null = null;
+  private activePassage: ActivePassageState | null = null;
+  private activePassageObservers = new Map<WorkspaceLeaf, MutationObserver>();
+  private activePassageRaf: number | null = null;
   private promptedGatePaths = new Set<string>();
   private debouncedSaveSettings = debounce(() => {
     void this.flushSettingsSave();
@@ -83,6 +132,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
   async onload(): Promise<void> {
     await this.loadSettings();
 
+    this.registerEditorExtension(activePassageField);
     this.registerView(BOOK_VIEW_TYPE, (leaf) => new BookLibraryView(leaf, this));
 
     this.addRibbonIcon("book-open-check", "Marginalia Recall: Open library & margin pad", () => {
@@ -115,12 +165,13 @@ export default class MarginaliaRecallPlugin extends Plugin {
       name: "2a. Open margin pad in right sidebar",
       callback: () => {
         const file = this.getTargetMarkdownFile();
-        const snapshot = file ? this.captureEditorSelection(file) : undefined;
-        void this.activateBookView(
-          "margin",
-          true,
-          file && snapshot ? { path: file.path, text: snapshot } : undefined
-        );
+        if (!file) {
+          this.clearActivePassage();
+          void this.activateBookView("margin", true, null);
+          return;
+        }
+        const snapshot = this.captureEditorSelection(file);
+        void this.openMarginPadForFile(file, snapshot);
       }
     });
 
@@ -395,6 +446,12 @@ export default class MarginaliaRecallPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("file-open", (file) => {
         if (file instanceof TFile && file.extension === "md") {
+          if (this.activePassage && this.activePassage.path !== file.path) {
+            this.clearActivePassage();
+            void this.refreshMarginPadViews();
+          } else if (this.activePassage) {
+            this.scheduleActivePassageHighlight();
+          }
           for (const fogLeaf of this.fogLeaves) {
             if (fogLeaf.view instanceof MarkdownView && fogLeaf.view.file?.path === file.path) {
               if (this.fogLeafFiles.get(fogLeaf) !== file.path) {
@@ -428,6 +485,14 @@ export default class MarginaliaRecallPlugin extends Plugin {
             this.fogLeafFiles.set(leaf, curPath);
           }
           void this.syncLeafMarginLayout(leaf);
+          if (this.activePassage) {
+            if (this.activePassage.path !== curPath) {
+              this.clearActivePassage();
+              void this.refreshMarginPadViews();
+            } else {
+              this.scheduleActivePassageHighlight();
+            }
+          }
           if (this.fogLeaves.size > 0) {
             void this.refreshBookViews(true);
           } else {
@@ -453,6 +518,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
             }
           }
         }
+        if (this.activePassage) this.scheduleActivePassageHighlight();
         this.syncFogHud();
       })
     );
@@ -471,6 +537,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
         if (file instanceof TFile && file.extension === "md") {
           this.dirtyFiles.add(file);
           this.debouncedFlushDirty();
+          if (this.activePassage?.path === file.path) this.scheduleActivePassageHighlight();
         }
       })
     );
@@ -479,6 +546,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
       this.app.vault.on("delete", (file) => {
         this.marginParseCache.delete(file.path);
         this.promptedGatePaths.delete(file.path);
+        if (this.activePassage?.path === file.path) {
+          this.clearActivePassage();
+          void this.refreshMarginPadViews();
+        }
         const removedFromIndex = this.noteDescriptors.delete(file.path);
         if (this.settings.drafts[file.path]) {
           delete this.settings.drafts[file.path];
@@ -495,6 +566,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
         this.marginParseCache.delete(oldPath);
         this.marginParseCache.delete(file.path);
         this.promptedGatePaths.delete(oldPath);
+        if (this.activePassage?.path === oldPath) {
+          this.clearActivePassage();
+          void this.refreshMarginPadViews();
+        }
         if (this.settings.drafts[oldPath]) {
           this.settings.drafts[file.path] = this.settings.drafts[oldPath];
           delete this.settings.drafts[oldPath];
@@ -517,6 +592,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
   }
 
   onunload(): void {
+    this.clearActivePassage();
     for (const leaf of this.fogLeaves) {
       this.detachCmFogObserver(leaf);
     }
@@ -538,6 +614,176 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
   refreshSelectionPopover(): void {
     this.selectionPopover?.refresh();
+  }
+
+  getActivePassagePath(): string | null {
+    return this.activePassage?.path ?? null;
+  }
+
+  private getEditorCmView(view: MarkdownView): EditorView | null {
+    return (view.editor as unknown as { cm?: EditorView })?.cm ?? null;
+  }
+
+  clearActivePassage(): void {
+    this.activePassage = null;
+    if (this.activePassageRaf !== null) {
+      window.cancelAnimationFrame(this.activePassageRaf);
+      this.activePassageRaf = null;
+    }
+    for (const obs of this.activePassageObservers.values()) obs.disconnect();
+    this.activePassageObservers.clear();
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (leaf.view instanceof MarkdownView) {
+        this.getEditorCmView(leaf.view)?.dispatch({ effects: setActivePassageEffect.of(null) });
+      }
+    }
+    document.querySelectorAll(".mr-active-passage").forEach((el) => {
+      el.classList.remove("mr-active-passage", "mr-active-passage-start", "mr-active-passage-end");
+    });
+  }
+
+  setActivePassage(passage: ActivePassageState | null): void {
+    this.clearActivePassage();
+    if (!passage || !passage.text.trim()) return;
+    this.activePassage = passage;
+    this.scheduleActivePassageHighlight();
+  }
+
+  async jumpToActivePassage(file: TFile): Promise<void> {
+    const p = this.activePassage;
+    if (!p || p.path !== file.path) return;
+    if (!p.anchored || p.startLine === null) {
+      new Notice("Active passage could not be anchored in this note — use the quoted text to locate it.");
+      return;
+    }
+    await this.jumpToLineInFile(file, p.startLine);
+    this.scheduleActivePassageHighlight();
+    window.setTimeout(() => {
+      if (this.activePassage) this.scheduleActivePassageHighlight();
+    }, 80);
+  }
+
+  private scheduleActivePassageHighlight(): void {
+    if (!this.activePassage) return;
+    this.attachActivePassagePreviewObservers();
+    if (this.activePassageRaf === null) {
+      this.activePassageRaf = window.requestAnimationFrame(() => {
+        this.activePassageRaf = null;
+        this.applyActivePassageHighlight();
+      });
+    }
+  }
+
+  private attachActivePassagePreviewObservers(): void {
+    const p = this.activePassage;
+    for (const [leaf, obs] of Array.from(this.activePassageObservers.entries())) {
+      if (
+        !leaf.view.containerEl?.isConnected ||
+        !(leaf.view instanceof MarkdownView) ||
+        leaf.view.file?.path !== p?.path ||
+        leaf.view.getMode() !== "preview"
+      ) {
+        obs.disconnect();
+        this.activePassageObservers.delete(leaf);
+      }
+    }
+    if (!p) return;
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (
+        !(leaf.view instanceof MarkdownView) ||
+        leaf.view.file?.path !== p.path ||
+        leaf.view.getMode() !== "preview" ||
+        this.activePassageObservers.has(leaf)
+      ) {
+        continue;
+      }
+      const obs = new MutationObserver(() => {
+        if (this.activePassage) this.scheduleActivePassageHighlight();
+      });
+      obs.observe(leaf.view.contentEl, { childList: true, subtree: true });
+      this.activePassageObservers.set(leaf, obs);
+    }
+  }
+
+  private normalizePassageText(raw: string): string {
+    return raw.replace(/[*_~`]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+  }
+
+  private passageTextMatches(blockText: string, needle: string): boolean {
+    const hay = this.normalizePassageText(blockText);
+    if (!hay || !needle) return false;
+    return hay === needle || (hay.includes(needle) && needle.length >= 4) || (needle.includes(hay) && hay.length >= 4);
+  }
+
+  private applyActivePassageHighlight(): void {
+    const p = this.activePassage;
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (leaf.view instanceof MarkdownView) {
+        this.getEditorCmView(leaf.view)?.dispatch({ effects: setActivePassageEffect.of(null) });
+        leaf.view.containerEl
+          .querySelectorAll(".markdown-preview-view .mr-active-passage")
+          .forEach((el) => el.classList.remove("mr-active-passage"));
+      }
+    }
+    if (!p) return;
+
+    const needle = this.normalizePassageText(p.text);
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (!(leaf.view instanceof MarkdownView) || leaf.view.file?.path !== p.path) continue;
+      if (leaf.view.getMode() === "source") {
+        const cm = this.getEditorCmView(leaf.view);
+        if (!cm) continue;
+        let range: ActivePassageRange | null =
+          p.anchored && p.startLine !== null && p.endLine !== null
+            ? { startLine: p.startLine, endLine: p.endLine }
+            : null;
+        if (!range) {
+          const found = findParagraphRangeForSnippet(cm.state.doc.toString(), p.text);
+          if (found) range = found;
+        }
+        if (range) cm.dispatch({ effects: setActivePassageEffect.of(range) });
+        continue;
+      }
+      if (!needle) continue;
+      const previewEl = leaf.view.containerEl.querySelector(".markdown-preview-view");
+      if (!previewEl) continue;
+      previewEl
+        .querySelectorAll(
+          'p, li, h1, h2, h3, h4, h5, h6, blockquote:not(.callout), table, pre, .math-block, mjx-container[display="true"], img'
+        )
+        .forEach((el) => {
+          if (el.closest('.callout[data-callout="margin"]')) return;
+          if (this.passageTextMatches(el.textContent ?? "", needle)) {
+            el.classList.add("mr-active-passage");
+          }
+        });
+    }
+  }
+
+  async openMarginPadForFile(file: TFile, selectionText?: string): Promise<void> {
+    const ctx = await this.getCaptureContextForFile(file, selectionText);
+    const text = (selectionText || ctx.sourceParagraph).trim();
+    if (text) {
+      this.setActivePassage({
+        path: file.path,
+        text,
+        startLine: ctx.passageStartLine,
+        endLine: ctx.passageEndLine,
+        anchored: ctx.passageAnchored
+      });
+    } else {
+      this.clearActivePassage();
+    }
+    const pending: PendingMarginSource | null = text
+      ? {
+          path: file.path,
+          text,
+          startLine: ctx.passageStartLine ?? undefined,
+          endLine: ctx.passageEndLine ?? undefined,
+          anchored: ctx.passageAnchored
+        }
+      : null;
+    await this.activateBookView("margin", true, pending);
   }
 
   invalidateLibraryIndex(): void {
@@ -930,21 +1176,68 @@ export default class MarginaliaRecallPlugin extends Plugin {
       const safeInsertLine = findSafeInsertLine(content, cursorLine);
       const priorBlocks = getPriorMarginBlocks(allBlocks, safeInsertLine);
       const sourceParagraph = trimmedSelection || extractPrecedingParagraph(content, safeInsertLine);
-      return { allBlocks, priorBlocks, sourceParagraph, safeInsertLine };
+      let passageStartLine: number | null = null;
+      let passageEndLine: number | null = null;
+      let passageAnchored = false;
+
+      if (trimmedSelection) {
+        const editor = mdLeaf.view.editor;
+        const liveSel = editor.getSelection().trim();
+        if (liveSel && liveSel === trimmedSelection) {
+          const from = editor.getCursor("from");
+          const to = editor.getCursor("to");
+          let endLine = to.line;
+          if (endLine > from.line && to.ch === 0) endLine -= 1;
+          passageStartLine = from.line;
+          passageEndLine = Math.max(from.line, endLine);
+          passageAnchored = true;
+        }
+      }
+      if (!passageAnchored) {
+        const found = findParagraphRangeForSnippet(content, sourceParagraph);
+        if (found) {
+          passageStartLine = found.startLine;
+          passageEndLine = found.endLine;
+          passageAnchored = true;
+        }
+      }
+      return {
+        allBlocks,
+        priorBlocks,
+        sourceParagraph,
+        safeInsertLine,
+        passageStartLine,
+        passageEndLine,
+        passageAnchored
+      };
     }
 
     if (trimmedSelection) {
-      const anchorLine = findInsertLineAfterSnippet(content, trimmedSelection);
+      const range = findParagraphRangeForSnippet(content, trimmedSelection);
+      const anchorLine = range?.endLine ?? null;
       const priorBlocks = anchorLine !== null ? getPriorMarginBlocks(allBlocks, anchorLine) : allBlocks;
-      return { allBlocks, priorBlocks, sourceParagraph: trimmedSelection, safeInsertLine: anchorLine };
+      return {
+        allBlocks,
+        priorBlocks,
+        sourceParagraph: trimmedSelection,
+        safeInsertLine: anchorLine,
+        passageStartLine: range?.startLine ?? null,
+        passageEndLine: range?.endLine ?? null,
+        passageAnchored: Boolean(range)
+      };
     }
 
     const lineCount = content.split(/\r?\n/).length;
+    const sourceParagraph = extractPrecedingParagraph(content, Math.max(0, lineCount - 1));
+    const range = findParagraphRangeForSnippet(content, sourceParagraph);
     return {
       allBlocks,
       priorBlocks: allBlocks,
-      sourceParagraph: extractPrecedingParagraph(content, Math.max(0, lineCount - 1)),
-      safeInsertLine: null
+      sourceParagraph,
+      safeInsertLine: null,
+      passageStartLine: range?.startLine ?? null,
+      passageEndLine: range?.endLine ?? null,
+      passageAnchored: Boolean(range)
     };
   }
 
@@ -1040,15 +1333,23 @@ export default class MarginaliaRecallPlugin extends Plugin {
     const snapshot = selectionOverride?.trim() || this.captureEditorSelection(file);
     const resolved = resolveCaptureMode(this.settings.captureMode, Platform.isMobile);
     if (resolved === "sidebar") {
-      await this.activateBookView(
-        "margin",
-        true,
-        snapshot ? { path: file.path, text: snapshot } : null
-      );
+      await this.openMarginPadForFile(file, snapshot);
       return;
     }
 
     const ctx = await this.getCaptureContextForFile(file, snapshot);
+    const passageText = (snapshot || ctx.sourceParagraph).trim();
+    if (passageText) {
+      this.setActivePassage({
+        path: file.path,
+        text: passageText,
+        startLine: ctx.passageStartLine,
+        endLine: ctx.passageEndLine,
+        anchored: ctx.passageAnchored
+      });
+    } else {
+      this.clearActivePassage();
+    }
     new AddMarginaliaModal(
       this.app,
       ctx.priorBlocks,
@@ -1063,6 +1364,9 @@ export default class MarginaliaRecallPlugin extends Plugin {
         onDraftChange: (draft) => {
           if (draft) this.setDraft(file.path, draft);
           else this.clearDraft(file.path);
+        },
+        onClose: () => {
+          if (this.activePassage?.path === file.path) this.clearActivePassage();
         }
       }
     ).open();
@@ -1245,6 +1549,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
     calloutMarkdown: string,
     sourceSnippet?: string
   ): Promise<void> {
+    this.clearActivePassage();
     const mdLeaf = this.findMarkdownLeaf(file);
     let showedFallbackNotice = false;
     let liveRaw: string | undefined;
@@ -1307,7 +1612,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
     const items = margins.map((m) => ({
       label: m.title,
-      text: m.cumulative ? `[Cumulative] ${m.cumulative} → ${m.current}` : m.current
+      text: m.cumulative ? `[Cluster rollup] ${m.cumulative} → ${m.current}` : m.current
     }));
 
     new CondenseLevelModal(
