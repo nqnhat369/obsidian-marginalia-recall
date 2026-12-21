@@ -7,6 +7,7 @@ import {
   buildAnkiTags,
   buildDeckName,
   buildLibraryIndex,
+  collectMarginLineSet,
   computeAnkiSyncTag,
   computeAutoLabelEdits,
   computeBookProgress,
@@ -1213,5 +1214,23 @@ test("v4.5.0 helpers: CRLF preservation, O(N) applyAnkiIdUpdates, normalizeBookK
   assert.ok(renumbered.includes("> [!margin] Custom Heading\r\n"));
   assert.equal(renumbered.replace(/\r\n/g, "").includes("\n"), false);
 });
+
+test("v4.5.3 collectMarginLineSet tracks non-fenced [!margin] lines and stops at adjacent callouts or prose", () => {
+  const lines = [
+    "Plain intro prose.",               // 1
+    "```md",                            // 2
+    "> [!margin] fake inside fence",    // 3
+    "> - **Current:** ignore me",       // 4
+    "```",                              // 5
+    "> [!margin] ¶1",                   // 6
+    "> - **Current:** Real summary.",   // 7
+    "> - **Question:** Why?",           // 8
+    "> [!note] Adjacent callout",       // 9
+    "> Not part of margin.",            // 10
+    "Trailing prose."                   // 11
+  ];
+  assert.deepEqual([...collectMarginLineSet(lines)], [6, 7, 8]);
+});
+
 
 

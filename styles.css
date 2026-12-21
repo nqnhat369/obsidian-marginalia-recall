@@ -174,11 +174,11 @@ body.mr-plugin .callout[data-callout="margin"] {
 @keyframes mr-pill-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-100% - 2px)) scale(0.96);
+    transform: translateY(-4px) scale(0.96);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, calc(-100% - 8px)) scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -2409,13 +2409,16 @@ body.mr-plugin button.mr-selection-pill {
   font-size: 12.5px;
   font-weight: 540;
   box-shadow: var(--mr-shadow-float);
-  transform: translate(-50%, calc(-100% - 8px));
   animation: mr-pill-in var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin button.mr-selection-pill:hover {
   background-color: var(--mr-cta-hover);
   color: var(--mr-cta-fg);
+}
+
+body.mr-plugin button.mr-selection-pill:active {
+  transform: scale(0.97);
 }
 
 .mr-fog-hud {
@@ -2482,11 +2485,22 @@ body.mr-plugin .mr-fog-hud button.mr-hud-btn.is-exit:hover {
 }
 
 /* 12. Fog of War Blur & Focus Ring (Reading View + CM6 Live Preview) */
+.mr-fog-of-war .markdown-preview-view,
+.mr-fog-of-war .markdown-source-view {
+  scroll-padding-bottom: 72px;
+}
+
 .mr-fog-of-war .mr-fog-target {
   filter: blur(6px);
   opacity: 0.42;
   cursor: pointer;
+  border-radius: 4px;
   transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
+}
+
+.mr-fog-of-war .mr-fog-target:not(.mr-fog-revealed):hover {
+  filter: blur(4px);
+  opacity: 0.62;
 }
 
 .mr-fog-of-war .mr-fog-target.mr-fog-revealed {
@@ -2494,17 +2508,32 @@ body.mr-plugin .mr-fog-hud button.mr-hud-btn.is-exit:hover {
   opacity: 1;
 }
 
-.mr-fog-of-war.markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed),
-.mr-fog-of-war.markdown-source-view.mod-cm6 .cm-embed-block:not(.mr-fog-revealed) {
+.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *),
+.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block:not(:has(.callout[data-callout="margin"])):not(.mr-fog-revealed) {
   filter: blur(6px);
   opacity: 0.42;
+  cursor: pointer;
+  border-radius: 4px;
   transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
 }
 
-.mr-fog-of-war.markdown-source-view.mod-cm6 .cm-line.mr-fog-revealed,
-.mr-fog-of-war.markdown-source-view.mod-cm6 .cm-embed-block.mr-fog-revealed {
+.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *):hover {
+  filter: blur(4px);
+  opacity: 0.62;
+}
+
+.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line.mr-fog-revealed,
+.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block.mr-fog-revealed {
   filter: none;
   opacity: 1;
+}
+
+.mr-fog-of-war .callout[data-callout="margin"],
+.mr-fog-of-war .callout[data-callout="margin"] *,
+.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]),
+.mr-fog-of-war .cm-line.mr-fog-margin-line {
+  filter: none !important;
+  opacity: 1 !important;
 }
 
 .mr-fog-of-war .cm-line.mr-fog-focus {
@@ -2554,17 +2583,6 @@ body.mr-plugin .mr-fog-hud button.mr-hud-btn.is-exit:hover {
   color: var(--mr-success);
   font-size: 0.78em;
   font-weight: 540;
-}
-
-@container (min-width: 820px) {
-  .mr-has-margins .markdown-preview-view.is-readable-line-width .callout[data-callout="margin"] {
-    padding: 4px 10px 6px 12px;
-    background: transparent;
-  }
-
-  .mr-has-margins .markdown-preview-view.is-readable-line-width .callout[data-callout="margin"]:hover {
-    background: color-mix(in srgb, var(--mr-clay) 6%, transparent);
-  }
 }
 
 .markdown-preview-view .mr-active-passage,
@@ -2723,8 +2741,8 @@ body.mr-plugin .modal.mr-modal-shell .modal-header-button {
   .mr-ring-progress,
   .mr-progress-fill,
   .mr-fog-of-war .mr-fog-target,
-  .mr-fog-of-war.markdown-source-view.mod-cm6 .cm-line,
-  .mr-fog-of-war.markdown-source-view.mod-cm6 .cm-embed-block {
+  .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line,
+  .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block {
     transition: none !important;
   }
 }

@@ -1454,6 +1454,39 @@ export function iterLinesHasMarginCallout(lines: Iterable<string>): boolean {
   return false;
 }
 
+/** Collects 1-indexed line numbers belonging to non-fenced `[!margin]` callout blocks. */
+export function collectMarginLineSet(lines: Iterable<string>): Set<number> {
+  const result = new Set<number>();
+  let inFence: string | null = null;
+  let inMargin = false;
+  let lineNo = 0;
+  for (const line of lines) {
+    lineNo++;
+    const fenceMatch = line.match(FENCE_RE);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) inFence = marker;
+      else if (inFence === marker) inFence = null;
+      inMargin = false;
+      continue;
+    }
+    if (inFence) continue;
+    if (MARGIN_HEADER_RE.test(line)) {
+      inMargin = true;
+      result.add(lineNo);
+      continue;
+    }
+    if (inMargin) {
+      if (/^\s*>/.test(line) && !ADJACENT_CALLOUT_RE.test(line)) {
+        result.add(lineNo);
+      } else {
+        inMargin = false;
+      }
+    }
+  }
+  return result;
+}
+
 /** Updates or removes `quizProgress` keys prefixed with `${oldPath}::` when a note is renamed or deleted. */
 export function migrateQuizProgressPath(
   progress: Record<string, QuizRecallState>,

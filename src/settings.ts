@@ -115,7 +115,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl).setName("Focus session").setHeading();
-    new Setting(containerEl)
+    const gazeSetting = new Setting(containerEl)
       .setName("Gaze duration (seconds)")
       .setDesc(`Hold a fixed-point gaze before reading (currently ${this.plugin.settings.gazeSeconds}s).`)
       .addSlider((sl) =>
@@ -125,11 +125,12 @@ export class MarginaliaSettingTab extends PluginSettingTab {
           .setDynamicTooltip()
           .onChange(async (v) => {
             this.plugin.settings.gazeSeconds = v;
+            gazeSetting.setDesc(`Hold a fixed-point gaze before reading (currently ${v}s).`);
             await this.plugin.saveSettings();
           })
       );
 
-    new Setting(containerEl)
+    const sighSetting = new Setting(containerEl)
       .setName("Physiological sigh cycles")
       .setDesc(`Rounds of physiological sighs in a focus session (currently ${this.plugin.settings.sighCount}).`)
       .addSlider((sl) =>
@@ -139,6 +140,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
           .setDynamicTooltip()
           .onChange(async (v) => {
             this.plugin.settings.sighCount = v;
+            sighSetting.setDesc(`Rounds of physiological sighs in a focus session (currently ${v}).`);
             await this.plugin.saveSettings();
           })
       );

@@ -732,23 +732,23 @@ export class BookLibraryView extends ItemView {
         const ok = await this.plugin.insertMarginaliaIntoFile(file, callout, {
           sourceSnippet: snippetForAnchor,
           anchorEndLine,
-          label: savedLabel
+          label: savedLabel,
+          beforeRefresh: () => {
+            this.lastSavedKey = savedKey;
+            if (this.lastSavedTimer !== null) window.clearTimeout(this.lastSavedTimer);
+            this.lastSavedTimer = window.setTimeout(() => {
+              this.lastSavedTimer = null;
+              if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
+            }, 1200);
+            this.plugin.clearDraft(file.path);
+            this.pendingSource = null;
+            this.focusPending = !this.plugin.settings.returnFocusAfterSave;
+          }
         });
         if (!ok) {
           setSaveBusy(false);
           return;
         }
-        this.lastSavedKey = savedKey;
-        if (this.lastSavedTimer !== null) window.clearTimeout(this.lastSavedTimer);
-        this.lastSavedTimer = window.setTimeout(() => {
-          this.lastSavedTimer = null;
-          if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
-        }, 1200);
-        this.plugin.clearDraft(file.path);
-        this.pendingSource = null;
-        this.plugin.clearActivePassage();
-        this.focusPending = !this.plugin.settings.returnFocusAfterSave;
-        await this.render();
       } catch {
         setSaveBusy(false);
       }
