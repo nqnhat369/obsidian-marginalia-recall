@@ -9,9 +9,9 @@ import {
   defaultLocationLabel,
   filterLibraryIndex,
   formatMarginCallout,
+  formatRollupLabel,
   formatRollupRange,
   getLockedPriorChapters,
-  getMergePair,
   getRollupSources,
   isClusterBoundary,
   normalizeNfc,
@@ -250,11 +250,10 @@ export class BookLibraryView extends ItemView {
     const forceRollup = strict && isClusterBoundary(priorBlocks.length);
     const canOfferRollup = priorBlocks.length >= 2 && !forceRollup;
     const sourceParagraph = ctx.sourceParagraph;
-    const mergePair = getMergePair(priorBlocks);
     const rollupSources = getRollupSources(priorBlocks);
     const syncedCount = blocks.filter((b) => Boolean(b.ankiId)).length;
     const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
-    const rollupTitle = mergePair ? `Rollup (${mergePair.priorLabel} + ${mergePair.lastLabel})` : "Rollup";
+    const rollupTitle = formatRollupLabel(rollupSources);
 
     // Active Note Header
     const noteCard = container.createDiv({ cls: "mr-active-note-card" });

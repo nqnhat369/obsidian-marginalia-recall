@@ -8,8 +8,8 @@ import {
   filterDigestBySymbol,
   formatDigestMarkdown,
   formatMarginCallout,
+  formatRollupLabel,
   formatRollupRange,
-  getMergePair,
   getRollupSources,
   isClusterBoundary,
   MARGIN_SYMBOLS,
@@ -507,10 +507,9 @@ export class AddMarginaliaModal extends Modal {
     const canOfferRollup = this.priorBlocks.length >= 2 && !forceRollup;
     const hasExistingRollup = Boolean(initial?.cumulative?.trim() || initialDraft?.cumulative.trim());
     const sourceParagraph = this.options.sourceParagraph ?? "";
-    const mergePair = getMergePair(this.priorBlocks);
     const rollupSources = getRollupSources(this.priorBlocks);
     const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
-    const rollupTitle = mergePair ? `Rollup (${mergePair.priorLabel} + ${mergePair.lastLabel})` : "Rollup";
+    const rollupTitle = formatRollupLabel(rollupSources);
 
     const head = contentEl.createDiv({ cls: "mr-compact-head" });
     const headLeft = head.createDiv({ cls: "mr-compact-head-left" });

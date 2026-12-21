@@ -2270,7 +2270,100 @@ body.mr-plugin.theme-dark {
   margin-bottom: 0;
 }
 
-/* 12. Reduced Motion — respect OS accessibility setting */
+/* 12. Narrow Sidebar, Long Vietnamese Wrapping & Icon-Only Mini Button Safeguards */
+body.mr-plugin .mr-sidebar .mr-active-note-top,
+body.mr-plugin .mr-sidebar .mr-composer-head,
+body.mr-plugin .mr-sidebar .mr-timeline-head,
+body.mr-plugin .mr-sidebar .mr-book-title-row,
+body.mr-plugin .mr-sidebar .mr-chapter-header,
+body.mr-plugin .mr-sidebar .mr-passage-head,
+body.mr-plugin .mr-sidebar .mr-saved-head,
+body.mr-plugin .mr-sidebar .mr-title-with-sym,
+body.mr-plugin .mr-modal .mr-compact-head,
+body.mr-plugin .mr-modal .mr-compact-head-left,
+body.mr-plugin .mr-modal .mr-modal-footer,
+body.mr-plugin .mr-modal .mr-modal-actions {
+  min-width: 0;
+}
+
+body.mr-plugin .mr-sidebar .mr-active-note-title,
+body.mr-plugin .mr-sidebar .mr-part-name,
+body.mr-plugin .mr-sidebar .mr-standalone-title,
+body.mr-plugin .mr-sidebar .mr-book-title-btn,
+body.mr-plugin .mr-sidebar .mr-book-title-btn span:not(.mr-btn-icon),
+body.mr-plugin .mr-sidebar .mr-timeline-tag,
+body.mr-plugin .mr-sidebar .mr-chapter-label,
+body.mr-plugin .mr-sidebar .mr-timeline-cum,
+body.mr-plugin .mr-sidebar .mr-timeline-cur,
+body.mr-plugin .mr-sidebar .mr-timeline-ref,
+body.mr-plugin .mr-sidebar .mr-timeline-q,
+body.mr-plugin .mr-sidebar .mr-digest-example,
+body.mr-plugin .mr-sidebar .mr-passage-quote,
+body.mr-plugin .mr-sidebar .mr-book-thesis,
+body.mr-plugin .mr-sidebar .mr-chapter-summary,
+body.mr-plugin .mr-sidebar button.mr-seg-btn,
+body.mr-plugin .modal.mr-modal-shell .mr-editorial-title,
+body.mr-plugin .modal.mr-modal-shell .mr-compact-title,
+body.mr-plugin .modal.mr-modal-shell .mr-quiz-prompt,
+body.mr-plugin .modal.mr-modal-shell .mr-context-tag,
+body.mr-plugin .modal.mr-modal-shell .mr-context-text,
+body.mr-plugin .modal.mr-modal-shell .mr-timeline-cum,
+body.mr-plugin .modal.mr-modal-shell .mr-timeline-cur,
+body.mr-plugin .modal.mr-modal-shell .mr-timeline-ref,
+body.mr-plugin .modal.mr-modal-shell .mr-timeline-q,
+body.mr-plugin .modal.mr-modal-shell .mr-digest-example {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+body.mr-plugin .mr-sidebar .mr-book-stats,
+body.mr-plugin .mr-sidebar .mr-title-with-sym,
+body.mr-plugin .modal.mr-modal-shell .mr-modal-footer,
+body.mr-plugin .modal.mr-modal-shell .mr-modal-actions {
+  flex-wrap: wrap;
+}
+
+body.mr-plugin .mr-sidebar button.mr-icon-mini-btn,
+body.mr-plugin .mr-modal button.mr-icon-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+body.mr-plugin .mr-sidebar button.mr-icon-mini-btn svg,
+body.mr-plugin .mr-modal button.mr-icon-mini-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  body.mr-plugin .modal.mr-modal-shell {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    padding: 22px 18px 20px;
+    border-radius: 16px;
+  }
+
+  body.mr-plugin .modal.mr-modal-shell.is-capture-modal {
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 16px);
+    padding: 0;
+  }
+
+  body.mr-plugin .mr-sidebar {
+    padding: 12px 14px 24px;
+  }
+}
+
+/* 13. Reduced Motion — respect OS accessibility setting */
 @media (prefers-reduced-motion: reduce) {
   .mr-tab-panel,
   .mr-reveal-anim,

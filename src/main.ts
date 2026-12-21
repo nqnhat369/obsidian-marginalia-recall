@@ -12,7 +12,6 @@ import {
   detectPaperBookNote,
   displayTitleFromBookKey,
   extractPrecedingParagraph,
-  findInsertLineAfterSnippet,
   findMarginBlocksInRange,
   findParagraphRangeForSnippet,
   findSafeInsertLine,
@@ -32,6 +31,7 @@ import {
   quizStateKey,
   replaceMarginBlockDetailed,
   resolveCaptureMode,
+  resolveSourceInsertLine,
   shouldSyncToAnki,
   stripInlineMarkdown,
   updateQuizRecallState,
@@ -1810,22 +1810,12 @@ export default class MarginaliaRecallPlugin extends Plugin {
         editor.replaceRange(`${calloutMarkdown}\n`, { line: 0, ch: 0 });
         noticeMsg = `Saved margin${labelText} in note.`;
       } else {
-        let targetLine: number;
-        let anchoredToPassage = false;
-        if (typeof anchorEndLine === "number" && anchorEndLine >= 0 && anchorEndLine < editor.lineCount()) {
-          targetLine = anchorEndLine;
-          anchoredToPassage = true;
-        } else if (sourceSnippet) {
-          const snippetLine = findInsertLineAfterSnippet(docText, sourceSnippet);
-          if (snippetLine !== null) {
-            targetLine = snippetLine;
-            anchoredToPassage = true;
-          } else {
-            targetLine = this.getEffectiveCursorLine(mdLeaf.view);
-          }
-        } else {
-          targetLine = this.getEffectiveCursorLine(mdLeaf.view);
-        }
+        const { targetLine, anchoredToPassage } = resolveSourceInsertLine(
+          docText,
+          anchorEndLine,
+          sourceSnippet,
+          this.getEffectiveCursorLine(mdLeaf.view)
+        );
         const safeLine = findSafeInsertLine(docText, targetLine);
         const lineText = editor.getLine(safeLine);
         const hasNextLine = safeLine + 1 < editor.lineCount();
@@ -2175,11 +2165,11 @@ export default class MarginaliaRecallPlugin extends Plugin {
     const part = parsePositiveInt(fm?.[this.settings.partField]);
     const summary =
       typeof fm?.[this.settings.summaryField] === "string"
-        ? fm[this.settings.summaryField].trim()
+        ? normalizeNfc(fm[this.settings.summaryField].trim())
         : undefined;
     const chapterSummary =
       typeof fm?.[this.settings.chapterSummaryField] === "string"
-        ? fm[this.settings.chapterSummaryField].trim()
+        ? normalizeNfc(fm[this.settings.chapterSummaryField].trim())
         : undefined;
 
     // Skip disk read when metadataCache confirms no book/summary and no callout/blockquote section
@@ -2215,7 +2205,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
     const nextDesc: NoteDescriptor = {
       path: file.path,
-      basename: file.basename,
+      basename: normalizeNfc(file.basename),
       book,
       chapter,
       part,

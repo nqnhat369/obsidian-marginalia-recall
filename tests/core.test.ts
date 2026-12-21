@@ -25,6 +25,7 @@ import {
   findSafeInsertLine,
   formatDigestMarkdown,
   formatMarginCallout,
+  formatRollupLabel,
   formatRollupRange,
   getLockedPriorChapters,
   findParagraphRangeForSnippet,
@@ -49,6 +50,7 @@ import {
   replaceMarginBlockDetailed,
   resolveAnkiTargetBlock,
   resolveCaptureMode,
+  resolveSourceInsertLine,
   shouldSyncToAnki,
   updateMarginBlockAnkiId,
   updateQuizRecallState,
@@ -1092,3 +1094,59 @@ test("v4.4.0 safety & perf helpers: insertMarginIntoMarkdown, iterLinesHasMargin
   assert.equal("Books/New.md::idea one" in progress, false);
   assert.equal(migrateQuizProgressPath(progress, "Books/Missing.md", null), false);
 });
+
+test("v4.4.1 polish: parseMarginBlocks NFC + NFD edit match, resolveSourceInsertLine drift guard, formatRollupLabel", () => {
+  // 1. NFD Vietnamese in Markdown parses as NFC and still matches expectedCurrent during replaceMarginBlockDetailed
+  const nfdTitle = "Chương 1".normalize("NFD");
+  const nfdCurrent = "Tóm tắt tiếng Việt".normalize("NFD");
+  const nfdDoc = `> [!margin] ${nfdTitle}\n> - **Current:** ${nfdCurrent}\n`;
+  const parsed = parseMarginBlocks(nfdDoc);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].title, "Chương 1".normalize("NFC"));
+  assert.equal(parsed[0].current, "Tóm tắt tiếng Việt".normalize("NFC"));
+  const edited = replaceMarginBlockDetailed(
+    nfdDoc,
+    1,
+    { index: 1, title: parsed[0].title, current: "Bản sửa mới." },
+    { expectedCurrent: parsed[0].current }
+  );
+  assert.equal(edited.replaced, true);
+  assert.ok(edited.text.includes("Bản sửa mới."));
+
+  // 2. resolveSourceInsertLine: preserves duplicate disambiguation when unshifted, re-locates on drift, falls back if deleted
+  const dupDoc = "Repeated line here.\n\nMiddle.\n\nRepeated line here.";
+  assert.deepEqual(resolveSourceInsertLine(dupDoc, 4, "Repeated line here.", 0), {
+    targetLine: 4,
+    anchoredToPassage: true
+  });
+
+  const driftedDoc = "Added line 1.\nAdded line 2.\nAdded line 3.\n\nUnique pinned passage here.\n\nTail.";
+  assert.deepEqual(resolveSourceInsertLine(driftedDoc, 1, "Unique pinned passage here.", 6), {
+    targetLine: 4,
+    anchoredToPassage: true
+  });
+
+  assert.deepEqual(resolveSourceInsertLine("Unrelated line.\nAnother line.", 0, "Deleted passage.", 1), {
+    targetLine: 1,
+    anchoredToPassage: false
+  });
+
+  // 3. formatRollupLabel matches actual rollupSources span (including skipped-rollup 4-block case)
+  const mk = (index: number, cumulative = "") => ({
+    index,
+    title: `¶${index}`,
+    startLine: index,
+    endLine: index,
+    cumulative,
+    current: `Idea ${index}`,
+    reflection: "",
+    question: ""
+  });
+  assert.equal(formatRollupLabel([]), "Rollup");
+  assert.equal(formatRollupLabel([mk(3)]), "Rollup (¶3)");
+  assert.equal(formatRollupLabel([mk(3), mk(4)]), "Rollup (¶3 + ¶4)");
+  const skipped = getRollupSources([mk(1), mk(2), mk(3), mk(4)]);
+  assert.equal(formatRollupLabel(skipped), "Rollup (¶1–¶4)");
+  assert.equal(formatRollupRange(skipped), "1–4");
+});
+

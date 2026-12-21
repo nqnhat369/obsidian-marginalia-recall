@@ -296,15 +296,15 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
 
     blocks.push({
       index: blocks.length + 1,
-      title: cleanTitle || `¶${blocks.length + 1}`,
+      title: normalizeNfc(cleanTitle || `¶${blocks.length + 1}`),
       symbol,
       startLine,
       endLine: i - 1,
-      cumulative: fields.cumulative,
-      current: fields.current,
-      example: fields.example || undefined,
-      reflection: fields.reflection,
-      question: fields.question,
+      cumulative: normalizeNfc(fields.cumulative),
+      current: normalizeNfc(fields.current),
+      example: fields.example ? normalizeNfc(fields.example) : undefined,
+      reflection: normalizeNfc(fields.reflection),
+      question: normalizeNfc(fields.question),
       ankiId
     });
   }
@@ -1254,6 +1254,14 @@ export function formatRollupRange(sources: MarginBlock[]): string | undefined {
   return first === last ? `${first}` : `${first}–${last}`;
 }
 
+/** UI label for the rollup input matching the exact source blocks that will be merged. */
+export function formatRollupLabel(sources: MarginBlock[]): string {
+  if (sources.length === 0) return "Rollup";
+  if (sources.length === 1) return `Rollup (${sources[0].title})`;
+  if (sources.length === 2) return `Rollup (${sources[0].title} + ${sources[1].title})`;
+  return `Rollup (${sources[0].title}–${sources[sources.length - 1].title})`;
+}
+
 export interface EditorRangeReplacement {
   fromLine: number;
   fromCh: number;
@@ -1336,6 +1344,46 @@ export function insertMarginIntoMarkdown(
     return { text: `${calloutMarkdown}\n`, outcome: "appended" };
   }
   return { text: `${raw.replace(/\r?\n+$/, "")}\n\n${calloutMarkdown}\n`, outcome: "appended" };
+}
+
+/**
+ * Resolves the target 0-indexed line for inserting a `[!margin]` block in Source mode.
+ * Verifies `anchorEndLine` still matches `sourceSnippet` so edits above a pinned passage
+ * re-locate the passage via snippet search instead of inserting at a stale line number.
+ */
+export function resolveSourceInsertLine(
+  markdown: string,
+  anchorEndLine: number | undefined,
+  sourceSnippet: string | undefined,
+  fallbackCursorLine: number
+): { targetLine: number; anchoredToPassage: boolean } {
+  const lines = markdown.split(/\r?\n/);
+  const cleanSnippet = sourceSnippet ? stripInlineMarkdown(sourceSnippet) : "";
+
+  if (typeof anchorEndLine === "number" && anchorEndLine >= 0 && anchorEndLine < lines.length) {
+    if (!cleanSnippet) {
+      return { targetLine: anchorEndLine, anchoredToPassage: true };
+    }
+    const matches = (hay: string): boolean =>
+      hay.length > 0 &&
+      (hay === cleanSnippet ||
+        hay.includes(cleanSnippet) ||
+        (cleanSnippet.includes(hay) && hay.length >= 8));
+    const anchorBlock = stripInlineMarkdown(extractPrecedingParagraph(markdown, anchorEndLine));
+    const anchorLineText = stripInlineMarkdown(lines[anchorEndLine]);
+    if (matches(anchorBlock) || matches(anchorLineText)) {
+      return { targetLine: anchorEndLine, anchoredToPassage: true };
+    }
+  }
+
+  if (sourceSnippet) {
+    const snippetLine = findInsertLineAfterSnippet(markdown, sourceSnippet);
+    if (snippetLine !== null) {
+      return { targetLine: snippetLine, anchoredToPassage: true };
+    }
+  }
+
+  return { targetLine: fallbackCursorLine, anchoredToPassage: false };
 }
 
 /** Scans lines lazily (e.g. CM6 `doc.iterLines()`) and returns true on the first non-fenced `[!margin]` callout. */
