@@ -1,71 +1,103 @@
-/* ═══════════════════════════════════════════════════════════════════════════
-   Marginalia Recall v4.5 — Refero Claude Warm Editorial Design System
-   Palette: Bone Parchment (#f8f8f6) · Paper White (#ffffff) · Soft Stone (#efeeeb)
-            Chalk Rule (#e7e6e1) · Carbon Ink (#121212) · Decorative Clay (#d97757)
-   Architecture: Single unified stylesheet, zero stacked legacy layers,
-                 Obsidian app.css button/input resets scoped under body.mr-plugin.
-   ═══════════════════════════════════════════════════════════════════════════ */
+/* ============================================================================
+   Marginalia Recall — Refero Claude Warm Parchment Design System
+   Warm parchment printed artifact: ink on bone paper, clay as the only
+   chromatic breath.
+   Canvas (#f8f8f6) · Paper (#ffffff) · Soft Stone (#efeeeb) · Chalk (#e7e6e1)
+   Carbon Ink (#121212) · Graphite (#373734) · Ashen (#7b7974) · Clay (#d97757)
+   Vietnamese-first typography (100% Latin Extended Additional coverage, zero
+   broken serif fallbacks) · Obsidian button/input reset immunity · Container
+   query narrow-sidebar layout · Full Dark Mode parity · Reduced-motion safe
+   ============================================================================ */
 
-/* 1. Design Tokens — Light (Refero Claude) & Dark (Warm Charcoal) */
+/* 1. Design Tokens — Light (Refero Claude) & Dark (Warm Charcoal Parchment) */
 body.mr-plugin {
-  --mr-font-sans: "Anthropic Sans", var(--font-interface, "Inter", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
-  --mr-font-serif: "Anthropic Serif", "Source Serif 4", Cambria, "Times New Roman", "Noto Serif", Georgia, serif;
-
+  /* Palette — exact Refero Claude tokens */
   --mr-canvas: #f8f8f6;
   --mr-card: #ffffff;
   --mr-surface: #efeeeb;
   --mr-surface-hover: rgba(18, 18, 18, 0.045);
-  --mr-ink-tint: rgba(18, 18, 18, 0.06);
-
+  --mr-chalk: #e7e6e1;
   --mr-rule: #e7e6e1;
-  --mr-border-hover: #c9c7bf;
+  --mr-border: #e7e6e1;
   --mr-mist: #b7b7b5;
+  --mr-border-strong: #c8c6c0;
+  --mr-pebble: #8f8d85;
 
   --mr-ink: #121212;
   --mr-ink-soft: #373734;
+  --mr-ashen: #5c5a55;
   --mr-muted: #7b7974;
-  --mr-subtle: #9c9a92;
+  --mr-subtle: #8f8d85;
+  --mr-ink-tint: rgba(18, 18, 18, 0.06);
 
-  /* Single decorative chromatic accent — never a button fill */
+  /* Single decorative chromatic accent — never a primary CTA fill */
   --mr-clay: #d97757;
-  --mr-clay-strong: #b25a3a;
+  --mr-clay-strong: #b6593a;
   --mr-clay-soft: #f6ebe5;
-  --mr-clay-border: #e8c7b9;
+  --mr-clay-border: #e6c3b4;
 
-  /* Primary CTA stays dark-on-light (light-on-dark in dark mode) */
+  /* Primary actions — Carbon Ink on Bone Parchment */
   --mr-cta-bg: #121212;
-  --mr-cta-hover: #2d2c29;
+  --mr-cta-hover: #2b2b28;
   --mr-cta-fg: #f8f8f6;
   --mr-cta-kbd-bg: rgba(248, 248, 246, 0.14);
   --mr-cta-kbd-border: rgba(248, 248, 246, 0.28);
 
-  /* Restrained warm feedback tokens */
-  --mr-warn: #8a5a1c;
-  --mr-warn-soft: #f6efe3;
-  --mr-warn-border: #e0cfb4;
+  /* Restrained editorial feedback (earthy, paper-compatible) */
+  --mr-warn: #8c5418;
+  --mr-warn-soft: #f7efe2;
+  --mr-warn-border: #e1cca9;
 
-  --mr-success: #2f684e;
-  --mr-success-soft: #edf3ef;
-  --mr-success-border: #c5dbc9;
+  --mr-success: #2f664b;
+  --mr-success-soft: #edf4ef;
+  --mr-success-border: #c2dac9;
 
-  --mr-danger: #a3402f;
-  --mr-danger-soft: #f9ece8;
-  --mr-danger-border: #e8c5bb;
+  --mr-danger: #a63b2a;
+  --mr-danger-soft: #faeae6;
+  --mr-danger-border: #e8c2b9;
 
-  /* Geometry */
+  /* Vietnamese-safe local typography stacks (zero remote CDN requests)
+     Lists full-Vietnamese serif fonts ahead of Georgia so 2-tier diacritics
+     (ư, ợ, ế, ẫ) never break on machines without local Google fonts. */
+  --mr-font-serif: "Source Serif 4", "Newsreader", "Lora", "Literata", "Noto Serif",
+    Cambria, "Times New Roman", Georgia, serif;
+  --mr-font-sans: var(
+    --font-interface,
+    "Inter",
+    "Be Vietnam Pro",
+    "IBM Plex Sans",
+    "Segoe UI Variable",
+    "Segoe UI",
+    -apple-system,
+    BlinkMacSystemFont,
+    Roboto,
+    "Noto Sans",
+    sans-serif
+  );
+  --mr-font-mono: var(
+    --font-monospace,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace
+  );
+
+  /* Shape hierarchy (Refero Claude: 6px micro · 8px controls · 16px cards · 24px modals) */
   --mr-r-sm: 6px;
   --mr-r-control: 8px;
   --mr-r-card: 16px;
   --mr-r-modal: 24px;
-  --mr-r-pill: 999px;
 
-  /* Restrained elevation */
-  --mr-shadow-card: 0 2px 12px rgba(18, 18, 18, 0.045);
-  --mr-shadow-modal: 0 8px 32px rgba(18, 18, 18, 0.10);
-  --mr-shadow-float: 0 8px 24px rgba(18, 18, 18, 0.12);
+  /* Elevation — flat paper by default, whisper-soft shadow on hover/float */
+  --mr-shadow-card: 0 1px 4px rgba(18, 18, 18, 0.04);
+  --mr-shadow-float: 0 6px 20px rgba(18, 18, 18, 0.08);
+  --mr-shadow-hud: 0 4px 16px rgba(18, 18, 18, 0.07);
+  --mr-focus-ring: 0 0 0 2px var(--mr-card), 0 0 0 4px rgba(18, 18, 18, 0.24);
 
-  /* Motion (GPU-only) */
+  /* Motion (GPU-only properties) */
   --mr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --mr-ease-spring: cubic-bezier(0.34, 1.38, 0.64, 1);
   --mr-t-fast: 150ms;
   --mr-t-med: 220ms;
   --mr-t-flip: 420ms;
@@ -74,48 +106,53 @@ body.mr-plugin {
 body.mr-plugin.theme-dark {
   --mr-canvas: #191816;
   --mr-card: #22211e;
-  --mr-surface: #2b2a26;
-  --mr-surface-hover: rgba(244, 242, 236, 0.065);
-  --mr-ink-tint: rgba(244, 242, 236, 0.09);
+  --mr-surface: #2c2a26;
+  --mr-surface-hover: rgba(236, 234, 228, 0.07);
+  --mr-chalk: #35332e;
+  --mr-rule: #35332e;
+  --mr-border: #35332e;
+  --mr-mist: #524f48;
+  --mr-border-strong: #524f48;
+  --mr-pebble: #7d7a72;
 
-  --mr-rule: #34322d;
-  --mr-border-hover: #524f47;
-  --mr-mist: #66635a;
+  --mr-ink: #eceae4;
+  --mr-ink-soft: #c9c6bd;
+  --mr-ashen: #a3a097;
+  --mr-muted: #a3a097;
+  --mr-subtle: #7d7a72;
+  --mr-ink-tint: rgba(236, 234, 228, 0.09);
 
-  --mr-ink: #f4f2ec;
-  --mr-ink-soft: #cbc8bf;
-  --mr-muted: #9a978e;
-  --mr-subtle: #75726a;
+  --mr-clay: #e58a6c;
+  --mr-clay-strong: #f0a489;
+  --mr-clay-soft: rgba(229, 138, 108, 0.14);
+  --mr-clay-border: rgba(229, 138, 108, 0.40);
 
-  --mr-clay: #e08c6e;
-  --mr-clay-strong: #eb9d81;
-  --mr-clay-soft: rgba(224, 140, 110, 0.14);
-  --mr-clay-border: rgba(224, 140, 110, 0.40);
-
-  --mr-cta-bg: #f4f2ec;
+  --mr-cta-bg: #eceae4;
   --mr-cta-hover: #ffffff;
   --mr-cta-fg: #191816;
-  --mr-cta-kbd-bg: rgba(25, 24, 22, 0.14);
-  --mr-cta-kbd-border: rgba(25, 24, 22, 0.28);
+  --mr-cta-kbd-bg: rgba(25, 24, 22, 0.10);
+  --mr-cta-kbd-border: rgba(25, 24, 22, 0.24);
 
-  --mr-warn: #e0ad68;
-  --mr-warn-soft: rgba(224, 173, 104, 0.13);
-  --mr-warn-border: rgba(224, 173, 104, 0.36);
+  --mr-warn: #e3b574;
+  --mr-warn-soft: rgba(227, 181, 116, 0.13);
+  --mr-warn-border: rgba(227, 181, 116, 0.36);
 
-  --mr-success: #7cc09e;
-  --mr-success-soft: rgba(124, 192, 158, 0.13);
-  --mr-success-border: rgba(124, 192, 158, 0.34);
+  --mr-success: #8ac5a4;
+  --mr-success-soft: rgba(138, 197, 164, 0.13);
+  --mr-success-border: rgba(138, 197, 164, 0.36);
 
-  --mr-danger: #ee8c79;
-  --mr-danger-soft: rgba(238, 140, 121, 0.13);
-  --mr-danger-border: rgba(238, 140, 121, 0.36);
+  --mr-danger: #f0917e;
+  --mr-danger-soft: rgba(240, 145, 126, 0.13);
+  --mr-danger-border: rgba(240, 145, 126, 0.38);
 
-  --mr-shadow-card: 0 4px 18px rgba(0, 0, 0, 0.28);
-  --mr-shadow-modal: 0 12px 40px rgba(0, 0, 0, 0.48);
-  --mr-shadow-float: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --mr-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.20);
+  --mr-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --mr-shadow-hud: 0 6px 20px rgba(0, 0, 0, 0.28);
+  --mr-focus-ring: 0 0 0 2px var(--mr-card), 0 0 0 4px rgba(236, 234, 228, 0.32);
 }
 
-/* Scope Obsidian text variables strictly to plugin surfaces */
+/* Scope Obsidian text vars inside plugin surfaces so native helpers harmonize */
+body.mr-plugin .mr-root,
 body.mr-plugin .mr-sidebar,
 body.mr-plugin .modal.mr-modal-shell,
 body.mr-plugin .mr-fog-hud,
@@ -141,215 +178,261 @@ body.mr-plugin .callout[data-callout="margin"] {
 }
 
 @keyframes mr-note-land {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(-6px);
+    transform: translateY(-6px) scale(0.99);
   }
-  100% {
+  to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes mr-clay-flash {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes mr-anchor-flash-fade {
   0% {
-    opacity: 0.9;
+    background-color: var(--mr-clay-soft);
   }
   100% {
-    opacity: 0;
+    background-color: transparent;
   }
 }
 
-@keyframes mr-modal-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes mr-pill-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-/* 3. Obsidian Native Button & Input Hard Reset (beats app.css button:not(.clickable-icon)) */
+/* 3. Scoped Resets — Immune to Obsidian core button/input shadows & bevels */
 body.mr-plugin .mr-sidebar,
 body.mr-plugin .mr-sidebar *,
 body.mr-plugin .modal.mr-modal-shell,
 body.mr-plugin .modal.mr-modal-shell *,
 body.mr-plugin .mr-fog-hud,
 body.mr-plugin .mr-fog-hud *,
+body.mr-plugin .mr-settings-tab,
+body.mr-plugin .mr-settings-tab *,
 body.mr-plugin button.mr-selection-pill {
   box-sizing: border-box;
 }
 
-body.mr-plugin .mr-sidebar button:where(:not(.clickable-icon)),
-body.mr-plugin .modal.mr-modal-shell button:where(:not(.modal-close-button):not(.clickable-icon)),
-body.mr-plugin .mr-fog-hud button:where(:not(.clickable-icon)),
+body.mr-plugin .mr-sidebar,
+body.mr-plugin .modal.mr-modal-shell .mr-modal {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+  font-kerning: normal;
+  font-feature-settings: "kern" 1, "liga" 1;
+}
+
+/* Neutralize Obsidian's default `button { background-color: var(--interactive-normal);
+   box-shadow: var(--input-shadow); height: var(--input-height); }` across all plugin UI */
+body.mr-plugin .mr-sidebar button,
+body.mr-plugin .modal.mr-modal-shell button,
+body.mr-plugin .mr-fog-hud button,
 body.mr-plugin button.mr-selection-pill {
   appearance: none;
   -webkit-appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  width: auto;
-  height: auto;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: var(--mr-r-control);
   background: transparent;
   background-color: transparent;
-  background-image: none;
+  border: 1px solid transparent;
   box-shadow: none;
-  color: inherit;
+  height: auto;
+  min-height: 0;
+  width: auto;
+  margin: 0;
+  padding: 0;
   font-family: var(--mr-font-sans);
-  font-size: 13px;
   font-weight: 500;
-  line-height: 1.3;
   letter-spacing: 0;
-  text-decoration: none;
+  text-transform: none;
+  line-height: 1.35;
+  color: inherit;
   cursor: pointer;
-  transition:
-    background-color var(--mr-t-fast) var(--mr-ease),
-    border-color var(--mr-t-fast) var(--mr-ease),
-    color var(--mr-t-fast) var(--mr-ease),
-    box-shadow var(--mr-t-fast) var(--mr-ease),
-    opacity var(--mr-t-fast) var(--mr-ease),
-    transform var(--mr-t-fast) var(--mr-ease);
 }
 
-body.mr-plugin .mr-sidebar button:where(:not(.clickable-icon)):hover,
-body.mr-plugin .modal.mr-modal-shell button:where(:not(.modal-close-button):not(.clickable-icon)):hover,
-body.mr-plugin .mr-fog-hud button:where(:not(.clickable-icon)):hover {
+body.mr-plugin .mr-sidebar button:hover,
+body.mr-plugin .mr-sidebar button:active,
+body.mr-plugin .modal.mr-modal-shell button:hover,
+body.mr-plugin .modal.mr-modal-shell button:active,
+body.mr-plugin .mr-fog-hud button:hover,
+body.mr-plugin .mr-fog-hud button:active,
+body.mr-plugin button.mr-selection-pill:hover,
+body.mr-plugin button.mr-selection-pill:active {
   box-shadow: none;
-  background-color: transparent;
 }
 
 body.mr-plugin .mr-sidebar button:disabled,
-body.mr-plugin .modal.mr-modal-shell button:not(.modal-close-button):disabled {
-  opacity: 0.45;
+body.mr-plugin .modal.mr-modal-shell button:disabled {
+  opacity: 0.48;
   cursor: not-allowed;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
-body.mr-plugin .mr-sidebar input[type="text"],
-body.mr-plugin .mr-sidebar input[type="search"],
+/* Neutralize Obsidian's input shadows inside plugin surfaces */
+body.mr-plugin .mr-sidebar input,
 body.mr-plugin .mr-sidebar textarea,
-body.mr-plugin .modal.mr-modal-shell input[type="text"],
-body.mr-plugin .modal.mr-modal-shell input[type="number"],
+body.mr-plugin .modal.mr-modal-shell input,
 body.mr-plugin .modal.mr-modal-shell textarea {
-  appearance: none;
-  -webkit-appearance: none;
   box-shadow: none;
+  background-image: none;
   font-family: var(--mr-font-sans);
-  color: var(--mr-ink);
-  background: var(--mr-card);
-  border: 1px solid var(--mr-rule);
-  border-radius: var(--mr-r-control);
-  transition:
-    border-color var(--mr-t-fast) var(--mr-ease),
-    background-color var(--mr-t-fast) var(--mr-ease);
+  letter-spacing: 0;
 }
 
-body.mr-plugin .mr-sidebar input:focus,
-body.mr-plugin .mr-sidebar textarea:focus,
-body.mr-plugin .modal.mr-modal-shell input:focus,
-body.mr-plugin .modal.mr-modal-shell textarea:focus {
-  outline: none;
-  box-shadow: none;
-  border-color: var(--mr-ink);
-}
-
-body.mr-plugin .mr-sidebar input::placeholder,
-body.mr-plugin .mr-sidebar textarea::placeholder,
-body.mr-plugin .modal.mr-modal-shell input::placeholder,
-body.mr-plugin .modal.mr-modal-shell textarea::placeholder {
-  color: var(--mr-subtle);
-}
-
-/* Shared Utilities */
-.mr-hidden {
-  display: none !important;
-}
-
-.mr-btn-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  line-height: 0;
-}
-
-.mr-btn-icon svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-}
-
-.mr-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 5px;
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-surface);
-  color: var(--mr-muted);
-  font-family: var(--mr-font-sans);
-  font-size: 10.5px;
-  font-weight: 500;
-  line-height: 1;
-}
-
-.mr-kbd.is-on-accent {
-  border-color: var(--mr-cta-kbd-border);
-  background: var(--mr-cta-kbd-bg);
-  color: var(--mr-cta-fg);
-}
-
-.mr-kbd-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--mr-muted);
-}
-
-/* WCAG 2.2 AA Focus Rings */
+/* Unified focus-visible ring across all interactive plugin controls */
 body.mr-plugin .mr-sidebar button:focus-visible,
 body.mr-plugin .modal.mr-modal-shell button:focus-visible,
 body.mr-plugin .mr-fog-hud button:focus-visible,
 body.mr-plugin button.mr-selection-pill:focus-visible,
 body.mr-plugin .mr-timeline-card:focus-visible,
-body.mr-plugin .mr-passage-quote[role="button"]:focus-visible {
+body.mr-plugin .mr-digest-item:focus-visible,
+body.mr-plugin .mr-passage-quote:focus-visible,
+body.mr-plugin .mr-digest-body:focus-visible {
   outline: 2px solid var(--mr-clay);
   outline-offset: 2px;
 }
 
-/* 4. Shared Button System (Flat Editorial: Ink Primary · Hairline Secondary · Quiet Ghost) */
+.mr-hidden {
+  display: none !important;
+}
+
+.mr-reveal-anim {
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
+}
+
+/* 4. Shared Editorial Typography (Vietnamese-safe vertical headroom) */
+body.mr-plugin .mr-editorial-title,
+body.mr-plugin .mr-compact-title {
+  font-family: var(--mr-font-serif);
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--mr-ink);
+  margin: 0;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+body.mr-plugin .mr-editorial-title {
+  font-size: 26px;
+}
+
+body.mr-plugin .mr-compact-title {
+  font-size: 22px;
+}
+
+body.mr-plugin .mr-section-title {
+  font-family: var(--mr-font-sans);
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.4;
+  color: var(--mr-muted);
+  margin: 14px 0 8px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+body.mr-plugin .mr-kicker-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-kicker-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-kicker-icon svg,
+body.mr-plugin .mr-btn-icon svg,
+body.mr-plugin .mr-search-icon svg,
+body.mr-plugin .mr-compact-mark svg,
+body.mr-plugin .mr-empty-icon svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 1.75;
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-kicker-text {
+  font-family: var(--mr-font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--mr-muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+body.mr-plugin .mr-editorial-sub {
+  font-family: var(--mr-font-sans);
+  font-size: 13.5px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: var(--mr-muted);
+  margin: 6px 0 0;
+  max-width: 58ch;
+}
+
+body.mr-plugin .mr-note-meta,
+body.mr-plugin .mr-word-counter {
+  font-family: var(--mr-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-word-counter.is-warn {
+  color: var(--mr-warn);
+  font-weight: 560;
+}
+
+body.mr-plugin .mr-btn-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* 5. Buttons, Badges & Keycaps (Flat Paper & Carbon Ink CTA) */
 body.mr-plugin .mr-sidebar button.mr-btn,
 body.mr-plugin .modal.mr-modal-shell button.mr-btn {
-  min-height: 36px;
-  padding: 0 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 18px;
   border-radius: var(--mr-r-control);
-  font-size: 13.5px;
-  font-weight: 540;
+  border: 1px solid transparent;
+  font-family: var(--mr-font-sans);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
   white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease),
+    transform var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-btn:active:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn:active:not(:disabled) {
+  transform: scale(0.985);
 }
 
 body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-primary,
@@ -359,8 +442,8 @@ body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-primary {
   color: var(--mr-cta-fg);
 }
 
-body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-primary:hover,
-body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-primary:hover {
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-primary:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-primary:hover:not(:disabled) {
   background-color: var(--mr-cta-hover);
   border-color: var(--mr-cta-hover);
   color: var(--mr-cta-fg);
@@ -369,12 +452,12 @@ body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-primary:hover {
 body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-secondary,
 body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-secondary {
   background-color: var(--mr-card);
-  border-color: var(--mr-border-hover);
+  border-color: var(--mr-border-strong);
   color: var(--mr-ink);
 }
 
-body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-secondary:hover,
-body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-secondary:hover {
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-secondary:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-secondary:hover:not(:disabled) {
   background-color: var(--mr-surface);
   border-color: var(--mr-mist);
   color: var(--mr-ink);
@@ -384,82 +467,116 @@ body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-ghost,
 body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-ghost {
   background-color: transparent;
   border-color: transparent;
-  color: var(--mr-muted);
+  color: var(--mr-ink-soft);
 }
 
-body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-ghost:hover,
-body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-ghost:hover {
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-ghost:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-ghost:hover:not(:disabled) {
   background-color: var(--mr-surface-hover);
   color: var(--mr-ink);
 }
 
-body.mr-plugin .mr-sidebar button.mr-btn.mr-full-btn {
-  width: 100%;
-  min-height: 38px;
-}
-
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-foggy,
 body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-foggy {
-  background-color: var(--mr-warn-soft);
+  background-color: var(--mr-card);
   border-color: var(--mr-warn-border);
   color: var(--mr-warn);
 }
 
-body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-foggy:hover {
-  border-color: var(--mr-warn);
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-foggy:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-foggy:hover:not(:disabled) {
   background-color: var(--mr-warn-soft);
 }
 
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-clear,
 body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-clear {
-  background-color: var(--mr-success-soft);
+  background-color: var(--mr-card);
   border-color: var(--mr-success-border);
   color: var(--mr-success);
 }
 
-body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-clear:hover {
-  border-color: var(--mr-success);
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-clear:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-clear:hover:not(:disabled) {
   background-color: var(--mr-success-soft);
 }
 
-/* Quiet Mini Buttons & Icon-Only Mini Buttons */
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-danger,
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-danger {
+  background-color: var(--mr-danger-soft);
+  border-color: var(--mr-danger-border);
+  color: var(--mr-danger);
+}
+
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-danger:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-danger:hover:not(:disabled) {
+  background-color: var(--mr-danger);
+  border-color: var(--mr-danger);
+  color: var(--mr-card);
+}
+
+body.mr-plugin .mr-cta-shortcut {
+  opacity: 0.65;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+body.mr-plugin .mr-sidebar button.mr-btn.mr-full-btn,
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-full-btn {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 18px;
+}
+
+/* Quiet hairline mini-buttons (Digest, Synthesize, Rollup, Jump, Use my recall) */
 body.mr-plugin .mr-sidebar button.mr-mini-btn,
 body.mr-plugin .modal.mr-modal-shell button.mr-mini-btn {
-  height: 26px;
-  min-height: 26px;
-  padding: 0 9px;
-  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--mr-r-control);
   border: 1px solid var(--mr-rule);
   background-color: transparent;
   color: var(--mr-ink-soft);
   font-size: 12px;
   font-weight: 500;
+  line-height: 1.3;
   white-space: nowrap;
   flex-shrink: 0;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
 }
 
-body.mr-plugin .mr-sidebar button.mr-mini-btn:hover,
-body.mr-plugin .modal.mr-modal-shell button.mr-mini-btn:hover {
+body.mr-plugin .mr-sidebar button.mr-mini-btn:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-mini-btn:hover:not(:disabled) {
   background-color: var(--mr-surface);
-  border-color: var(--mr-border-hover);
+  border-color: var(--mr-border-strong);
   color: var(--mr-ink);
 }
 
-body.mr-plugin .mr-sidebar button.mr-icon-mini-btn,
-body.mr-plugin .modal.mr-modal-shell button.mr-icon-mini-btn {
+body.mr-plugin .mr-sidebar button.mr-mini-btn.mr-icon-mini-btn,
+body.mr-plugin .modal.mr-modal-shell button.mr-mini-btn.mr-icon-mini-btn {
   width: 28px;
   min-width: 28px;
   height: 28px;
-  min-height: 28px;
   padding: 0;
-  gap: 0;
   border-color: transparent;
-  border-radius: 7px;
   color: var(--mr-muted);
 }
 
-body.mr-plugin .mr-sidebar button.mr-icon-mini-btn:hover,
-body.mr-plugin .modal.mr-modal-shell button.mr-icon-mini-btn:hover {
+body.mr-plugin .mr-sidebar button.mr-mini-btn.mr-icon-mini-btn:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-mini-btn.mr-icon-mini-btn:hover:not(:disabled) {
   background-color: var(--mr-surface-hover);
-  border-color: var(--mr-rule);
+  border-color: transparent;
   color: var(--mr-ink);
 }
 
@@ -467,119 +584,292 @@ body.mr-plugin .mr-sidebar button.mr-icon-mini-btn svg,
 body.mr-plugin .modal.mr-modal-shell button.mr-icon-mini-btn svg {
   width: 14px;
   height: 14px;
-  flex-shrink: 0;
 }
 
+/* Help (?) button */
 body.mr-plugin .mr-sidebar button.mr-help-btn,
 body.mr-plugin .modal.mr-modal-shell button.mr-help-btn {
-  width: 26px;
-  min-width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--mr-rule);
-  border-radius: 7px;
-  color: var(--mr-muted);
-  font-size: 12px;
-  font-weight: 540;
-}
-
-body.mr-plugin .mr-sidebar button.mr-help-btn:hover,
-body.mr-plugin .modal.mr-modal-shell button.mr-help-btn:hover {
-  background-color: var(--mr-surface-hover);
-  border-color: var(--mr-border-hover);
-  color: var(--mr-ink);
-}
-
-/* Badges & Kickers (Quiet Sentence-Case Editorial) */
-.mr-kicker-text {
-  font-family: var(--mr-font-sans);
-  font-size: 12px;
-  font-weight: 540;
-  letter-spacing: 0;
-  color: var(--mr-muted);
-}
-
-.mr-badge {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: var(--mr-r-pill);
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: var(--mr-r-control);
   border: 1px solid var(--mr-rule);
-  background: var(--mr-surface);
+  background-color: transparent;
   color: var(--mr-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-help-btn:hover,
+body.mr-plugin .mr-sidebar button.mr-help-btn[aria-expanded="true"],
+body.mr-plugin .modal.mr-modal-shell button.mr-help-btn:hover,
+body.mr-plugin .modal.mr-modal-shell button.mr-help-btn[aria-expanded="true"] {
+  background-color: var(--mr-surface);
+  border-color: var(--mr-border-strong);
+  color: var(--mr-ink);
+}
+
+/* Flat keycaps */
+body.mr-plugin .mr-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 1px 5px;
+  border-radius: var(--mr-r-sm);
+  border: 1px solid var(--mr-rule);
+  background-color: var(--mr-card);
+  color: var(--mr-ink-soft);
+  font-family: var(--mr-font-mono);
   font-size: 11px;
-  font-weight: 520;
-  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+body.mr-plugin .mr-kbd.is-on-accent {
+  background-color: var(--mr-cta-kbd-bg);
+  border-color: var(--mr-cta-kbd-border);
+  color: var(--mr-cta-fg);
+}
+
+body.mr-plugin .mr-kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--mr-muted);
+}
+
+/* Quiet status pills & badges (safe vertical padding for Vietnamese diacritics) */
+body.mr-plugin .mr-badge,
+body.mr-plugin .mr-source-pill,
+body.mr-plugin .mr-sym-badge,
+body.mr-plugin .mr-anki-chip,
+body.mr-plugin .mr-quiz-status,
+body.mr-plugin .mr-callout-anki-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: var(--mr-r-sm);
+  border: 1px solid var(--mr-rule);
+  background-color: var(--mr-surface);
+  color: var(--mr-ink-soft);
+  font-family: var(--mr-font-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.3;
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.mr-badge.is-temporary {
-  background: transparent;
+body.mr-plugin .mr-badge.is-temporary {
+  background-color: transparent;
   border-style: dashed;
-  border-color: var(--mr-border-hover);
+  border-color: var(--mr-border-strong);
   color: var(--mr-muted);
-  opacity: 0.85;
 }
 
-.mr-section-title {
-  font-family: var(--mr-font-sans);
-  font-size: 12px;
+body.mr-plugin .mr-badge.is-unanchored {
+  background-color: var(--mr-warn-soft);
+  border-color: var(--mr-warn-border);
+  color: var(--mr-warn);
+}
+
+body.mr-plugin .mr-sym-badge {
+  min-width: 24px;
+  padding: 2px 7px;
+  background-color: var(--mr-clay-soft);
+  border-color: var(--mr-clay-border);
+  color: var(--mr-clay-strong);
   font-weight: 560;
+}
+
+body.mr-plugin .mr-anki-chip,
+body.mr-plugin .mr-callout-anki-badge {
+  background-color: var(--mr-success-soft);
+  border-color: var(--mr-success-border);
+  color: var(--mr-success);
+  padding: 2px 6px;
+}
+
+body.mr-plugin .mr-anki-chip .mr-btn-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+body.mr-plugin .mr-quiz-status {
+  background-color: var(--mr-surface);
+  border-color: var(--mr-rule);
   color: var(--mr-muted);
-  margin: 8px 0 6px;
 }
 
-.mr-word-counter {
-  font-size: 11.5px;
+body.mr-plugin .mr-quiz-status.is-foggy {
+  background-color: var(--mr-warn-soft);
+  border-color: var(--mr-warn-border);
+  color: var(--mr-warn);
+}
+
+body.mr-plugin .mr-quiz-status.is-clear {
+  background-color: var(--mr-success-soft);
+  border-color: var(--mr-success-border);
+  color: var(--mr-success);
+}
+
+/* 6. Inputs, Textareas, Tabs & Symbol Picker */
+body.mr-plugin .mr-editorial-textarea,
+body.mr-plugin .mr-input-pill,
+body.mr-plugin .mr-search-input {
+  width: 100%;
+  border: 1px solid var(--mr-border-strong);
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-card);
+  color: var(--mr-ink);
+  font-family: var(--mr-font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  transition: border-color var(--mr-t-fast) var(--mr-ease),
+    box-shadow var(--mr-t-fast) var(--mr-ease),
+    background-color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-editorial-textarea {
+  padding: 10px 12px;
+  resize: none;
+  min-height: 68px;
+}
+
+body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea {
+  background-color: var(--mr-canvas);
+}
+
+body.mr-plugin .mr-summary-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+body.mr-plugin .mr-editorial-textarea.is-main-input,
+body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea.is-main-input {
+  min-height: 82px;
+  padding: 10px 12px 24px;
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-chalk);
+}
+
+body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea.is-main-input:hover {
+  border-color: var(--mr-border-strong);
+}
+
+body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea.is-main-input:focus {
+  border-color: var(--mr-ink);
+  background-color: var(--mr-card);
+  box-shadow: 0 0 0 2px var(--mr-ink-tint);
+}
+
+body.mr-plugin .mr-summary-counter {
+  position: absolute;
+  right: 10px;
+  bottom: 7px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--mr-ashen);
   font-variant-numeric: tabular-nums;
-  color: var(--mr-subtle);
-  flex-shrink: 0;
+  pointer-events: none;
+  background-color: transparent;
 }
 
-.mr-word-counter.is-warn {
+body.mr-plugin .mr-summary-counter.is-warn {
   color: var(--mr-warn);
   font-weight: 560;
 }
 
-/* 5. Sidebar Shell, Underline Tabs & Quiet Utility Dock */
-body.mr-plugin .workspace-leaf-content:has(.mr-sidebar) {
-  background-color: var(--mr-canvas);
+body.mr-plugin .mr-editorial-textarea:hover,
+body.mr-plugin .mr-input-pill:hover,
+body.mr-plugin .mr-search-input:hover {
+  border-color: var(--mr-mist);
 }
 
-body.mr-plugin .mr-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+body.mr-plugin .mr-editorial-textarea:focus,
+body.mr-plugin .mr-input-pill:focus,
+body.mr-plugin .mr-search-input:focus {
+  outline: none;
+  border-color: var(--mr-ink);
+  background-color: var(--mr-card);
+  box-shadow: 0 0 0 3px var(--mr-ink-tint);
+}
+
+body.mr-plugin .mr-editorial-textarea::placeholder,
+body.mr-plugin .mr-input-pill::placeholder,
+body.mr-plugin .mr-search-input::placeholder {
+  color: var(--mr-subtle);
+  opacity: 1;
+}
+
+body.mr-plugin .mr-autogrow {
+  overflow-y: hidden;
+}
+
+body.mr-plugin .mr-input-pill {
+  min-height: 36px;
+  padding: 6px 11px;
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+body.mr-plugin .mr-input-pill.mr-loc-compact {
+  flex: 1 1 160px;
+  min-width: 140px;
+  min-height: 34px;
+  padding: 5px 10px;
+  font-size: 13px;
+  background-color: var(--mr-canvas);
+  border-color: var(--mr-rule);
+  color: var(--mr-ink-soft);
+}
+
+body.mr-plugin .mr-input-pill.mr-loc-compact.is-sidebar-loc {
+  flex: 0 0 auto;
   width: 100%;
-  min-width: 0;
-  padding: 12px 16px 28px;
-  background-color: var(--mr-canvas);
-  color: var(--mr-ink);
-  font-family: var(--mr-font-sans);
-  overflow-x: hidden;
-  overflow-y: auto;
 }
 
-/* Underline Segmented Tabs */
-.mr-sidebar .mr-segmented,
-.mr-modal .mr-segmented {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+/* Underline Editorial Tab Bar (compact, left-aligned, hugging label width) */
+body.mr-plugin .mr-sidebar .mr-segmented,
+body.mr-plugin .modal.mr-modal-shell .mr-segmented {
+  display: flex;
+  align-items: stretch;
+  justify-content: flex-start;
   gap: 18px;
   width: 100%;
-  border-bottom: 1px solid var(--mr-rule);
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--mr-chalk);
+  border-radius: 0;
+  background-color: transparent;
 }
 
 body.mr-plugin .mr-sidebar button.mr-seg-btn,
 body.mr-plugin .modal.mr-modal-shell button.mr-seg-btn {
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
   justify-content: flex-start;
-  gap: 7px;
-  min-width: 0;
-  min-height: 36px;
-  padding: 4px 2px 10px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 2px 8px;
   margin-bottom: -1px;
   border: none;
   border-bottom: 2px solid transparent;
@@ -587,374 +877,560 @@ body.mr-plugin .modal.mr-modal-shell button.mr-seg-btn {
   background-color: transparent;
   color: var(--mr-muted);
   font-size: 13.5px;
-  font-weight: 520;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  transition: color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin .mr-sidebar button.mr-seg-btn:hover,
 body.mr-plugin .modal.mr-modal-shell button.mr-seg-btn:hover {
-  background-color: transparent;
   color: var(--mr-ink);
 }
 
 body.mr-plugin .mr-sidebar button.mr-seg-btn[aria-selected="true"],
 body.mr-plugin .modal.mr-modal-shell button.mr-seg-btn[aria-selected="true"] {
-  background-color: transparent;
   color: var(--mr-ink);
-  font-weight: 580;
+  font-weight: 560;
   border-bottom-color: var(--mr-ink);
 }
 
-/* Quiet 4-Column Quick Action Dock (Flat Ghost Strip, Zero Gray Bevels) */
-.mr-quick-bar {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
-  gap: 4px;
-  padding: 2px 0 8px;
-  border-bottom: 1px solid var(--mr-rule);
-}
-
-body.mr-plugin .mr-sidebar button.mr-action-btn {
-  min-height: 30px;
-  padding: 4px 8px;
-  gap: 5px;
-  border-radius: var(--mr-r-control);
-  border-color: transparent;
-  background-color: transparent;
-  color: var(--mr-ink-soft);
-  font-size: 12.5px;
-  font-weight: 520;
-  white-space: nowrap;
-}
-
-body.mr-plugin .mr-sidebar button.mr-action-btn:hover {
-  background-color: var(--mr-surface);
-  color: var(--mr-ink);
-}
-
-body.mr-plugin .mr-sidebar button.mr-action-btn[aria-pressed="true"] {
-  background-color: var(--mr-ink-tint);
-  border-color: var(--mr-rule);
-  color: var(--mr-ink);
-  font-weight: 580;
-}
-
-.mr-tab-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
-}
-
-/* 6. Margin Pad — Active Note Header, Paper Composer Card & Timeline */
-.mr-active-note-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 2px 0 12px;
-  border-bottom: 1px solid var(--mr-rule);
-  min-width: 0;
-}
-
-.mr-active-note-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mr-note-icon {
+body.mr-plugin .mr-sidebar button.mr-seg-btn[aria-selected="true"] .mr-btn-icon {
   color: var(--mr-clay);
 }
 
-.mr-note-icon svg {
-  width: 15px;
-  height: 15px;
-}
-
-.mr-active-note-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-family: var(--mr-font-serif);
-  font-size: 19px;
-  font-weight: 400;
-  line-height: 1.3;
-  color: var(--mr-ink);
-  overflow-wrap: anywhere;
-}
-
-.mr-note-meta {
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--mr-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-/* Elevated Paper Composer Card on Parchment */
-.mr-composer-card {
+/* Symbol Picker — Flat Soft Stone tray with Carbon Ink active chip */
+body.mr-plugin .mr-symbol-bar {
   display: flex;
-  flex-direction: column;
-  gap: 11px;
-  padding: 16px;
-  border-radius: var(--mr-r-card);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+body.mr-plugin .mr-symbol-bar.is-segmented {
+  padding: 3px;
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-surface);
   border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-  transition:
-    border-color var(--mr-t-fast) var(--mr-ease),
-    box-shadow var(--mr-t-fast) var(--mr-ease);
+  width: fit-content;
+  max-width: 100%;
 }
 
-.mr-composer-card:focus-within {
-  border-color: var(--mr-border-hover);
-  box-shadow: var(--mr-shadow-card);
-}
-
-.mr-composer-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mr-composer-head .mr-kicker-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1 1 auto;
-  min-width: 0;
-  font-family: var(--mr-font-serif);
-  font-size: 17px;
-  font-weight: 400;
-  color: var(--mr-ink);
-}
-
-.mr-composer-head .mr-kicker-text::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--mr-clay);
-  flex-shrink: 0;
-}
-
-/* Draft bar & Clear button */
-.mr-draft-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: var(--mr-r-control);
-  background: var(--mr-surface);
-  font-size: 12px;
-  color: var(--mr-muted);
-}
-
-body.mr-plugin .mr-sidebar button.mr-draft-discard,
-body.mr-plugin .modal.mr-modal-shell button.mr-draft-discard {
-  padding: 2px 7px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  color: var(--mr-muted);
-}
-
-body.mr-plugin .mr-sidebar button.mr-draft-discard:hover,
-body.mr-plugin .modal.mr-modal-shell button.mr-draft-discard:hover {
-  background-color: var(--mr-surface-hover);
-  color: var(--mr-ink);
-}
-
-/* Active Passage Card (Pinned/Focused Passage) */
-.mr-passage-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: var(--mr-r-control);
-  border: 1px solid var(--mr-clay-border);
-  border-left: 2.5px solid var(--mr-clay);
-  background: var(--mr-clay-soft);
-  min-width: 0;
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
-}
-
-.mr-passage-card.is-unanchored {
-  border-color: var(--mr-rule);
-  border-left-color: var(--mr-mist);
-  background: var(--mr-surface);
-}
-
-.mr-passage-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mr-passage-head .mr-kicker-text {
-  color: var(--mr-clay-strong);
-  font-size: 11.5px;
-  font-weight: 560;
-}
-
-.mr-passage-card.is-unanchored .mr-passage-head .mr-kicker-text {
-  color: var(--mr-muted);
-}
-
-.mr-passage-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-body.mr-plugin .mr-sidebar button.mr-passage-jump,
-body.mr-plugin .mr-sidebar button.mr-source-chip-clear {
-  height: 22px;
-  padding: 0 6px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  color: var(--mr-muted);
-}
-
-body.mr-plugin .mr-sidebar button.mr-passage-jump:hover,
-body.mr-plugin .mr-sidebar button.mr-source-chip-clear:hover {
-  background-color: var(--mr-surface-hover);
-  color: var(--mr-ink);
-}
-
-.mr-passage-quote {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--mr-ink-soft);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-}
-
-.mr-passage-quote[role="button"] {
-  cursor: pointer;
-}
-
-.mr-source-preview {
-  padding: 8px 10px;
-  border-left: 2px solid var(--mr-border-hover);
-  border-radius: 0 var(--mr-r-control) var(--mr-r-control) 0;
-  background: var(--mr-surface);
-  font-size: 12.5px;
-  line-height: 1.48;
-  color: var(--mr-ink-soft);
-  overflow-wrap: anywhere;
-}
-
-.mr-source-preview.mr-source-preview-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  border-left-color: var(--mr-clay);
-}
-
-.mr-source-preview-text {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  color: var(--mr-ink);
-  overflow-wrap: anywhere;
-}
-
-/* Symbol Picker & Location Row */
-.mr-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.mr-symbol-bar {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  min-width: 0;
+body.mr-plugin .mr-sidebar .mr-symbol-bar.is-compact {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  width: 100%;
 }
 
 body.mr-plugin .mr-sidebar button.mr-symbol-chip,
 body.mr-plugin .modal.mr-modal-shell button.mr-symbol-chip {
-  height: 28px;
-  padding: 0 9px;
-  gap: 4px;
-  border-radius: 7px;
-  border: 1px solid var(--mr-rule);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--mr-r-sm);
+  border: 1px solid transparent;
   background-color: transparent;
   color: var(--mr-ink-soft);
-  font-size: 12px;
-  font-weight: 520;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-symbol-bar.is-compact button.mr-symbol-chip {
+  padding: 4px 6px;
+}
+
+body.mr-plugin .mr-symbol-bar.is-filter button.mr-symbol-chip {
+  background-color: var(--mr-card);
+  border-color: var(--mr-rule);
+  border-radius: var(--mr-r-control);
 }
 
 body.mr-plugin .mr-sidebar button.mr-symbol-chip:hover,
 body.mr-plugin .modal.mr-modal-shell button.mr-symbol-chip:hover {
-  background-color: var(--mr-surface);
-  border-color: var(--mr-border-hover);
+  background-color: var(--mr-surface-hover);
   color: var(--mr-ink);
 }
 
+body.mr-plugin .mr-symbol-bar.is-filter button.mr-symbol-chip:hover {
+  background-color: var(--mr-surface);
+  border-color: var(--mr-border-strong);
+}
+
 body.mr-plugin .mr-sidebar button.mr-symbol-chip[aria-pressed="true"],
-body.mr-plugin .modal.mr-modal-shell button.mr-symbol-chip[aria-pressed="true"] {
+body.mr-plugin .modal.mr-modal-shell button.mr-symbol-chip[aria-pressed="true"],
+body.mr-plugin .mr-symbol-bar.is-filter button.mr-symbol-chip[aria-pressed="true"] {
   background-color: var(--mr-cta-bg);
   border-color: var(--mr-cta-bg);
   color: var(--mr-cta-fg);
+  font-weight: 560;
 }
 
-.mr-symbol-glyph {
-  font-weight: 600;
-  line-height: 1;
+body.mr-plugin .mr-symbol-glyph {
+  font-size: 12.5px;
+  line-height: 1.2;
 }
 
-.mr-symbol-name {
-  font-size: 11.5px;
+body.mr-plugin .mr-symbol-name {
+  font-size: 12px;
+  line-height: 1.3;
 }
 
-body.mr-plugin .mr-sidebar input.mr-input-pill,
-body.mr-plugin .modal.mr-modal-shell input.mr-input-pill {
-  height: 32px;
-  padding: 0 10px;
-  font-size: 13px;
-  background: var(--mr-canvas);
-  border: 1px solid var(--mr-rule);
-  border-radius: var(--mr-r-control);
+/* 7. Sidebar Dock Shell (Container-Query Responsive) */
+body.mr-plugin .workspace-leaf-content:has(.mr-root),
+body.mr-plugin .workspace-leaf-content:has(.mr-sidebar) {
+  background-color: var(--mr-canvas);
+}
+
+body.mr-plugin .mr-root,
+body.mr-plugin .mr-sidebar {
+  container-type: inline-size;
+  container-name: mr-sidebar;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  padding: 12px 14px 28px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink);
+  font-family: var(--mr-font-sans);
+}
+
+/* Grouped Mode Bar: [Focus] [Fog] | [Quiz · N] [Anki · N / ✓] */
+body.mr-plugin .mr-sidebar .mr-quick-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   min-width: 0;
 }
 
-body.mr-plugin .mr-sidebar input.mr-loc-compact,
-body.mr-plugin .modal.mr-modal-shell input.mr-loc-compact {
-  width: 92px;
-  height: 28px;
-  padding: 0 8px;
-  font-size: 12px;
-  margin-left: auto;
+body.mr-plugin .mr-sidebar .mr-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: 0;
 }
 
-/* Composer Flat Fields & Textareas */
-.mr-field-flat {
+body.mr-plugin .mr-sidebar .mr-mode-divider {
+  width: 1px;
+  height: 20px;
+  background-color: var(--mr-chalk);
+  flex-shrink: 0;
+  margin: 0 1px;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-chalk);
+  background-color: var(--mr-card);
+  color: var(--mr-ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease),
+    opacity var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn:hover {
+  background-color: var(--mr-surface);
+  border-color: var(--mr-border-strong);
+  color: var(--mr-ink);
+}
+
+/* Active toggle state (Focus, Fog): Clay soft background + Clay border & icon */
+body.mr-plugin .mr-sidebar button.mr-action-btn[aria-pressed="true"] {
+  background-color: var(--mr-clay-soft);
+  border-color: var(--mr-clay);
+  color: var(--mr-ink);
+  font-weight: 550;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn[aria-pressed="true"] .mr-btn-icon {
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn.is-dimmed {
+  opacity: 0.55;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn.is-dimmed:hover {
+  opacity: 0.85;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn.is-synced {
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn .mr-btn-icon {
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn .mr-btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn .mr-action-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+body.mr-plugin .mr-tab-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
+}
+
+/* 8. Sidebar — Margin Pad Tab */
+body.mr-plugin .mr-sidebar .mr-active-note-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 0 8px;
+  border: none;
+  border-bottom: 1px solid var(--mr-chalk);
+  border-radius: 0;
+  background-color: transparent;
+}
+
+body.mr-plugin .mr-sidebar .mr-active-note-top {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-sidebar .mr-note-icon {
+  color: var(--mr-clay);
+  align-self: center;
+}
+
+body.mr-plugin .mr-sidebar .mr-active-note-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--mr-font-serif);
+  font-size: 16.5px;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--mr-ink);
+  overflow-wrap: break-word;
+}
+
+body.mr-plugin .mr-sidebar .mr-active-note-top .mr-note-meta {
+  font-size: 11.5px;
+  color: var(--mr-ashen);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Compressed Composer Paper Card */
+body.mr-plugin .mr-sidebar .mr-composer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 13px 14px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-chalk);
+  transition: border-color var(--mr-t-med) var(--mr-ease),
+    box-shadow var(--mr-t-med) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar .mr-composer-card:focus-within {
+  border-color: var(--mr-border-strong);
+  box-shadow: var(--mr-shadow-card);
+}
+
+/* Single merged top row: Clay dot · ghost symbols · hairline P1 · Clear · ? */
+body.mr-plugin .mr-sidebar .mr-composer-top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-composer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--mr-clay);
+  opacity: 0.72;
+  flex-shrink: 0;
+  transition: opacity var(--mr-t-fast) var(--mr-ease),
+    box-shadow var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-composer-dot.is-unsaved {
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--mr-clay-soft);
+}
+
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-segmented.is-compact {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip {
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip:hover {
+  background-color: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+/* Highlight ONLY active symbol with Clay soft fill + Clay icon */
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip[aria-pressed="true"] {
+  background-color: var(--mr-clay-soft);
+  border-color: var(--mr-clay-border);
+  color: var(--mr-clay-strong);
+  font-weight: 560;
+  border-radius: var(--mr-r-sm);
+  box-shadow: none;
+}
+
+body.mr-plugin.theme-dark .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip[aria-pressed="true"] {
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc {
+  flex: 0 1 56px;
+  min-width: 38px;
+  max-width: 96px;
+  width: auto;
+  min-height: 24px;
+  padding: 2px 6px;
+  margin-left: auto;
+  border: 1px solid var(--mr-chalk);
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: border-color var(--mr-t-fast) var(--mr-ease),
+    background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc:hover {
+  background-color: var(--mr-surface-hover);
+  border-color: var(--mr-border-strong);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc:focus {
+  border-color: var(--mr-ink);
+  background-color: var(--mr-card);
+  box-shadow: none;
+  color: var(--mr-ink);
+  text-align: left;
+}
+
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-help-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  flex-shrink: 0;
+  border: none;
+  background-color: transparent;
+  border-radius: var(--mr-r-sm);
+  color: var(--mr-ashen);
+  font-size: 12px;
+}
+
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-help-btn:hover,
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-help-btn[aria-expanded="true"] {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-clear-btn {
+  padding: 2px 6px;
+  min-height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--mr-r-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+body.mr-plugin .mr-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Active Passage Inset (flat editorial quote bar — zero inner rounded box) */
+body.mr-plugin .mr-passage-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 2px 0 4px 12px;
+  border-radius: 0;
+  background-color: transparent;
+  border: none;
+  border-left: 2px solid var(--mr-clay);
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
+}
+
+body.mr-plugin .mr-passage-card.is-unanchored {
+  background-color: var(--mr-warn-soft);
+  border-left-color: var(--mr-warn);
+  padding: 8px 10px 8px 12px;
+  border-radius: 0 4px 4px 0;
+}
+
+body.mr-plugin .mr-passage-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.mr-plugin .mr-passage-quote {
+  font-family: var(--mr-font-serif);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--mr-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+body.mr-plugin .mr-passage-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.mr-plugin .mr-composer-card .mr-passage-actions button.mr-passage-jump {
+  min-height: 22px;
+  padding: 1px 0;
+  border: none;
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+body.mr-plugin .mr-composer-card .mr-passage-actions button.mr-passage-jump:hover {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--mr-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+body.mr-plugin .mr-sidebar button.mr-source-chip-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--mr-r-sm);
+  color: var(--mr-muted);
+  font-size: 15px;
+  line-height: 1;
+}
+
+body.mr-plugin .mr-sidebar button.mr-source-chip-clear:hover {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-source-preview {
+  padding: 6px 0 6px 12px;
+  border-left: 2px solid var(--mr-clay-border);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--mr-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Primary & Secondary Field Groups */
+body.mr-plugin .mr-field-flat,
+body.mr-plugin .mr-field-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
 }
 
-.mr-field-flat.has-error .mr-flat-textarea,
-.mr-field-card.has-error {
-  border-color: var(--mr-danger);
+body.mr-plugin .mr-field-flat.is-secondary-field {
+  padding: 12px;
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-surface);
+  border: 1px solid var(--mr-rule);
 }
 
-.mr-field-head {
+body.mr-plugin .mr-field-card {
+  padding: 16px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-rule);
+}
+
+body.mr-plugin .mr-field-card:focus-within {
+  border-color: var(--mr-border-strong);
+}
+
+body.mr-plugin .mr-field-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -962,94 +1438,154 @@ body.mr-plugin .modal.mr-modal-shell input.mr-loc-compact {
   min-width: 0;
 }
 
-.mr-field-label {
-  font-size: 12.5px;
+body.mr-plugin .mr-field-label,
+body.mr-plugin .mr-pad-label {
+  font-family: var(--mr-font-sans);
+  font-size: 13px;
   font-weight: 560;
+  line-height: 1.4;
   color: var(--mr-ink);
 }
 
-.mr-field-label.is-secondary-label {
+body.mr-plugin .mr-field-label.is-secondary-label,
+body.mr-plugin .mr-pad-label.is-secondary-label {
+  font-size: 12.5px;
+  font-weight: 560;
   color: var(--mr-ink-soft);
-  font-weight: 520;
 }
 
-.mr-field-hint {
-  font-size: 11.5px;
+body.mr-plugin .mr-field-hint {
+  font-size: 12px;
+  line-height: 1.45;
   color: var(--mr-muted);
-  margin: -2px 0 2px;
 }
 
-body.mr-plugin .mr-sidebar textarea.mr-editorial-textarea,
-body.mr-plugin .modal.mr-modal-shell textarea.mr-editorial-textarea {
-  width: 100%;
-  min-height: 48px;
+body.mr-plugin .mr-field-flat.has-error .mr-editorial-textarea {
+  border-color: var(--mr-danger-border);
+}
+
+/* Original Summaries Reference (anti-drift for Rollup) */
+body.mr-plugin .mr-rollup-sources {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-card);
   border: 1px solid var(--mr-rule);
-  background: var(--mr-canvas);
-  font-size: 13.5px;
-  line-height: 1.55;
-  resize: none;
+  margin: 2px 0;
 }
 
-body.mr-plugin .mr-sidebar textarea.mr-flat-textarea.is-main-input,
-body.mr-plugin .modal.mr-modal-shell textarea.mr-flat-textarea.is-main-input {
-  min-height: 62px;
-  background: var(--mr-card);
-  border-color: var(--mr-border-hover);
+body.mr-plugin .mr-rollup-sources-head {
+  font-size: 11.5px;
+  font-weight: 560;
+  line-height: 1.35;
+  color: var(--mr-clay-strong);
 }
 
-body.mr-plugin .mr-sidebar textarea.mr-editorial-textarea:focus,
-body.mr-plugin .modal.mr-modal-shell textarea.mr-editorial-textarea:focus {
-  background: var(--mr-card);
-  border-color: var(--mr-ink);
+body.mr-plugin .mr-merge-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 
-/* Progressive "+ More" Drawer & Optional Field Pills */
-.mr-more-context {
+body.mr-plugin .mr-context-tag {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  font-weight: 560;
+  line-height: 1.35;
+  color: var(--mr-ink-soft);
+  background-color: var(--mr-surface);
+  padding: 2px 7px;
+  border-radius: var(--mr-r-sm);
+}
+
+body.mr-plugin .mr-context-text {
+  color: var(--mr-ink-soft);
+  line-height: 1.5;
+  overflow-wrap: break-word;
+}
+
+/* Progressive "+ Context" Disclosure (left-aligned, adjacent hint via proximity) */
+body.mr-plugin .mr-more-context {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding-top: 2px;
-  border-top: 1px solid var(--mr-rule);
+  padding-top: 6px;
+  border-top: 1px solid var(--mr-chalk);
 }
 
 body.mr-plugin .mr-sidebar button.mr-more-toggle,
 body.mr-plugin .modal.mr-modal-shell button.mr-more-toggle {
+  display: inline-flex;
+  align-items: center;
   justify-content: flex-start;
+  gap: 6px;
   width: 100%;
-  min-height: 28px;
-  padding: 4px 6px;
-  border-radius: 7px;
-  color: var(--mr-muted);
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-rule);
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink-soft);
   font-size: 12px;
-  font-weight: 520;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin .mr-sidebar button.mr-more-toggle:hover,
 body.mr-plugin .modal.mr-modal-shell button.mr-more-toggle:hover {
-  background-color: var(--mr-surface-hover);
+  background-color: var(--mr-surface);
+  border-color: var(--mr-border-strong);
   color: var(--mr-ink);
 }
 
-.mr-more-hint {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--mr-subtle);
-  font-weight: 400;
+body.mr-plugin .mr-composer-card button.mr-more-toggle {
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-ink-soft);
+  font-weight: 550;
 }
 
-.mr-more-panel {
+body.mr-plugin .mr-composer-card button.mr-more-toggle:hover {
+  background-color: var(--mr-surface-hover);
+  border-color: transparent;
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-more-hint {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--mr-ashen);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-more-panel {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.mr-more-panel.is-open {
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
+body.mr-plugin .mr-more-panel.is-open {
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
 }
 
-.mr-extra-pills {
+body.mr-plugin .mr-extra-pills {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -1057,1420 +1593,1324 @@ body.mr-plugin .modal.mr-modal-shell button.mr-more-toggle:hover {
 
 body.mr-plugin .mr-sidebar button.mr-extra-pill,
 body.mr-plugin .modal.mr-modal-shell button.mr-extra-pill {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: var(--mr-r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--mr-r-control);
   border: 1px solid var(--mr-rule);
-  background-color: transparent;
-  color: var(--mr-muted);
-  font-size: 11.5px;
+  background-color: var(--mr-card);
+  color: var(--mr-ink-soft);
+  font-size: 12px;
   font-weight: 500;
+  line-height: 1.3;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin .mr-sidebar button.mr-extra-pill:hover,
 body.mr-plugin .modal.mr-modal-shell button.mr-extra-pill:hover {
+  border-color: var(--mr-border-strong);
   background-color: var(--mr-surface);
   color: var(--mr-ink);
 }
 
 body.mr-plugin .mr-sidebar button.mr-extra-pill[aria-pressed="true"],
 body.mr-plugin .modal.mr-modal-shell button.mr-extra-pill[aria-pressed="true"] {
+  border-color: var(--mr-ink);
   background-color: var(--mr-ink-tint);
-  border-color: var(--mr-border-hover);
   color: var(--mr-ink);
   font-weight: 560;
 }
 
-.mr-extras-stack {
+body.mr-plugin .mr-extras-stack {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-/* Rollup Source Cards (Anti-Drift) */
-.mr-rollup-sources {
+/* Draft Bar, Guide Box & Validation Errors */
+body.mr-plugin .mr-draft-bar {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 9px 11px;
-  border-radius: 10px;
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-surface);
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-clay-border);
+  background-color: var(--mr-clay-soft);
+  color: var(--mr-ink-soft);
+  font-size: 12px;
+  font-weight: 500;
 }
 
-.mr-rollup-sources-head {
-  font-size: 11px;
-  font-weight: 560;
+body.mr-plugin .mr-composer-card .mr-draft-bar {
+  padding: 4px 0 6px 10px;
+  border-radius: 0;
+  border: none;
+  border-left: 2px solid var(--mr-clay);
+  border-bottom: 1px solid var(--mr-rule);
+  background-color: transparent;
   color: var(--mr-muted);
 }
 
-.mr-merge-row {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
+body.mr-plugin .mr-sidebar button.mr-draft-discard,
+body.mr-plugin .modal.mr-modal-shell button.mr-draft-discard {
+  padding: 3px 8px;
+  border-radius: var(--mr-r-sm);
+  color: var(--mr-danger);
   font-size: 12px;
-  line-height: 1.45;
-  min-width: 0;
+  font-weight: 560;
 }
 
-/* Validation & Inline Errors */
-.mr-error-summary,
-.mr-inline-error {
+body.mr-plugin .mr-sidebar button.mr-draft-discard:hover,
+body.mr-plugin .modal.mr-modal-shell button.mr-draft-discard:hover {
+  background-color: var(--mr-danger-soft);
+}
+
+body.mr-plugin .mr-guide-box {
+  padding: 14px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-surface);
+  border: 1px solid var(--mr-rule);
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
+}
+
+body.mr-plugin .mr-guide-head {
+  font-family: var(--mr-font-serif);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.32;
+  color: var(--mr-ink);
+  margin-bottom: 10px;
+}
+
+body.mr-plugin .mr-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 14px;
+}
+
+body.mr-plugin .mr-guide-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.48;
+}
+
+body.mr-plugin .mr-guide-lead {
+  font-weight: 560;
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-guide-desc {
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-guide-subhead {
+  font-size: 11px;
+  font-weight: 580;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--mr-ashen);
+  margin: 12px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mr-chalk);
+}
+
+body.mr-plugin .mr-guide-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+body.mr-plugin .mr-guide-shortcut-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+body.mr-plugin .mr-guide-key {
+  font-family: var(--mr-font-mono);
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--mr-ink);
+  white-space: nowrap;
+}
+
+body.mr-plugin .mr-inline-error,
+body.mr-plugin .mr-error-summary {
+  padding: 9px 12px;
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-danger-soft);
+  border: 1px solid var(--mr-danger-border);
+  border-left: 3px solid var(--mr-danger);
+  color: var(--mr-danger);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 8px 11px;
-  border-radius: var(--mr-r-control);
-  border: 1px solid var(--mr-danger-border);
-  background: var(--mr-danger-soft);
-  color: var(--mr-danger);
-  font-size: 12.5px;
-  line-height: 1.45;
 }
 
-.mr-error-link {
-  color: var(--mr-danger);
+body.mr-plugin .mr-error-link {
+  color: inherit;
   text-decoration: underline;
-  font-weight: 540;
+  text-underline-offset: 2px;
 }
 
 body.mr-plugin .mr-sidebar button.mr-override-btn,
 body.mr-plugin .modal.mr-modal-shell button.mr-override-btn {
-  margin-left: auto;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: 6px;
+  min-height: 26px;
+  padding: 3px 9px;
+  border-radius: var(--mr-r-sm);
   border: 1px solid var(--mr-danger-border);
   background-color: var(--mr-card);
   color: var(--mr-danger);
-  font-size: 11.5px;
-  font-weight: 540;
+  font-size: 12px;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-sidebar button.mr-override-btn:hover,
 body.mr-plugin .modal.mr-modal-shell button.mr-override-btn:hover {
-  border-color: var(--mr-danger);
+  background-color: var(--mr-danger-soft);
 }
 
-.mr-inline-hint {
-  font-size: 12px;
-  color: var(--mr-muted);
-  line-height: 1.45;
-}
-
-.mr-pad-kbd-hint {
-  justify-content: center;
-  margin-top: 2px;
-}
-
-/* Kaplan Quick Guide Accordion */
-.mr-guide-box {
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-canvas);
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
-}
-
-.mr-guide-head {
-  font-family: var(--mr-font-serif);
-  font-size: 16px;
-  font-weight: 400;
-  color: var(--mr-ink);
-  margin-bottom: 6px;
-}
-
-.mr-guide-lead {
+body.mr-plugin .mr-inline-hint {
   font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--mr-muted);
-  margin: 0 0 10px;
-}
-
-.mr-guide-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 8px;
-}
-
-.mr-guide-item {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 10px;
+  line-height: 1.45;
+  color: var(--mr-warn);
+  padding: 8px 12px;
   border-radius: var(--mr-r-control);
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-  font-size: 12px;
+  background-color: var(--mr-warn-soft);
+  border: 1px solid var(--mr-warn-border);
 }
 
-.mr-guide-item strong {
-  color: var(--mr-ink);
-  font-weight: 560;
-}
-
-.mr-guide-desc {
-  color: var(--mr-muted);
-  line-height: 1.42;
-}
-
-/* Saved Margins Timeline */
-.mr-saved-margins {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+/* Saved Margins Timeline (Vertical Rail, Hollow Nodes, Chalk Dividers) */
+body.mr-plugin .mr-saved-margins-host {
   min-width: 0;
 }
 
-.mr-saved-head {
+body.mr-plugin .mr-saved-margins {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+body.mr-plugin .mr-saved-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding-top: 4px;
+  padding: 4px 2px 2px;
 }
 
-.mr-saved-head .mr-kicker-text {
+body.mr-plugin .mr-saved-title {
   font-family: var(--mr-font-serif);
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 400;
+  line-height: 1.3;
+  color: var(--mr-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+body.mr-plugin .mr-sidebar button.mr-density-toggle {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--mr-r-sm);
+  border: 1px solid var(--mr-chalk);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-density-toggle:hover {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+  border-color: var(--mr-border-strong);
+}
+
+/* Dynamic Symbol Filter Bar */
+body.mr-plugin .mr-saved-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 4px;
+}
+
+body.mr-plugin .mr-sidebar button.mr-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-chalk);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-filter-pill:hover {
+  background-color: var(--mr-surface);
   color: var(--mr-ink);
 }
 
-.mr-timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
+body.mr-plugin .mr-sidebar button.mr-filter-pill[aria-pressed="true"] {
+  background-color: var(--mr-clay-soft);
+  border-color: var(--mr-clay-border);
+  color: var(--mr-ink);
+  font-weight: 560;
 }
 
-.mr-timeline-card {
+body.mr-plugin .mr-sidebar button.mr-filter-pill[aria-pressed="true"] .mr-sym-glyph {
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-filter-count {
+  font-size: 10.5px;
+  opacity: 0.78;
+}
+
+body.mr-plugin .mr-timeline {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 11px 12px;
-  border-radius: 12px;
-  border: 1px solid transparent;
-  background: transparent;
+  gap: 0;
+  padding-left: 18px;
+}
+
+body.mr-plugin .mr-timeline::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 16px;
+  bottom: 16px;
+  width: 1px;
+  background-color: var(--mr-chalk);
+}
+
+body.mr-plugin .mr-timeline-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 11px 6px 12px 6px;
+  border-radius: 0;
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid var(--mr-chalk);
+  transition: background-color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-timeline-card:last-child {
+  border-bottom: none;
+}
+
+body.mr-plugin .mr-timeline-card.is-collapsed {
   cursor: pointer;
-  min-width: 0;
-  transition:
+  padding: 9px 6px;
+}
+
+body.mr-plugin .mr-timeline-card.is-collapsed:hover {
+  background-color: var(--mr-surface-hover);
+  border-radius: var(--mr-r-sm);
+}
+
+body.mr-plugin .mr-timeline-card::before {
+  content: "";
+  position: absolute;
+  left: -18px;
+  top: 17px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--mr-mist);
+  background-color: var(--mr-canvas);
+  transition: border-color var(--mr-t-fast) var(--mr-ease),
     background-color var(--mr-t-fast) var(--mr-ease),
-    border-color var(--mr-t-fast) var(--mr-ease),
     box-shadow var(--mr-t-fast) var(--mr-ease);
 }
 
-.mr-timeline-card:hover,
-.mr-timeline-card:focus-within {
-  background: var(--mr-card);
-  border-color: var(--mr-rule);
-  box-shadow: var(--mr-shadow-card);
+body.mr-plugin .mr-timeline-card:hover::before,
+body.mr-plugin .mr-timeline-card:focus-within::before,
+body.mr-plugin .mr-timeline-card.is-active-para::before {
+  border-color: var(--mr-clay);
+  background-color: var(--mr-clay);
+  box-shadow: 0 0 0 3px var(--mr-clay-soft);
 }
 
-.mr-timeline-card.is-just-saved {
-  animation: mr-note-land var(--mr-t-med) var(--mr-ease);
+body.mr-plugin .mr-timeline-card.is-just-saved {
+  animation: mr-note-land 280ms var(--mr-ease-spring) both;
 }
 
-.mr-timeline-card.is-just-saved::after {
+body.mr-plugin .mr-timeline-card.is-just-saved::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: var(--mr-r-sm);
   border: 1.5px solid var(--mr-clay);
+  background-color: var(--mr-clay-soft);
   pointer-events: none;
-  animation: mr-clay-flash 1.1s var(--mr-ease) forwards;
+  animation: mr-clay-flash 720ms var(--mr-ease) forwards;
 }
 
-.mr-timeline-head {
+body.mr-plugin .mr-timeline-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mr-title-with-sym {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
-  flex: 1 1 auto;
   min-width: 0;
 }
 
-.mr-sym-badge {
+body.mr-plugin .mr-sidebar button.mr-timeline-tag-btn {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--mr-clay-soft);
-  color: var(--mr-clay-strong);
-  font-size: 11px;
-  font-weight: 600;
+  gap: 5px;
+  padding: 1px 4px 1px 0;
+  min-height: 22px;
+  border: none;
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  cursor: pointer;
+  min-width: 0;
+  transition: color var(--mr-t-fast) var(--mr-ease);
 }
 
-.mr-timeline-tag {
-  font-size: 12.5px;
-  font-weight: 560;
+body.mr-plugin .mr-sidebar button.mr-timeline-tag-btn:hover {
   color: var(--mr-ink);
-  overflow-wrap: anywhere;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
-.mr-item-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+body.mr-plugin .mr-timeline-sym {
+  color: var(--mr-clay);
+  font-size: 12px;
+  line-height: 1;
   flex-shrink: 0;
 }
 
-.mr-anki-chip {
-  font-size: 10.5px;
-  font-weight: 540;
-  padding: 1px 6px;
-  border-radius: var(--mr-r-pill);
-  border: 1px solid var(--mr-success-border);
-  background: var(--mr-success-soft);
-  color: var(--mr-success);
+body.mr-plugin .mr-timeline-tag {
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  color: inherit;
+  overflow-wrap: break-word;
 }
 
-.mr-timeline-cur {
-  font-size: 13.5px;
+body.mr-plugin .mr-unlinked-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--mr-r-sm);
+  background-color: var(--mr-surface);
+  color: var(--mr-ashen);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Hover / focus-within reveal only for Edit / Copy-Anki / Delete */
+body.mr-plugin .mr-timeline-hover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-timeline-card:hover .mr-timeline-hover-actions,
+body.mr-plugin .mr-timeline-card:focus-within .mr-timeline-hover-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.mr-plugin .mr-sidebar .mr-timeline-hover-actions button.mr-icon-mini-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+}
+
+body.mr-plugin .mr-sidebar .mr-timeline-hover-actions button.mr-icon-mini-btn.is-danger:hover {
+  background-color: var(--mr-danger-soft);
+  color: var(--mr-danger);
+}
+
+/* Summary: 14px, weight 560, line-height 1.55, Ink, max-width 62ch, margin 4px 0 8px */
+body.mr-plugin .mr-timeline-cur {
+  font-size: 14px;
+  font-weight: 560;
   line-height: 1.55;
   color: var(--mr-ink);
-  overflow-wrap: anywhere;
+  max-width: 62ch;
+  margin: 4px 0 8px;
+  overflow-wrap: break-word;
 }
 
-.mr-timeline-cum,
-.mr-timeline-ref,
-.mr-timeline-q,
-.mr-digest-example {
+body.mr-plugin .mr-timeline-card.is-collapsed .mr-timeline-cur {
+  margin: 3px 0 4px;
+}
+
+/* Cluster Rollup: Soft Stone banner, 6px radius, 5px 8px padding, 12px, line-height 1.45 */
+body.mr-plugin .mr-timeline-cum {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 5px 8px;
+  border-radius: var(--mr-r-sm);
+  background-color: var(--mr-surface);
+  color: var(--mr-ink-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+body.mr-plugin .mr-rollup-label {
+  font-size: 10.5px;
+  font-weight: 580;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--mr-ashen);
+}
+
+/* Secondary fields: 1.5px Chalk left border, padding-left 10px, gap 5px, 12.5px, line-height 1.5 */
+body.mr-plugin .mr-timeline-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--mr-chalk);
+  margin-top: 2px;
+}
+
+body.mr-plugin .mr-timeline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--mr-ashen);
+  overflow-wrap: break-word;
+}
+
+body.mr-plugin .mr-timeline-field.is-takeaway .mr-field-v {
+  font-style: italic;
+  color: var(--mr-ink-soft);
+}
+
+body.mr-plugin .mr-timeline-field.is-question .mr-field-v {
+  color: var(--mr-ink-soft);
+}
+
+body.mr-plugin .mr-field-k {
+  font-size: 11px;
+  font-weight: 580;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  color: var(--mr-pebble);
+}
+
+body.mr-plugin.theme-dark .mr-field-k {
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-field-k.is-clay,
+body.mr-plugin.theme-dark .mr-field-k.is-clay {
+  color: var(--mr-clay);
+}
+
+/* Compact indicators */
+body.mr-plugin .mr-compact-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-compact-tag.is-clay {
+  color: var(--mr-clay);
+  font-weight: 560;
+}
+
+body.mr-plugin .mr-compact-sep {
+  opacity: 0.55;
+}
+
+/* Legacy digest/quiz secondary classes kept consistent */
+body.mr-plugin .mr-digest-example,
+body.mr-plugin .mr-timeline-ref,
+body.mr-plugin .mr-timeline-q {
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--mr-ink-soft);
-  overflow-wrap: anywhere;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--mr-chalk);
 }
 
-.mr-timeline-cum {
-  padding-left: 9px;
-  border-left: 2px solid var(--mr-clay-border);
-  color: var(--mr-muted);
+body.mr-plugin .mr-timeline-ref {
+  font-style: italic;
 }
 
-/* 7. Library — Search, Paper Book Cards & Flat Hairline Chapter Rows */
-.mr-search-wrap {
+body.mr-plugin .mr-timeline-q {
+  border-left-color: var(--mr-clay-border);
+}
+
+/* 9. Sidebar — Library View (Flat Paper Book Cards + Hairline Accordions) */
+body.mr-plugin .mr-search-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  width: 100%;
 }
 
-.mr-search-icon {
+body.mr-plugin .mr-search-icon {
   position: absolute;
-  left: 11px;
+  left: 12px;
   color: var(--mr-subtle);
-  pointer-events: none;
   display: inline-flex;
-}
-
-.mr-search-icon svg {
-  width: 14px;
-  height: 14px;
+  pointer-events: none;
 }
 
 body.mr-plugin .mr-sidebar input.mr-search-input {
-  width: 100%;
-  height: 36px;
-  padding: 0 12px 0 33px;
-  border-radius: 10px;
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-  font-size: 13px;
+  min-height: 38px;
+  padding: 7px 12px 7px 36px;
+  border: 1px solid var(--mr-border-strong);
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-card);
+  color: var(--mr-ink);
+  font-size: 13.5px;
+  line-height: 1.4;
 }
 
-.mr-library-results {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
+body.mr-plugin .mr-sidebar input.mr-search-input:focus {
+  border-color: var(--mr-ink);
+  box-shadow: 0 0 0 3px var(--mr-ink-tint);
 }
 
-.mr-book-card {
+body.mr-plugin .mr-library-results {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 18px 12px;
-  margin-bottom: 10px;
-  border-radius: var(--mr-r-card);
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
   min-width: 0;
-  transition:
-    border-color var(--mr-t-fast) var(--mr-ease),
+}
+
+body.mr-plugin .mr-library-results > .mr-section-title:first-child {
+  margin-top: 2px;
+}
+
+/* Book Card — Paper White on Bone Parchment, 16px radius, 1px hairline */
+body.mr-plugin .mr-book-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 14px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-rule);
+  transition: border-color var(--mr-t-fast) var(--mr-ease),
     box-shadow var(--mr-t-fast) var(--mr-ease);
 }
 
-.mr-book-card:hover {
-  border-color: var(--mr-border-hover);
+body.mr-plugin .mr-book-card:hover {
+  border-color: var(--mr-border-strong);
   box-shadow: var(--mr-shadow-card);
 }
 
-.mr-book-title-row {
+body.mr-plugin .mr-book-title-row {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
   flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
   min-width: 0;
 }
 
 body.mr-plugin .mr-sidebar button.mr-book-title-btn {
-  flex: 1 1 140px;
-  min-width: 0;
+  display: inline-flex;
+  align-items: flex-start;
   justify-content: flex-start;
-  text-align: left;
-  gap: 8px;
+  gap: 9px;
+  flex: 1 1 170px;
+  min-width: 0;
   padding: 2px 0;
   border: none;
   background-color: transparent;
-  font-family: var(--mr-font-serif);
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 1.3;
   color: var(--mr-ink);
+  font-family: var(--mr-font-serif);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.32;
+  text-align: left;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 body.mr-plugin .mr-sidebar button.mr-book-title-btn:hover {
-  background-color: transparent;
-  color: var(--mr-clay-strong);
+  color: var(--mr-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--mr-mist);
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
 }
 
-body.mr-plugin .mr-sidebar button.mr-book-title-btn svg {
-  width: 15px;
-  height: 15px;
+body.mr-plugin .mr-sidebar button.mr-book-title-btn .mr-btn-icon {
+  margin-top: 5px;
   color: var(--mr-clay);
 }
 
-.mr-book-card-actions {
+body.mr-plugin .mr-sidebar button.mr-book-title-btn svg {
+  width: 17px;
+  height: 17px;
+}
+
+body.mr-plugin .mr-book-card-actions {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
 }
 
-.mr-book-stats {
+body.mr-plugin .mr-book-stats {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 6px 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 10px;
   font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
   color: var(--mr-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.mr-anki-stat {
+body.mr-plugin .mr-anki-stat {
   color: var(--mr-success);
-  font-weight: 520;
+  font-weight: 500;
 }
 
-.mr-progress-track {
-  width: 100%;
-  height: 2.5px;
-  border-radius: var(--mr-r-pill);
-  background: var(--mr-rule);
+body.mr-plugin .mr-progress-track {
+  height: 3px;
+  border-radius: var(--mr-r-sm);
+  background-color: var(--mr-surface);
   overflow: hidden;
 }
 
-.mr-progress-fill {
+body.mr-plugin .mr-progress-fill {
   height: 100%;
-  border-radius: var(--mr-r-pill);
-  background: var(--mr-ink);
+  background-color: var(--mr-ink);
+  border-radius: inherit;
   transition: width 260ms var(--mr-ease);
 }
 
-.mr-book-thesis {
-  margin: 2px 0;
-  padding: 6px 0 6px 12px;
-  border-left: 2px solid var(--mr-clay);
+body.mr-plugin .mr-book-thesis {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--mr-clay-border);
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
   color: var(--mr-ink-soft);
-  overflow-wrap: anywhere;
 }
 
-/* Flat Hairline Chapter Accordion (Zero Nested Boxes) */
-.mr-chapter-accordion {
+/* Chapter Accordion — Refero Flat Hairline Rows (Two levels, never three!) */
+body.mr-plugin .mr-chapter-accordion {
   display: flex;
   flex-direction: column;
   margin-top: 2px;
 }
 
-.mr-chapter-item {
+body.mr-plugin .mr-chapter-item {
   border-top: 1px solid var(--mr-rule);
-  background: transparent;
-  padding: 3px 0;
-  min-width: 0;
+  background-color: transparent;
+  border-radius: 0;
 }
 
-.mr-chapter-header {
+body.mr-plugin .mr-chapter-header {
   display: flex;
   align-items: center;
   gap: 8px;
+  padding: 6px 0;
   min-width: 0;
 }
 
 body.mr-plugin .mr-sidebar button.mr-chapter-toggle {
   flex: 1 1 auto;
   min-width: 0;
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
-  text-align: left;
-  gap: 7px;
+  gap: 8px;
   min-height: 32px;
-  padding: 5px 6px;
-  margin-left: -6px;
+  padding: 4px 8px 4px 4px;
   border: none;
   border-radius: var(--mr-r-control);
   background-color: transparent;
-  color: var(--mr-ink);
+  color: var(--mr-ink-soft);
   font-size: 13.5px;
-  font-weight: 520;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: left;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin .mr-sidebar button.mr-chapter-toggle:hover {
   background-color: var(--mr-surface-hover);
-}
-
-body.mr-plugin .mr-sidebar button.mr-chapter-toggle .mr-btn-icon {
-  color: var(--mr-subtle);
-}
-
-.mr-chapter-item.is-locked .mr-chapter-toggle .mr-btn-icon {
-  color: var(--mr-clay);
-}
-
-.mr-chapter-label {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.mr-chapter-count {
-  font-size: 12px;
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
-  color: var(--mr-muted);
-  flex-shrink: 0;
-}
-
-.mr-chapter-toggle .mr-badge {
-  margin-left: auto;
-}
-
-.mr-chapter-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px 2px 10px 22px;
-  min-width: 0;
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
-}
-
-.mr-temp-summary-note {
-  margin: 0 0 4px;
-  padding: 5px 9px;
-  border-left: 2px dashed var(--mr-border-hover);
-  border-radius: 0 var(--mr-r-sm) var(--mr-r-sm) 0;
-  background: var(--mr-canvas);
-  font-size: 11.5px;
-  line-height: 1.42;
-  color: var(--mr-muted);
-}
-
-.mr-chapter-summary {
-  margin: 0 0 6px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--mr-ink-soft);
-  overflow-wrap: anywhere;
-}
-
-body.mr-plugin .mr-sidebar button.mr-part-btn {
-  width: 100%;
-  min-width: 0;
-  min-height: 30px;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 8px;
-  padding: 5px 8px;
-  border: none;
-  border-radius: var(--mr-r-control);
-  background-color: transparent;
-  color: var(--mr-ink-soft);
-  font-size: 13px;
-  font-weight: 480;
-}
-
-body.mr-plugin .mr-sidebar button.mr-part-btn:hover {
-  background-color: var(--mr-surface-hover);
   color: var(--mr-ink);
 }
 
-.mr-part-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
+body.mr-plugin .mr-chapter-item.is-locked button.mr-chapter-toggle {
+  color: var(--mr-subtle);
 }
 
-.mr-part-meta {
-  font-size: 11.5px;
+body.mr-plugin .mr-sidebar button.mr-chapter-toggle .mr-btn-icon {
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-sidebar button.mr-chapter-toggle:hover .mr-btn-icon {
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-chapter-label {
+  font-weight: 500;
+  color: var(--mr-ink);
+  min-width: 0;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+body.mr-plugin .mr-chapter-item.is-locked .mr-chapter-label {
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-chapter-count {
+  font-size: 12px;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
-  color: var(--mr-subtle);
+  color: var(--mr-muted);
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
-/* Standalone Note Rows (Flat Hairline) */
-.mr-standalone-card {
+body.mr-plugin .mr-chapter-count + .mr-badge {
+  margin-left: 2px;
+}
+
+body.mr-plugin .mr-chapter-body {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 6px 4px;
-  border-bottom: 1px solid var(--mr-rule);
-  border-radius: var(--mr-r-control);
-  background: transparent;
-  min-width: 0;
-  transition: background-color var(--mr-t-fast) var(--mr-ease);
+  padding: 2px 0 10px 24px;
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
 }
 
-.mr-standalone-card:hover {
-  background: var(--mr-surface-hover);
+body.mr-plugin .mr-temp-summary-note {
+  margin: 0 0 4px;
+  padding: 6px 10px;
+  border-left: 2px dashed var(--mr-mist);
+  border-radius: 0 var(--mr-r-sm) var(--mr-r-sm) 0;
+  background-color: var(--mr-canvas);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-chapter-summary {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-sidebar button.mr-part-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--mr-ink-soft);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-part-btn:hover {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-sidebar button.mr-part-btn .mr-btn-icon {
+  color: var(--mr-subtle);
+}
+
+body.mr-plugin .mr-sidebar button.mr-part-btn:hover .mr-btn-icon {
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-part-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+body.mr-plugin .mr-part-meta {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-muted);
+}
+
+/* Standalone Notes — Flat Paper Row */
+body.mr-plugin .mr-standalone-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-rule);
+  transition: border-color var(--mr-t-fast) var(--mr-ease),
+    box-shadow var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-standalone-card:hover {
+  border-color: var(--mr-border-strong);
+  box-shadow: var(--mr-shadow-card);
 }
 
 body.mr-plugin .mr-sidebar button.mr-standalone-btn {
-  width: 100%;
-  min-width: 0;
-  min-height: 30px;
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
-  text-align: left;
-  gap: 8px;
-  padding: 3px 4px;
+  gap: 9px;
+  width: 100%;
+  min-height: 28px;
+  padding: 2px 0;
   border: none;
   background-color: transparent;
   color: var(--mr-ink);
   font-size: 13.5px;
   font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
 }
 
 body.mr-plugin .mr-sidebar button.mr-standalone-btn .mr-btn-icon {
   color: var(--mr-muted);
 }
 
-.mr-standalone-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
+body.mr-plugin .mr-sidebar button.mr-standalone-btn:hover .mr-btn-icon {
+  color: var(--mr-clay);
 }
 
-/* Empty State */
-.mr-empty-card {
+body.mr-plugin .mr-standalone-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* Empty Card */
+body.mr-plugin .mr-empty-card {
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: 8px;
-  padding: 32px 20px;
+  gap: 10px;
+  padding: 36px 20px;
   border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
   border: 1px solid var(--mr-rule);
-  background: transparent;
 }
 
-.mr-empty-icon {
-  color: var(--mr-clay);
-}
-
-.mr-empty-icon svg {
-  width: 24px;
-  height: 24px;
-}
-
-.mr-empty-card strong {
-  font-family: var(--mr-font-serif);
-  font-size: 19px;
-  font-weight: 400;
-  color: var(--mr-ink);
-}
-
-.mr-empty-card .mr-editorial-sub {
-  margin: 0;
-  max-width: 34ch;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--mr-muted);
-}
-
-/* 8. Modals — Bone Parchment Canvas, 24px Shell & Editorial Headers */
-body.mr-plugin .modal.mr-modal-shell {
-  width: min(620px, calc(100vw - 24px));
-  max-width: min(620px, calc(100vw - 24px));
-  max-height: calc(100vh - 24px);
-  padding: 28px 30px 26px;
-  border: 1px solid var(--mr-rule);
-  border-radius: var(--mr-r-modal);
-  background-color: var(--mr-canvas);
-  color: var(--mr-ink);
-  box-shadow: var(--mr-shadow-modal);
-  overflow-x: hidden;
-  overflow-y: auto;
-  animation: mr-modal-in var(--mr-t-med) var(--mr-ease);
-}
-
-body.mr-plugin .modal.mr-modal-shell.mr-focus-shell {
-  width: min(490px, calc(100vw - 24px));
-  max-width: min(490px, calc(100vw - 24px));
-}
-
-body.mr-plugin .modal.mr-modal-shell.is-gate-modal {
-  width: min(740px, calc(100vw - 24px));
-  max-width: min(740px, calc(100vw - 24px));
-}
-
-body.mr-plugin .modal.mr-modal-shell.is-confirm-modal {
-  width: min(460px, calc(100vw - 24px));
-  max-width: min(460px, calc(100vw - 24px));
-}
-
-body.mr-plugin .modal.mr-modal-shell.is-capture-modal {
-  display: flex;
-  flex-direction: column;
-  width: min(620px, calc(100vw - 24px));
-  max-width: min(620px, calc(100vw - 24px));
-  max-height: min(780px, calc(100vh - 24px));
-  padding: 0;
-  overflow: hidden;
-}
-
-body.mr-plugin .modal.mr-modal-shell .modal-close-button {
-  top: 18px;
-  right: 18px;
-  width: 30px;
-  height: 30px;
+body.mr-plugin .mr-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
   border-radius: var(--mr-r-control);
-  color: var(--mr-muted);
-  background: transparent;
+  background-color: var(--mr-clay-soft);
+  color: var(--mr-clay-strong);
+}
+
+body.mr-plugin .mr-empty-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.mr-plugin .mr-empty-card strong {
+  font-family: var(--mr-font-serif);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.3;
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-empty-card .mr-editorial-sub {
+  max-width: 34ch;
+  margin-top: 0;
+}
+
+/* Container-Query Narrow Sidebar Adaptations (actual pane width, not viewport) */
+@container mr-sidebar (max-width: 380px) {
+  body.mr-plugin .mr-book-card {
+    padding: 15px 15px 12px;
+  }
+
+  body.mr-plugin .mr-book-title-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-book-title-btn {
+    flex: 0 0 auto;
+    width: 100%;
+    font-size: 19px;
+  }
+
+  body.mr-plugin .mr-book-card-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  body.mr-plugin .mr-chapter-body {
+    padding-left: 14px;
+  }
+}
+
+@container mr-sidebar (max-width: 360px) {
+  body.mr-plugin .mr-root,
+  body.mr-plugin .mr-sidebar {
+    padding: 10px 11px 24px;
+  }
+
+  body.mr-plugin .mr-sidebar .mr-composer-card {
+    padding: 12px;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-action-btn {
+    padding: 5px 6px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  body.mr-plugin .mr-chapter-header {
+    gap: 6px;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-chapter-toggle {
+    gap: 6px;
+    padding: 4px 4px 4px 2px;
+    font-size: 13px;
+  }
+
+  body.mr-plugin .mr-sidebar .mr-chapter-header > button.mr-mini-btn {
+    padding: 3px 8px;
+    font-size: 11.5px;
+  }
+
+  body.mr-plugin .mr-chapter-toggle .mr-badge {
+    padding: 1px 6px;
+    font-size: 11px;
+  }
+}
+
+@container mr-sidebar (max-width: 310px) {
+  body.mr-plugin .mr-sidebar .mr-quick-bar {
+    gap: 4px;
+  }
+
+  body.mr-plugin .mr-sidebar .mr-mode-group {
+    gap: 4px;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-action-btn {
+    padding: 5px 4px;
+    gap: 0;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-action-btn .mr-action-label {
+    display: none;
+  }
+
+  /* Reclaim ~22px text width by hiding the left timeline rail */
+  body.mr-plugin .mr-timeline {
+    padding-left: 0;
+  }
+
+  body.mr-plugin .mr-timeline::before,
+  body.mr-plugin .mr-timeline-card::before {
+    display: none;
+  }
+
+  body.mr-plugin .mr-timeline-card {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
+
+@container mr-sidebar (max-width: 255px) {
+  body.mr-plugin .mr-root,
+  body.mr-plugin .mr-sidebar {
+    padding: 10px 9px 22px;
+  }
+
+  body.mr-plugin .mr-chapter-header {
+    flex-wrap: wrap;
+  }
+
+  body.mr-plugin .mr-chapter-header > button.mr-mini-btn {
+    margin-left: auto;
+  }
+}
+
+/* 10. Editor & Reading View: Active Passage, Margin Callout & Fog of War */
+body.mr-plugin .markdown-preview-view .mr-active-passage,
+body.mr-plugin .markdown-source-view.mod-cm6 .cm-line.mr-active-passage {
+  background-color: color-mix(in srgb, var(--mr-clay) 9%, transparent) !important;
+  box-shadow: inset 2.5px 0 0 var(--mr-clay);
+  border-radius: 0 6px 6px 0;
+  transition: background-color var(--mr-t-med) var(--mr-ease);
+}
+
+body.mr-plugin .cm-line.mr-active-passage-start {
+  border-top-right-radius: 6px;
+}
+
+body.mr-plugin .cm-line.mr-active-passage-end {
+  border-bottom-right-radius: 6px;
+}
+
+/* Temporary Clay flash when jumping from Margin Pad P{n} -> Note paragraph */
+body.mr-plugin .markdown-source-view.mod-cm6 .cm-line.mr-anchor-flash,
+body.mr-plugin .markdown-preview-view .mr-anchor-flash {
+  border-radius: var(--mr-r-sm);
+  animation: mr-anchor-flash-fade 1200ms var(--mr-ease) forwards;
+}
+
+body.mr-plugin .callout[data-callout="margin"] {
+  --callout-color: 217, 119, 87;
+  --callout-icon: lucide-pen-line;
+  background-color: color-mix(in srgb, var(--mr-clay) 6%, transparent);
+  border: 1px solid var(--mr-rule);
+  border-left: 2.5px solid var(--mr-clay);
+  border-radius: 0 var(--mr-r-control) var(--mr-r-control) 0;
+  padding: 10px 14px;
+  font-family: var(--mr-font-sans);
+  font-size: 0.92em;
+  line-height: 1.55;
   box-shadow: none;
 }
 
-body.mr-plugin .modal.mr-modal-shell .modal-close-button:hover {
-  background: var(--mr-surface-hover);
+body.mr-plugin.theme-dark .callout[data-callout="margin"] {
+  --callout-color: 229, 138, 108;
+}
+
+body.mr-plugin .callout[data-callout="margin"] .callout-title {
+  gap: 6px;
+  color: var(--mr-ink-soft);
+  font-size: 0.85em;
+  font-weight: 560;
+  padding: 0 0 4px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+body.mr-plugin .callout[data-callout="margin"] .callout-content {
   color: var(--mr-ink);
 }
 
-.mr-modal {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-width: 0;
-  font-family: var(--mr-font-sans);
+body.mr-plugin .callout[data-callout="margin"] .callout-content p,
+body.mr-plugin .callout[data-callout="margin"] .callout-content ul {
+  margin: 0.25em 0;
 }
 
-.mr-editorial-header {
-  display: flex;
-  flex-direction: column;
+body.mr-plugin .callout[data-callout="margin"] .callout-content li strong {
+  font-weight: 560;
+  color: var(--mr-ink);
+}
+
+@media (min-width: 1180px) {
+  body.mr-plugin .mr-has-margins .markdown-preview-sizer {
+    max-width: 68ch;
+    margin-right: 280px;
+    position: relative;
+  }
+
+  body.mr-plugin .mr-has-margins .markdown-preview-view .callout[data-callout="margin"] {
+    float: right;
+    clear: right;
+    width: 248px;
+    margin: 0 -276px 14px 0;
+    background-color: transparent;
+    border: none;
+    border-left: 2px solid var(--mr-clay);
+    border-radius: 0;
+    padding: 4px 0 4px 12px;
+    font-size: 12.5px;
+    transition: background-color var(--mr-t-fast) var(--mr-ease);
+  }
+
+  body.mr-plugin .mr-has-margins .markdown-preview-view .callout[data-callout="margin"]:hover {
+    background-color: color-mix(in srgb, var(--mr-clay) 6%, transparent);
+    border-radius: 0 var(--mr-r-control) var(--mr-r-control) 0;
+  }
+}
+
+/* Fog of War — Smooth Blur Dissolve (Reading View + Live Preview / Source Mode) */
+body.mr-plugin .mr-fog-of-war .markdown-preview-view,
+body.mr-plugin .mr-fog-of-war .markdown-source-view {
+  scroll-padding-bottom: 72px;
+}
+
+body.mr-plugin .mr-fog-of-war .mr-fog-target:not(.mr-fog-revealed),
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *),
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block:not(:has(.callout[data-callout="margin"])):not(.mr-fog-revealed) {
+  filter: blur(6px);
+  opacity: 0.42;
+  cursor: pointer;
+  border-radius: var(--mr-r-sm);
+  transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
+}
+
+body.mr-plugin .mr-fog-of-war .mr-fog-target:hover:not(.mr-fog-revealed),
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *):hover,
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block:not(:has(.callout[data-callout="margin"])):hover:not(.mr-fog-revealed) {
+  filter: blur(4px);
+  opacity: 0.62;
+}
+
+body.mr-plugin .mr-fog-of-war .mr-fog-target.mr-fog-revealed,
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line.mr-fog-revealed,
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block.mr-fog-revealed {
+  filter: none;
+  opacity: 1;
+  transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
+}
+
+body.mr-plugin .mr-fog-of-war .callout[data-callout="margin"],
+body.mr-plugin .mr-fog-of-war .callout[data-callout="margin"] *,
+body.mr-plugin .mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]),
+body.mr-plugin .mr-fog-of-war .cm-line.mr-fog-margin-line {
+  filter: none !important;
+  opacity: 1 !important;
+}
+
+body.mr-plugin .mr-fog-of-war .cm-line.mr-fog-focus {
+  outline: 1.5px solid var(--mr-clay);
+  outline-offset: 2px;
+  border-radius: var(--mr-r-sm);
+}
+
+/* Floating Fog HUD */
+body.mr-plugin .mr-fog-hud {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--mr-rule);
-  padding-right: 28px;
+  padding: 6px 8px 6px 14px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-border-strong);
+  box-shadow: var(--mr-shadow-hud);
+  color: var(--mr-ink);
+  font-family: var(--mr-font-sans);
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
 }
 
-.mr-kicker-row {
-  display: flex;
+body.mr-plugin .mr-fog-hud-status {
+  display: inline-flex;
   align-items: center;
   gap: 7px;
-  min-width: 0;
+  padding-right: 10px;
+  margin-right: 2px;
+  border-right: 1px solid var(--mr-rule);
+  color: var(--mr-ink);
 }
 
-.mr-kicker-icon {
-  display: inline-flex;
+body.mr-plugin .mr-fog-hud-status .mr-btn-icon {
   color: var(--mr-clay);
 }
 
-.mr-kicker-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
-.mr-editorial-title {
-  margin: 0;
-  font-family: var(--mr-font-serif);
-  font-size: 24px;
-  font-weight: 400;
-  line-height: 1.24;
-  letter-spacing: 0;
-  color: var(--mr-ink);
-  overflow-wrap: anywhere;
-}
-
-.mr-editorial-sub {
-  margin: 0;
-  max-width: 58ch;
-  font-size: 13.5px;
-  line-height: 1.52;
-  color: var(--mr-muted);
-}
-
-/* Capture Modal Sticky Header + Scroll Body + Sticky Footer */
-body.mr-plugin .modal.mr-modal-shell.is-capture-modal .modal-content.mr-capture-modal {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  gap: 0;
-  overflow: hidden;
-}
-
-.mr-compact-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 18px 52px 14px 24px;
-  border-bottom: 1px solid var(--mr-rule);
-  flex-shrink: 0;
-}
-
-.mr-compact-head-left {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-}
-
-.mr-compact-mark {
-  display: inline-flex;
-  color: var(--mr-clay);
-}
-
-.mr-compact-mark svg {
-  width: 16px;
-  height: 16px;
-}
-
-.mr-compact-title {
-  margin: 0;
-  font-family: var(--mr-font-serif);
-  font-size: 21px;
-  font-weight: 400;
-  line-height: 1.25;
-  color: var(--mr-ink);
-  overflow-wrap: anywhere;
-}
-
-.mr-source-pill {
-  padding: 2px 8px;
-  border-radius: var(--mr-r-pill);
-  background: var(--mr-clay-soft);
-  color: var(--mr-clay-strong);
-  font-size: 11.5px;
-  font-weight: 520;
-  white-space: nowrap;
-}
-
-.mr-capture-body {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  padding: 18px 24px 20px;
-  overflow-x: hidden;
-  overflow-y: auto;
-}
-
-.mr-modal-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 12px;
-  border-top: 1px solid var(--mr-rule);
-}
-
-.mr-modal-footer.mr-sticky-footer {
-  padding: 14px 24px 18px;
-  background: var(--mr-canvas);
-  flex-shrink: 0;
-}
-
-.mr-modal-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* Modal Field Cards, Context Lists & Forms */
-.mr-field-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px 16px;
-  border-radius: var(--mr-r-card);
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-  min-width: 0;
-}
-
-.mr-field-card:focus-within {
-  border-color: var(--mr-border-hover);
-}
-
-.mr-editorial-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.mr-two-col {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.mr-context-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 220px;
-  overflow-y: auto;
-  padding: 10px 12px;
-  border-radius: 12px;
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-}
-
-.mr-context-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--mr-rule);
-  min-width: 0;
-}
-
-.mr-context-item:last-child {
-  border-bottom: none;
-  padding-bottom: 0;
-}
-
-.mr-context-tag {
-  font-size: 11.5px;
-  font-weight: 580;
-  color: var(--mr-ink);
-  overflow-wrap: anywhere;
-}
-
-.mr-context-text {
+body.mr-plugin .mr-fog-hud-count {
   font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--mr-ink-soft);
-  overflow-wrap: anywhere;
-}
-
-/* Chapter Gate Side-by-Side Verify Panel */
-.mr-verify-panel {
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
-}
-
-.mr-gate-compare {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 12px;
-}
-
-.mr-gate-recall-box,
-.mr-gate-saved-box {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 14px;
-  border-radius: 14px;
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-  min-width: 0;
-}
-
-.mr-gate-recall-text {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--mr-ink-soft);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.mr-gate-ch-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.mr-sync-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-/* 9. Focus Session Studio Modal (Clean Ring, Fixed Chimes Pill & Balanced Actions) */
-.mr-focus-studio {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  padding: 40px 24px 24px;
-  border-radius: var(--mr-r-card);
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-}
-
-body.mr-plugin .modal.mr-modal-shell button.mr-focus-sound-btn {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  width: auto;
-  height: 28px;
-  padding: 0 10px;
-  gap: 6px;
-  white-space: nowrap;
-  border: 1px solid var(--mr-rule);
-  border-radius: var(--mr-r-control);
-  background-color: var(--mr-canvas);
-  color: var(--mr-ink-soft);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-body.mr-plugin .modal.mr-modal-shell button.mr-focus-sound-btn:hover {
-  background-color: var(--mr-surface);
-  border-color: var(--mr-border-hover);
-  color: var(--mr-ink);
-}
-
-body.mr-plugin .modal.mr-modal-shell button.mr-focus-sound-btn[aria-pressed="true"] {
-  border-color: var(--mr-border-hover);
-  background-color: var(--mr-surface);
-  color: var(--mr-ink);
-}
-
-.mr-ring-wrap {
-  position: relative;
-  width: 172px;
-  height: 172px;
-  display: grid;
-  place-items: center;
-}
-
-.mr-ring-svg {
-  width: 100%;
-  height: 100%;
-  transform: rotate(-90deg);
-}
-
-.mr-ring-track {
-  fill: none;
-  stroke: var(--mr-rule);
-  stroke-width: 2.5;
-}
-
-.mr-ring-progress {
-  fill: none;
-  stroke: var(--mr-ink);
-  stroke-width: 3;
-  stroke-linecap: round;
-  transition: stroke-dashoffset 220ms linear;
-}
-
-.mr-ring-center {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-}
-
-.mr-breath-halo {
-  width: 66px;
-  height: 66px;
-  border-radius: 50%;
-  background: var(--mr-clay-soft);
-  border: 1px solid var(--mr-clay-border);
-  transform: scale(1);
-  transition: transform 1.2s var(--mr-ease), opacity 600ms var(--mr-ease);
-}
-
-.mr-breath-halo.is-gazing {
-  transform: scale(1.08);
-  opacity: 0.9;
-}
-
-.mr-breath-halo.is-inhale-1 {
-  transform: scale(1.42);
-}
-
-.mr-breath-halo.is-inhale-2 {
-  transform: scale(1.66);
-}
-
-.mr-breath-halo.is-exhale {
-  transform: scale(0.82);
-}
-
-.mr-focus-dot {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--mr-ink);
-  transition: transform 250ms var(--mr-ease);
-}
-
-.mr-focus-readout {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  text-align: center;
-}
-
-.mr-focus-timer {
-  font-family: var(--mr-font-serif);
-  font-size: 32px;
-  font-weight: 400;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  color: var(--mr-ink);
-}
-
-.mr-focus-phase {
-  font-size: 13px;
-  color: var(--mr-muted);
-}
-
-.mr-sigh-pills {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.mr-sigh-pill {
-  padding: 3px 10px;
-  border-radius: var(--mr-r-pill);
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-canvas);
-  color: var(--mr-muted);
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-.mr-sigh-pill.is-active {
-  border-color: var(--mr-clay);
-  background: var(--mr-clay-soft);
-  color: var(--mr-clay-strong);
   font-weight: 560;
-}
-
-.mr-sigh-pill.is-done {
-  border-color: var(--mr-success-border);
-  background: var(--mr-success-soft);
-  color: var(--mr-success);
-}
-
-/* Focus Modal Balanced Action Footer: Row 1 Primary+Secondary, Row 2 Centered Quiet Skip */
-.mr-focus-shell .mr-modal-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-}
-
-body.mr-plugin .modal.mr-modal-shell.mr-focus-shell button.mr-btn.mr-btn-primary,
-body.mr-plugin .modal.mr-modal-shell.mr-focus-shell button.mr-btn.mr-btn-secondary {
-  flex: 1 1 180px;
-}
-
-body.mr-plugin .modal.mr-modal-shell.mr-focus-shell button.mr-btn.mr-btn-ghost {
-  flex: 1 0 100%;
-  min-height: 30px;
-  font-size: 12.5px;
-}
-
-/* 10. Margin Digest & 3D Flip Pop Quiz Modal */
-.mr-digest-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.mr-digest-actions {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.mr-digest-list {
-  display: flex;
-  flex-direction: column;
-  max-height: 52vh;
-  overflow-y: auto;
-}
-
-.mr-digest-item {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 2px;
-  border-bottom: 1px solid var(--mr-rule);
-  min-width: 0;
-}
-
-.mr-digest-item:last-child {
-  border-bottom: none;
-}
-
-.mr-digest-item-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mr-digest-body {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-
-.mr-digest-body.is-masked {
-  filter: blur(6px);
-  user-select: none;
-  cursor: pointer;
-}
-
-/* 3D Pop Quiz Flashcard */
-.mr-quiz-stage {
-  perspective: 1100px;
-}
-
-.mr-quiz-flipper {
-  display: grid;
-  transform-style: preserve-3d;
-  transition: transform var(--mr-t-flip) var(--mr-ease);
-}
-
-.mr-quiz-flipper.is-flipped {
-  transform: rotateY(180deg);
-}
-
-.mr-quiz-face {
-  grid-area: 1 / 1;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.mr-quiz-face.is-back {
-  transform: rotateY(180deg);
-}
-
-.mr-quiz-card {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 28px;
-  min-height: 200px;
-  border-radius: var(--mr-r-card);
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-card);
-}
-
-.mr-quiz-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.mr-quiz-status {
-  padding: 2px 9px;
-  border-radius: var(--mr-r-pill);
-  border: 1px solid var(--mr-rule);
-  background: var(--mr-canvas);
-  color: var(--mr-muted);
-  font-size: 11px;
-  font-weight: 540;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.mr-quiz-status.is-foggy {
-  border-color: var(--mr-warn-border);
-  background: var(--mr-warn-soft);
-  color: var(--mr-warn);
-}
-
-.mr-quiz-status.is-clear {
-  border-color: var(--mr-success-border);
-  background: var(--mr-success-soft);
-  color: var(--mr-success);
-}
-
-.mr-quiz-prompt {
-  margin: 0;
-  max-width: 52ch;
-  font-family: var(--mr-font-serif);
-  font-size: 23px;
-  font-weight: 400;
-  line-height: 1.34;
-  color: var(--mr-ink);
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-}
-
-.mr-quiz-prompt-recap {
-  font-size: 12.5px;
-  color: var(--mr-muted);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.mr-quiz-answer {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding-top: 14px;
-  border-top: 1px solid var(--mr-rule);
-}
-
-.mr-quiz-answer .mr-timeline-cur {
-  font-size: 14.5px;
-  line-height: 1.6;
-}
-
-.mr-quiz-answer .mr-digest-example {
-  padding-left: 11px;
-  border-left: 2px solid var(--mr-rule);
-}
-
-.mr-quiz-actions {
-  justify-content: space-between;
-  width: 100%;
-  padding-top: 4px;
-}
-
-.mr-quiz-rating-group {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-}
-
-body.mr-plugin .modal.mr-modal-shell button.mr-quiz-reveal-btn {
-  margin-left: auto;
-}
-
-/* 11. Floating Surfaces — Selection Popover & Fog of War HUD */
-body.mr-plugin button.mr-selection-pill {
-  position: fixed;
-  left: var(--mr-pill-x, 0px);
-  top: var(--mr-pill-y, 0px);
-  z-index: 60;
-  height: 32px;
-  padding: 0 13px;
-  gap: 6px;
-  border-radius: var(--mr-r-pill);
-  border: 1px solid var(--mr-cta-bg);
-  background-color: var(--mr-cta-bg);
-  color: var(--mr-cta-fg);
-  font-size: 12.5px;
-  font-weight: 540;
-  box-shadow: var(--mr-shadow-float);
-  animation: mr-pill-in var(--mr-t-fast) var(--mr-ease);
-}
-
-body.mr-plugin button.mr-selection-pill:hover {
-  background-color: var(--mr-cta-hover);
-  color: var(--mr-cta-fg);
-}
-
-body.mr-plugin button.mr-selection-pill:active {
-  transform: scale(0.97);
-}
-
-.mr-fog-hud {
-  position: fixed;
-  left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
-  z-index: 55;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px 6px 14px;
-  border-radius: var(--mr-r-pill);
-  border: 1px solid var(--mr-rule);
-  background: color-mix(in srgb, var(--mr-canvas) 94%, transparent);
-  backdrop-filter: blur(10px);
-  box-shadow: var(--mr-shadow-float);
-  color: var(--mr-ink);
-  font-family: var(--mr-font-sans);
-  font-size: 12.5px;
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
-}
-
-.mr-fog-hud-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 540;
-  color: var(--mr-ink);
-  white-space: nowrap;
-}
-
-.mr-fog-hud-status svg {
-  width: 14px;
-  height: 14px;
-  color: var(--mr-clay);
 }
 
 body.mr-plugin .mr-fog-hud button.mr-hud-btn {
-  height: 26px;
-  padding: 0 10px;
-  border-radius: var(--mr-r-pill);
-  border: 1px solid var(--mr-rule);
-  background-color: var(--mr-card);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid transparent;
+  background-color: transparent;
   color: var(--mr-ink-soft);
-  font-size: 12px;
-  font-weight: 520;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin .mr-fog-hud button.mr-hud-btn:hover {
   background-color: var(--mr-surface);
-  border-color: var(--mr-border-hover);
   color: var(--mr-ink);
 }
 
@@ -2482,267 +2922,898 @@ body.mr-plugin .mr-fog-hud button.mr-hud-btn.is-exit {
 
 body.mr-plugin .mr-fog-hud button.mr-hud-btn.is-exit:hover {
   background-color: var(--mr-cta-hover);
+  border-color: var(--mr-cta-hover);
 }
 
-/* 12. Fog of War Blur & Focus Ring (Reading View + CM6 Live Preview) */
-.mr-fog-of-war .markdown-preview-view,
-.mr-fog-of-war .markdown-source-view {
-  scroll-padding-bottom: 72px;
-}
-
-.mr-fog-of-war .mr-fog-target {
-  filter: blur(6px);
-  opacity: 0.42;
-  cursor: pointer;
-  border-radius: 4px;
-  transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
-}
-
-.mr-fog-of-war .mr-fog-target:not(.mr-fog-revealed):hover {
-  filter: blur(4px);
-  opacity: 0.62;
-}
-
-.mr-fog-of-war .mr-fog-target.mr-fog-revealed {
-  filter: none;
-  opacity: 1;
-}
-
-.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *),
-.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block:not(:has(.callout[data-callout="margin"])):not(.mr-fog-revealed) {
-  filter: blur(6px);
-  opacity: 0.42;
-  cursor: pointer;
-  border-radius: 4px;
-  transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
-}
-
-.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *):hover {
-  filter: blur(4px);
-  opacity: 0.62;
-}
-
-.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line.mr-fog-revealed,
-.mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block.mr-fog-revealed {
-  filter: none;
-  opacity: 1;
-}
-
-.mr-fog-of-war .callout[data-callout="margin"],
-.mr-fog-of-war .callout[data-callout="margin"] *,
-.mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]),
-.mr-fog-of-war .cm-line.mr-fog-margin-line {
-  filter: none !important;
-  opacity: 1 !important;
-}
-
-.mr-fog-of-war .cm-line.mr-fog-focus {
-  outline: 1.5px solid var(--mr-clay);
-  outline-offset: 1px;
-  border-radius: 4px;
-}
-
-/* 13. Margin Callout & Active Passage Highlight inside Notes */
-.callout[data-callout="margin"] {
-  --callout-color: 217, 119, 87;
-  padding: 10px 14px 11px;
-  border: none;
-  border-left: 2px solid var(--mr-clay);
-  border-radius: 0 8px 8px 0;
-  background: color-mix(in srgb, var(--mr-clay) 6%, transparent);
-  font-size: 0.92em;
-}
-
-.theme-dark .callout[data-callout="margin"] {
-  --callout-color: 224, 140, 110;
-}
-
-.callout[data-callout="margin"] .callout-title {
+/* Selection Popover Pill */
+body.mr-plugin button.mr-selection-pill {
+  position: fixed;
+  left: var(--mr-pill-x, 0px);
+  top: var(--mr-pill-y, 0px);
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 6px;
-  margin-bottom: 4px;
-  font-size: 0.84em;
-  font-weight: 560;
-  color: var(--mr-ink-soft);
+  min-height: 32px;
+  padding: 5px 13px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-cta-bg);
+  background-color: var(--mr-cta-bg);
+  color: var(--mr-cta-fg);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: var(--mr-shadow-float);
+  animation: mr-fade-slide 140ms var(--mr-ease) both;
 }
 
-.callout[data-callout="margin"] .callout-content {
-  color: var(--mr-ink);
+body.mr-plugin button.mr-selection-pill:hover {
+  background-color: var(--mr-cta-hover);
+  border-color: var(--mr-cta-hover);
 }
 
-.callout[data-callout="margin"] .callout-content li strong {
-  font-weight: 560;
-  color: var(--mr-ink);
+body.mr-plugin button.mr-selection-pill:active {
+  transform: scale(0.97);
 }
 
-.mr-callout-anki-badge {
-  margin-left: auto;
-  padding: 1px 6px;
-  border-radius: var(--mr-r-pill);
-  border: 1px solid var(--mr-success-border);
-  background: var(--mr-success-soft);
-  color: var(--mr-success);
-  font-size: 0.78em;
-  font-weight: 540;
-}
-
-.markdown-preview-view .mr-active-passage,
-.markdown-source-view.mod-cm6 .cm-line.mr-active-passage {
-  background: color-mix(in srgb, var(--mr-clay) 8%, transparent);
-  box-shadow: inset 2px 0 0 var(--mr-clay);
-  border-radius: 0 8px 8px 0;
-}
-
-/* 14. Settings Tab — Quiet Editorial Accordion */
-.mr-settings-tab .setting-item-heading .setting-item-name {
-  font-family: var(--mr-font-serif);
-  font-size: 18px;
-  font-weight: 400;
-  color: var(--mr-ink);
-}
-
-.mr-settings-advanced {
-  margin-top: 12px;
+/* 11. Modals (24px Bone Parchment Dialogs, Paper White Inner Cards) */
+body.mr-plugin .modal.mr-modal-shell {
+  width: min(620px, calc(100vw - 24px));
+  max-width: min(620px, calc(100vw - 24px));
+  max-height: calc(100vh - 28px);
+  padding: 28px 30px 26px;
   border: 1px solid var(--mr-rule);
-  border-radius: 12px;
-  background: var(--mr-canvas);
+  border-radius: var(--mr-r-modal);
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink);
+  box-shadow: var(--mr-shadow-float);
+  overflow-x: hidden;
+  overflow-y: auto;
+  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease) both;
+}
+
+body.mr-plugin .modal.mr-modal-shell.mr-focus-shell {
+  width: min(500px, calc(100vw - 24px));
+  max-width: min(500px, calc(100vw - 24px));
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-gate-modal {
+  width: min(740px, calc(100vw - 24px));
+  max-width: min(740px, calc(100vw - 24px));
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-confirm-modal {
+  width: min(480px, calc(100vw - 24px));
+  max-width: min(480px, calc(100vw - 24px));
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-capture-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(620px, calc(100vw - 24px));
+  max-width: min(620px, calc(100vw - 24px));
+  max-height: min(800px, calc(100vh - 28px));
+  padding: 0;
   overflow: hidden;
 }
 
-.mr-settings-advanced-summary {
-  padding: 11px 14px;
-  font-size: 13.5px;
-  font-weight: 540;
-  color: var(--mr-ink);
-  cursor: pointer;
+/* Obsidian close button (.modal-close-button & .modal-header-button) */
+body.mr-plugin .modal.mr-modal-shell .modal-close-button,
+body.mr-plugin .modal.mr-modal-shell .modal-header-button {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--mr-r-control);
+  background-color: transparent;
+  color: var(--mr-muted);
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
 }
 
-.mr-settings-advanced-body {
-  padding: 4px 14px 14px;
+body.mr-plugin .modal.mr-modal-shell .modal-close-button:hover,
+body.mr-plugin .modal.mr-modal-shell .modal-header-button:hover {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .modal.mr-modal-shell .mr-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 0;
+  color: var(--mr-ink);
+  font-family: var(--mr-font-sans);
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-capture-modal .modal-content.mr-capture-modal {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+body.mr-plugin .mr-editorial-header {
+  padding-right: 36px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--mr-rule);
+}
+
+/* Capture Modal 3-Zone Layout */
+body.mr-plugin .mr-compact-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 60px 16px 28px;
+  border-bottom: 1px solid var(--mr-rule);
+  background-color: var(--mr-card);
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-compact-head-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-compact-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-clay-soft);
+  color: var(--mr-clay-strong);
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-capture-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  gap: 14px;
+  padding: 20px 28px 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body.mr-plugin .mr-capture-body > div:empty {
+  display: none;
+}
+
+body.mr-plugin .mr-source-preview-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--mr-rule);
+  border-left: 2.5px solid var(--mr-clay);
+  border-radius: 0 var(--mr-r-control) var(--mr-r-control) 0;
+  background-color: var(--mr-card);
+}
+
+body.mr-plugin .mr-source-preview-modal .mr-source-preview-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--mr-ink-soft);
+}
+
+body.mr-plugin .mr-editorial-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+body.mr-plugin .mr-modal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+body.mr-plugin .mr-modal-footer.mr-sticky-footer {
+  padding: 14px 28px;
+  border-top: 1px solid var(--mr-rule);
+  background-color: var(--mr-card);
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* 12. Focus Session Studio Modal */
+body.mr-plugin .mr-focus-studio {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 48px 24px 26px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-rule);
+}
+
+body.mr-plugin .modal.mr-modal-shell button.mr-focus-sound-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-height: 30px;
+  padding: 4px 11px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-rule);
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink-soft);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .modal.mr-modal-shell button.mr-focus-sound-btn:hover {
+  background-color: var(--mr-surface);
+  border-color: var(--mr-border-strong);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .modal.mr-modal-shell button.mr-focus-sound-btn[aria-pressed="true"] {
+  border-color: var(--mr-border-strong);
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .modal.mr-modal-shell button.mr-focus-sound-btn .mr-btn-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+body.mr-plugin .mr-ring-wrap {
+  position: relative;
+  width: 172px;
+  height: 172px;
+  display: grid;
+  place-items: center;
+}
+
+body.mr-plugin .mr-ring-svg {
+  width: 172px;
+  height: 172px;
+  transform: rotate(-90deg);
+}
+
+body.mr-plugin .mr-ring-track {
+  fill: none;
+  stroke: var(--mr-rule);
+  stroke-width: 2.5;
+}
+
+body.mr-plugin .mr-ring-progress {
+  fill: none;
+  stroke: var(--mr-ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 140ms linear;
+}
+
+body.mr-plugin .mr-ring-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+body.mr-plugin .mr-breath-halo {
+  position: absolute;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background-color: var(--mr-clay-soft);
+  border: 1px solid var(--mr-clay-border);
+  transform: scale(1);
+  opacity: 0.55;
+  transition: transform 900ms var(--mr-ease), opacity 900ms var(--mr-ease);
+}
+
+body.mr-plugin .mr-breath-halo.is-inhale-1 {
+  transform: scale(1.62);
+  opacity: 0.9;
+  transition-duration: 2400ms;
+}
+
+body.mr-plugin .mr-breath-halo.is-inhale-2 {
+  transform: scale(1.96);
+  opacity: 1;
+  transition-duration: 900ms;
+}
+
+body.mr-plugin .mr-breath-halo.is-exhale {
+  transform: scale(0.95);
+  opacity: 0.4;
+  transition-duration: 4600ms;
+}
+
+body.mr-plugin .mr-focus-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background-color: var(--mr-ink);
+  box-shadow: 0 0 0 4px var(--mr-clay-soft);
+  transition: transform var(--mr-t-med) var(--mr-ease),
+    background-color var(--mr-t-med) var(--mr-ease);
+}
+
+body.mr-plugin .mr-focus-dot.is-gazing {
+  background-color: var(--mr-clay);
+  transform: scale(1.18);
+  box-shadow: 0 0 0 6px var(--mr-clay-soft);
+}
+
+body.mr-plugin .mr-focus-readout {
+  text-align: center;
+}
+
+body.mr-plugin .mr-focus-timer {
+  font-family: var(--mr-font-serif);
+  font-size: 34px;
+  font-weight: 400;
+  line-height: 1.18;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-focus-phase {
+  max-width: 38ch;
+  margin: 4px auto 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-sigh-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+body.mr-plugin .mr-sigh-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 10px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-rule);
+  background-color: var(--mr-canvas);
+  color: var(--mr-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+body.mr-plugin .mr-sigh-pill.is-active {
+  border-color: var(--mr-clay-border);
+  background-color: var(--mr-clay-soft);
+  color: var(--mr-clay-strong);
+  font-weight: 560;
+}
+
+body.mr-plugin .mr-sigh-pill.is-done {
+  border-color: var(--mr-success-border);
+  background-color: var(--mr-success-soft);
+  color: var(--mr-success);
+}
+
+/* Balanced Focus Action Grid: paired primary/secondary row + centered skip row */
+body.mr-plugin .mr-focus-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+body.mr-plugin .mr-focus-primary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  width: 100%;
+}
+
+body.mr-plugin .mr-focus-primary-row button.mr-btn {
+  width: 100%;
+}
+
+body.mr-plugin .mr-focus-actions > button.mr-btn {
+  width: 100%;
+}
+
+body.mr-plugin .mr-focus-actions > button.mr-btn.mr-btn-ghost {
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-focus-actions > button.mr-btn.mr-btn-ghost:hover {
+  color: var(--mr-ink);
+}
+
+/* 13. Condense, Chapter Gate & Confirm Modals */
+body.mr-plugin .mr-context-list,
+body.mr-plugin .mr-rollup-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+body.mr-plugin .mr-rollup-list {
+  padding: 12px 14px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-rule);
+}
+
+body.mr-plugin .mr-context-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-surface);
+  border: 1px solid var(--mr-rule);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+body.mr-plugin .modal.mr-modal-shell .mr-context-item button.mr-mini-btn {
+  background-color: var(--mr-card);
+  border-color: var(--mr-border-strong);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .modal.mr-modal-shell .mr-context-item button.mr-mini-btn:hover:not(:disabled) {
+  background-color: var(--mr-canvas);
+  border-color: var(--mr-mist);
+}
+
+body.mr-plugin .mr-verify-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-rule);
+  animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
+}
+
+body.mr-plugin .mr-gate-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+body.mr-plugin .mr-gate-recall-box,
+body.mr-plugin .mr-gate-saved-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-gate-recall-text {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-rule);
+  background-color: var(--mr-canvas);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--mr-ink);
+  white-space: pre-wrap;
+}
+
+body.mr-plugin .mr-gate-ch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+body.mr-plugin .mr-two-col {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+body.mr-plugin .mr-sync-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 14. Review Digest & Pop Quiz Modal */
+body.mr-plugin .mr-digest-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body.mr-plugin .modal.mr-modal-shell .mr-digest-toolbar button.mr-btn {
+  min-height: 34px;
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+body.mr-plugin .mr-digest-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 440px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+body.mr-plugin .mr-digest-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 2px;
+  border: none;
+  border-bottom: 1px solid var(--mr-rule);
+  border-radius: 0;
+  background-color: transparent;
+}
+
+body.mr-plugin .mr-digest-item:last-child {
+  border-bottom: none;
+}
+
+body.mr-plugin .mr-digest-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+body.mr-plugin .mr-digest-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+body.mr-plugin .mr-digest-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+body.mr-plugin .mr-digest-body.is-masked {
+  filter: blur(5px);
+  user-select: none;
+  cursor: pointer;
+  transition: filter 220ms var(--mr-ease);
+}
+
+/* Pop Quiz 3D Flipper */
+body.mr-plugin .mr-quiz-stage {
+  perspective: 1100px;
+}
+
+body.mr-plugin .mr-quiz-flipper {
+  display: grid;
+  transform-style: preserve-3d;
+  transition: transform var(--mr-t-flip) var(--mr-ease);
+}
+
+body.mr-plugin .mr-quiz-flipper.is-flipped {
+  transform: rotateY(180deg);
+}
+
+body.mr-plugin .mr-quiz-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 26px 28px;
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-rule);
+  min-height: 184px;
+}
+
+body.mr-plugin .mr-quiz-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+body.mr-plugin .mr-quiz-face.is-back {
+  transform: rotateY(180deg);
+  border-color: var(--mr-clay-border);
+}
+
+body.mr-plugin .mr-quiz-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body.mr-plugin .mr-quiz-prompt {
+  font-family: var(--mr-font-serif);
+  font-size: 22px;
+  font-weight: 400;
+  line-height: 1.38;
+  color: var(--mr-ink);
+  margin: 4px 0 0;
+  max-width: 50ch;
+}
+
+body.mr-plugin .mr-quiz-prompt-recap {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--mr-muted);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--mr-rule);
+}
+
+body.mr-plugin .mr-quiz-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body.mr-plugin .mr-quiz-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+body.mr-plugin .mr-quiz-nav-group,
+body.mr-plugin .mr-quiz-rating-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 15. Settings Tab */
+body.mr-plugin .mr-settings-tab,
+body.mr-plugin .vertical-tab-content-container:has(.mr-settings-tab) {
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink);
+  font-family: var(--mr-font-sans);
+}
+
+body.mr-plugin .mr-settings-tab .setting-item,
+body.mr-plugin .mr-settings-tab .setting-item.setting-item-heading {
+  border-top-color: var(--mr-rule);
+}
+
+body.mr-plugin .mr-settings-tab .setting-item-heading .setting-item-name {
+  font-family: var(--mr-font-serif);
+  font-size: 19px;
+  font-weight: 400;
+  line-height: 1.32;
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-settings-tab .setting-item-name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-settings-tab .setting-item-description {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-settings-advanced {
+  margin-top: 16px;
+  border: 1px solid var(--mr-rule);
+  border-radius: var(--mr-r-card);
+  background-color: var(--mr-card);
+  overflow: hidden;
+}
+
+body.mr-plugin .mr-settings-guide-wrap {
+  margin-top: 0;
+  margin-bottom: 18px;
+}
+
+body.mr-plugin .mr-settings-advanced-summary {
+  padding: 13px 16px;
+  font-size: 13.5px;
+  font-weight: 560;
+  line-height: 1.4;
+  color: var(--mr-ink);
+  cursor: pointer;
+  list-style-position: inside;
+  transition: background-color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-settings-advanced-summary:hover {
+  background-color: var(--mr-surface-hover);
+}
+
+body.mr-plugin .mr-settings-advanced-body {
+  padding: 4px 16px 14px;
   border-top: 1px solid var(--mr-rule);
 }
 
-.mr-settings-guide-wrap {
-  margin: 0 0 14px;
+body.mr-plugin .mr-settings-advanced-body > .setting-item:first-child,
+body.mr-plugin .mr-settings-guide-wrap + .setting-item.setting-item-heading {
+  border-top: none;
 }
 
-.mr-settings-guide-wrap .mr-guide-box {
+body.mr-plugin .mr-settings-guide-wrap .mr-guide-box {
   border: none;
-  background: transparent;
-  padding: 6px 0 2px;
+  background-color: transparent;
+  padding: 10px 0 4px;
 }
 
-/* Multi-line Vietnamese title icon alignment & subtle helper states */
-body.mr-plugin .mr-sidebar button.mr-book-title-btn,
-body.mr-plugin .mr-sidebar button.mr-part-btn {
-  align-items: flex-start;
-}
-
-body.mr-plugin .mr-sidebar button.mr-book-title-btn .mr-btn-icon {
-  margin-top: 4px;
-}
-
-body.mr-plugin .mr-sidebar button.mr-part-btn .mr-btn-icon {
-  margin-top: 2px;
-}
-
-@media (hover: hover) {
-  body.mr-plugin .mr-sidebar .mr-timeline-card button.mr-timeline-edit-btn {
-    opacity: 0.45;
-  }
-
-  body.mr-plugin .mr-sidebar .mr-timeline-card:hover button.mr-timeline-edit-btn,
-  body.mr-plugin .mr-sidebar .mr-timeline-card:focus-within button.mr-timeline-edit-btn {
-    opacity: 1;
-  }
-}
-
-.mr-fog-hud-count {
-  color: var(--mr-muted);
-  font-weight: 450;
-  font-variant-numeric: tabular-nums;
-}
-
-.mr-reveal-anim {
-  animation: mr-fade-slide var(--mr-t-fast) var(--mr-ease);
-}
-
-body.mr-plugin .modal.mr-modal-shell .modal-header-button {
-  top: 16px;
-  right: 16px;
-  width: 30px;
-  height: 30px;
+body.mr-plugin .mr-settings-tab .setting-item input[type="text"],
+body.mr-plugin .mr-settings-tab .setting-item input[type="number"],
+body.mr-plugin .mr-settings-tab .setting-item select.dropdown {
+  border: 1px solid var(--mr-border-strong);
   border-radius: var(--mr-r-control);
-  background: transparent;
-  color: var(--mr-muted);
+  background-color: var(--mr-card);
+  color: var(--mr-ink);
   box-shadow: none;
 }
 
-/* 15. Responsive Narrow Viewports & Mobile */
-@media (max-width: 520px) {
-  body.mr-plugin .modal.mr-modal-shell {
-    max-width: calc(100vw - 16px);
-    max-height: calc(100vh - 16px);
-    padding: 20px 18px 18px;
-    border-radius: 18px;
-  }
+body.mr-plugin .mr-settings-tab .setting-item input[type="text"]:focus,
+body.mr-plugin .mr-settings-tab .setting-item input[type="number"]:focus,
+body.mr-plugin .mr-settings-tab .setting-item select.dropdown:focus {
+  outline: none;
+  border-color: var(--mr-ink);
+  box-shadow: 0 0 0 3px var(--mr-ink-tint);
+}
 
-  body.mr-plugin .modal.mr-modal-shell.is-capture-modal {
-    max-width: calc(100vw - 16px);
-    max-height: calc(100vh - 16px);
-    padding: 0;
-  }
+body.mr-plugin .mr-settings-tab .setting-item button:not(.clickable-icon) {
+  min-height: 34px;
+  height: auto;
+  padding: 6px 14px;
+  border: 1px solid var(--mr-cta-bg);
+  border-radius: var(--mr-r-control);
+  background-color: var(--mr-cta-bg);
+  color: var(--mr-cta-fg);
+  font-family: var(--mr-font-sans);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: none;
+}
 
-  .mr-compact-head {
-    padding: 14px 44px 12px 16px;
-  }
+body.mr-plugin .mr-settings-tab .setting-item button:not(.clickable-icon):hover {
+  background-color: var(--mr-cta-hover);
+  border-color: var(--mr-cta-hover);
+}
 
-  .mr-capture-body {
-    padding: 14px 16px 16px;
-  }
-
-  .mr-modal-footer.mr-sticky-footer {
-    padding: 12px 16px 14px;
-  }
-
-  body.mr-plugin .mr-sidebar {
-    padding: 10px 12px 24px;
-  }
-
-  .mr-two-col {
+/* 16. Responsive Viewport Breakpoints */
+@media (max-width: 640px) {
+  body.mr-plugin .mr-gate-compare {
     grid-template-columns: 1fr;
+  }
+
+  body.mr-plugin .mr-two-col {
+    grid-template-columns: 1fr;
+  }
+
+  body.mr-plugin .modal.mr-modal-shell {
+    padding: 22px 20px 20px;
+    border-radius: var(--mr-r-card);
+  }
+
+  body.mr-plugin .mr-compact-head {
+    padding: 16px 52px 14px 20px;
+  }
+
+  body.mr-plugin .mr-capture-body,
+  body.mr-plugin .mr-modal-footer.mr-sticky-footer {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  body.mr-plugin .mr-quiz-card {
+    padding: 20px;
+  }
+
+  body.mr-plugin .mr-quiz-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  body.mr-plugin .mr-quiz-nav-group,
+  body.mr-plugin .mr-quiz-rating-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  body.mr-plugin .mr-quiz-rating-group button.mr-btn {
+    flex: 1;
   }
 }
 
-/* 16. Reduced Motion — Respect OS Accessibility Setting */
+@media (max-width: 460px) {
+  body.mr-plugin .mr-focus-primary-row {
+    grid-template-columns: 1fr;
+  }
+
+  body.mr-plugin .mr-editorial-title {
+    font-size: 22px;
+  }
+}
+
+/* 17. Reduced Motion Accessibility */
 @media (prefers-reduced-motion: reduce) {
-  .mr-tab-panel,
-  .mr-more-panel.is-open,
-  .mr-guide-box,
-  .mr-chapter-body,
-  .mr-verify-panel,
-  .mr-passage-card,
-  .mr-timeline-card.is-just-saved,
-  .mr-timeline-card.is-just-saved::after,
-  .mr-fog-hud,
-  button.mr-selection-pill,
-  .modal.mr-modal-shell {
+  body.mr-plugin .mr-tab-panel,
+  body.mr-plugin .mr-reveal-anim,
+  body.mr-plugin .mr-more-panel.is-open,
+  body.mr-plugin .mr-guide-box,
+  body.mr-plugin .mr-chapter-body,
+  body.mr-plugin .mr-verify-panel,
+  body.mr-plugin .mr-passage-card,
+  body.mr-plugin .mr-timeline-card.is-just-saved,
+  body.mr-plugin .mr-timeline-card.is-just-saved::after,
+  body.mr-plugin .markdown-source-view.mod-cm6 .cm-line.mr-anchor-flash,
+  body.mr-plugin .markdown-preview-view .mr-anchor-flash,
+  body.mr-plugin .mr-fog-hud,
+  body.mr-plugin button.mr-selection-pill,
+  body.mr-plugin .modal.mr-modal-shell {
     animation: none !important;
   }
 
   body.mr-plugin .mr-sidebar button,
   body.mr-plugin .modal.mr-modal-shell button,
   body.mr-plugin .mr-fog-hud button,
-  .mr-timeline-card,
-  .mr-book-card,
-  .mr-standalone-card,
-  .mr-quiz-flipper,
-  .mr-breath-halo,
-  .mr-focus-dot,
-  .mr-ring-progress,
-  .mr-progress-fill,
-  .mr-fog-of-war .mr-fog-target,
-  .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line,
-  .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block {
+  body.mr-plugin .mr-timeline-card,
+  body.mr-plugin .mr-book-card,
+  body.mr-plugin .mr-standalone-card,
+  body.mr-plugin .mr-quiz-flipper,
+  body.mr-plugin .mr-breath-halo,
+  body.mr-plugin .mr-focus-dot,
+  body.mr-plugin .mr-ring-progress,
+  body.mr-plugin .mr-progress-fill,
+  body.mr-plugin .mr-fog-of-war .mr-fog-target,
+  body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line,
+  body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block {
     transition: none !important;
   }
 }

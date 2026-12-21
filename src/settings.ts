@@ -94,7 +94,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Strict Kaplan mode")
-      .setDesc("By default, Rollup is optional under '+ More' and multi-sentence or copied text shows a soft warning. Strict mode enforces 1 sentence, <60% copied text, and cluster rollups on P3, P5, …")
+      .setDesc("By default, Rollup is optional under '+ Context' and multi-sentence or copied text shows a soft warning. Strict mode enforces 1 sentence, <60% copied text, and cluster rollups on P3, P5, …")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.strictKaplanMode).onChange(async (v) => {
           this.plugin.settings.strictKaplanMode = v;

@@ -8,6 +8,8 @@ import {
   buildDeckName,
   buildLibraryIndex,
   collectMarginLineSet,
+  computeActiveNoteQuickStats,
+  computeAnchorFingerprint,
   computeAnkiSyncTag,
   computeAutoLabelEdits,
   computeBookProgress,
@@ -17,17 +19,22 @@ import {
   countWords,
   DEFAULT_SETTINGS,
   defaultLocationLabel,
+  deserializeDraftMap,
   detectEol,
+  detectInlineSymbolPrefix,
   detectPaperBookNote,
+  extractNoteParagraphs,
   extractPrecedingParagraph,
   extractTimestamp,
   filterDigestBySymbol,
   filterLibraryIndex,
+  findActiveParagraphAtLine,
   findInsertLineAfterSnippet,
   findMarginBlockAtLine,
   findMarginBlocksInRange,
   findSafeInsertLine,
   formatDigestMarkdown,
+  formatMarginAnkiClipboard,
   formatMarginCallout,
   formatRollupLabel,
   formatRollupRange,
@@ -36,11 +43,14 @@ import {
   getMergePair,
   getRollupSources,
   isClusterBoundary,
+  isDraftMeaningful,
   getPriorMarginBlocks,
   hasMarginCallout,
   inferChapterNumber,
   insertMarginIntoMarkdown,
   iterLinesHasMarginCallout,
+  marginBlocksEqual,
+  mergeDraftRecord,
   migrateQuizProgressPath,
   normalizeBookKey,
   normalizeNfc,
@@ -50,17 +60,23 @@ import {
   parseMarginSymbol,
   pickPopQuizItem,
   quizStateKey,
+  removeMarginBlockDetailed,
+  renameDraftKey,
   renderInlineMarkdownToHtml,
   replaceMarginBlock,
   replaceMarginBlockDetailed,
   resolveAnkiTargetBlock,
   resolveCaptureMode,
+  resolveMarginAnchor,
   resolveSourceInsertLine,
+  serializeDraftMap,
   shouldSyncToAnki,
   updateMarginBlockAnkiId,
   updateQuizRecallState,
+  upsertDraftWithLimit,
   validateMarginDraft,
   type DigestEntry,
+  type MarginComposerDraft,
   type NoteDescriptor
 } from "../src/core.ts";
 
@@ -1215,22 +1231,297 @@ test("v4.5.0 helpers: CRLF preservation, O(N) applyAnkiIdUpdates, normalizeBookK
   assert.equal(renumbered.replace(/\r\n/g, "").includes("\n"), false);
 });
 
+test("Vietnamese NFD/NFC hardening: formatMarginCallout outputs NFC and filterLibraryIndex matches across NFD/NFC", () => {
+  const nfdTitle = "Chương 1: Nhà Lãnh Đạo 360 Độ".normalize("NFD");
+  const nfdSummary = "Lãnh đạo bắt đầu từ ảnh hưởng thực tế chứ không chỉ chức danh.".normalize("NFD");
+  const nfdExample = "Đội nhóm tự chủ khi được trao quyền rõ ràng.".normalize("NFD");
+
+  const formatted = formatMarginCallout({
+    index: 1,
+    symbol: "★",
+    title: nfdTitle,
+    current: nfdSummary,
+    example: nfdExample
+  });
+
+  assert.equal(formatted, formatted.normalize("NFC"));
+  assert.ok(formatted.includes("Nhà Lãnh Đạo 360 Độ".normalize("NFC")));
+  assert.ok(formatted.includes("ảnh hưởng thực tế".normalize("NFC")));
+
+  const lib = buildLibraryIndex([
+    {
+      path: "books/nha-lanh-dao-c1.md",
+      basename: "Chương 1 — Ảnh hưởng 360 Độ".normalize("NFC"),
+      book: "[[Nhà Lãnh Đạo 360 Độ]]".normalize("NFC"),
+      chapter: 1,
+      part: 1,
+      summary: "Lãnh đạo ở vị trí trung tâm cần xây dựng uy tín trước.".normalize("NFC"),
+      isPaperBook: false,
+      margins: parseMarginBlocks(formatted)
+    }
+  ]);
+
+  const byNfdBook = filterLibraryIndex(lib, "lãnh đạo 360 độ".normalize("NFD"));
+  assert.equal(byNfdBook.books.length, 1);
+
+  const byNfdMargin = filterLibraryIndex(lib, "trao quyền rõ ràng".normalize("NFD"));
+  assert.equal(byNfdMargin.books.length, 1);
+  assert.equal(byNfdMargin.books[0].chapters[0].parts.length, 1);
+});
+
 test("v4.5.3 collectMarginLineSet tracks non-fenced [!margin] lines and stops at adjacent callouts or prose", () => {
   const lines = [
-    "Plain intro prose.",               // 1
-    "```md",                            // 2
-    "> [!margin] fake inside fence",    // 3
-    "> - **Current:** ignore me",       // 4
-    "```",                              // 5
-    "> [!margin] ¶1",                   // 6
-    "> - **Current:** Real summary.",   // 7
-    "> - **Question:** Why?",           // 8
-    "> [!note] Adjacent callout",       // 9
-    "> Not part of margin.",            // 10
-    "Trailing prose."                   // 11
+    "Plain intro prose.",
+    "```md",
+    "> [!margin] fake inside fence",
+    "> - **Current:** ignore me",
+    "```",
+    "> [!margin] ¶1",
+    "> - **Current:** Real summary.",
+    "> - **Question:** Why?",
+    "> [!note] Adjacent callout",
+    "> Not part of margin.",
+    "Trailing prose."
   ];
   assert.deepEqual([...collectMarginLineSet(lines)], [6, 7, 8]);
 });
 
+test("v5.1.0 detectInlineSymbolPrefix matches strictly at start of Summary", () => {
+  assert.deepEqual(detectInlineSymbolPrefix("! Great insight"), {
+    symbol: "!",
+    rest: "Great insight",
+    strippedLength: 2
+  });
+  assert.deepEqual(detectInlineSymbolPrefix("? Verify this claim"), {
+    symbol: "?",
+    rest: "Verify this claim",
+    strippedLength: 2
+  });
+  assert.deepEqual(detectInlineSymbolPrefix("* Core idea"), {
+    symbol: "★",
+    rest: "Core idea",
+    strippedLength: 2
+  });
+  assert.deepEqual(detectInlineSymbolPrefix("- Apply tomorrow"), {
+    symbol: "→",
+    rest: "Apply tomorrow",
+    strippedLength: 2
+  });
+  assert.deepEqual(detectInlineSymbolPrefix("EG: Daily standup"), {
+    symbol: "e.g.",
+    rest: "Daily standup",
+    strippedLength: 4
+  });
+  assert.equal(detectInlineSymbolPrefix("!no-space"), null);
+  assert.equal(detectInlineSymbolPrefix("Middle ! bang"), null);
+  assert.equal(detectInlineSymbolPrefix("Normal summary"), null);
+});
 
+test("v5.1.0 anchor fingerprint round-trips, survives paragraph insertions & NFD/NFC, and flags deleted anchors Unlinked", () => {
+  const para1 = "Học chủ động buộc não phải tự tái tạo kiến thức thay vì đọc lại thụ động.";
+  const para2 = "Ghi chú lề giúp giữ mạch suy nghĩ liền mạch qua từng chương sách dài.";
+  const fp1Nfd = computeAnchorFingerprint(para1.normalize("NFD"));
+  const fp1Nfc = computeAnchorFingerprint(para1.normalize("NFC"));
+  assert.equal(fp1Nfd, fp1Nfc);
+  assert.ok(fp1Nfc.includes("~"));
 
+  const callout = formatMarginCallout({
+    index: 1,
+    symbol: "★",
+    title: "P1",
+    current: "Tự tái tạo kiến thức hiệu quả hơn đọc lại.",
+    ankiId: 4242,
+    anchorFingerprint: fp1Nfd
+  });
+  assert.ok(callout.includes("%%anchor:"));
+  assert.ok(!callout.includes("%%anchor:%"));
+
+  const parsed = parseMarginBlocks(callout);
+  assert.equal(parsed.length, 1);
+  assert.equal(parsed[0].current, "Tự tái tạo kiến thức hiệu quả hơn đọc lại.");
+  assert.equal(parsed[0].ankiId, 4242);
+  assert.equal(parsed[0].anchorFingerprint, fp1Nfc);
+
+  // replaceMarginBlockDetailed preserves both ankiId and anchorFingerprint when omitted
+  const edited = replaceMarginBlockDetailed(callout, 1, {
+    index: 1,
+    symbol: "★",
+    title: "P1",
+    current: "Gợi nhớ chủ động giúp ghi nhớ sâu."
+  });
+  assert.equal(edited.replaced, true);
+  const reParsed = parseMarginBlocks(edited.text);
+  assert.equal(reParsed[0].ankiId, 4242);
+  assert.equal(reParsed[0].anchorFingerprint, fp1Nfc);
+
+  // Insert a brand-new paragraph ABOVE existing paragraph -> fingerprint resolves to shifted P2!
+  const shiftedNote = [
+    "---",
+    "title: Test",
+    "---",
+    "",
+    "# Heading",
+    "",
+    "Đoạn mới được chèn vào phía trên làm thay đổi chỉ số đoạn.",
+    "",
+    para1,
+    "",
+    callout,
+    "",
+    para2
+  ].join("\n");
+
+  const paragraphs = extractNoteParagraphs(shiftedNote);
+  assert.equal(paragraphs.length, 3);
+  assert.equal(paragraphs[0].index, 1);
+  assert.equal(paragraphs[1].index, 2);
+  assert.equal(paragraphs[2].index, 3);
+
+  const active = findActiveParagraphAtLine(paragraphs, paragraphs[1].startLine);
+  assert.equal(active?.index, 2);
+
+  const resolvedShifted = resolveMarginAnchor(parsed[0], paragraphs);
+  assert.equal(resolvedShifted.status, "matched");
+  assert.equal(resolvedShifted.paragraph?.index, 2);
+
+  // Deleted original paragraph -> Unlinked!
+  const deletedNote = [para2, "", callout].join("\n");
+  const resolvedDeleted = resolveMarginAnchor(parsed[0], extractNoteParagraphs(deletedNote));
+  assert.equal(resolvedDeleted.status, "unlinked");
+  assert.equal(resolvedDeleted.paragraph, null);
+
+  // Legacy margin without fingerprint -> falls back to P{n}
+  const legacyRes = resolveMarginAnchor(
+    { title: "P2", startLine: 10 },
+    paragraphs
+  );
+  assert.equal(legacyRes.status, "fallback");
+  assert.equal(legacyRes.paragraph?.index, 2);
+});
+
+test("v5.1.0 removeMarginBlockDetailed, quick stats, clipboard formatter, and marginBlocksEqual", () => {
+  const docCrlf = [
+    "Intro paragraph.",
+    "",
+    "> [!margin] ★ P1",
+    "> - **Current:** First insight.",
+    "> - **Question:** Why does it work?",
+    "> %%anki:100%%",
+    "",
+    "> [!margin] P2",
+    "> - **Current:** Second plain note.",
+    "",
+    "Closing paragraph."
+  ].join("\r\n");
+
+  const blocks = parseMarginBlocks(docCrlf);
+  const statsSelective = computeActiveNoteQuickStats(blocks, true);
+  assert.deepEqual(statsSelective, {
+    totalMargins: 2,
+    questionCount: 1,
+    unsyncedAnkiCount: 0,
+    syncedAnkiCount: 1,
+    syncableAnkiCount: 1
+  });
+  const statsAll = computeActiveNoteQuickStats(blocks, false);
+  assert.equal(statsAll.unsyncedAnkiCount, 1);
+
+  const clip = formatMarginAnkiClipboard(blocks[0]);
+  assert.equal(clip, "Q: Why does it work?\nA: First insight.");
+
+  assert.equal(marginBlocksEqual(blocks, parseMarginBlocks(docCrlf)), true);
+  assert.equal(
+    marginBlocksEqual(blocks, [{ ...blocks[0], current: "Changed" }, blocks[1]]),
+    false
+  );
+
+  // Mismatch guard refuses deletion
+  const refused = removeMarginBlockDetailed(docCrlf, 1, { expectedCurrent: "Wrong" });
+  assert.equal(refused.replaced, false);
+
+  // Valid deletion preserves CRLF and collapses duplicate blank line
+  const removed = removeMarginBlockDetailed(docCrlf, 1, { expectedCurrent: "First insight." });
+  assert.equal(removed.replaced, true);
+  assert.equal(detectEol(removed.text), "\r\n");
+  assert.equal(removed.text.includes("First insight."), false);
+  assert.equal(removed.text.includes("Second plain note."), true);
+  assert.equal(removed.text.includes("\r\n\r\n\r\n"), false);
+});
+
+test("v5.1.0 Phase 2 draft persistence: Map upsert, LRU eviction, timestamp merge, rename migration, and corrupt storage safety", () => {
+  const emptyDraft: MarginComposerDraft = {
+    cumulative: "   ",
+    current: "",
+    example: "",
+    reflection: "",
+    question: "",
+    updatedAt: 100
+  };
+  assert.equal(isDraftMeaningful(emptyDraft), false);
+  assert.equal(isDraftMeaningful(undefined), false);
+
+  const noteADraft: MarginComposerDraft = {
+    symbol: "★",
+    cumulative: "",
+    current: "Ý tưởng cốt lõi từ chương 1",
+    example: "",
+    reflection: "",
+    question: "",
+    updatedAt: 1000
+  };
+  const noteANewer: MarginComposerDraft = {
+    ...noteADraft,
+    current: "Bản cập nhật mới hơn",
+    updatedAt: 2000
+  };
+  assert.equal(isDraftMeaningful(noteADraft), true);
+
+  // mergeDraftRecord picks newer updatedAt and ignores empty records
+  assert.equal(mergeDraftRecord(noteADraft, noteANewer)?.current, "Bản cập nhật mới hơn");
+  assert.equal(mergeDraftRecord(noteANewer, noteADraft)?.current, "Bản cập nhật mới hơn");
+  assert.equal(mergeDraftRecord(noteADraft, emptyDraft)?.current, "Ý tưởng cốt lõi từ chương 1");
+  assert.equal(mergeDraftRecord(emptyDraft, undefined), undefined);
+
+  // Separate drafts preserved per filePath + LRU eviction by updatedAt
+  const map = new Map<string, MarginComposerDraft>();
+  assert.deepEqual(upsertDraftWithLimit(map, "books/a.md", noteADraft, 2), []);
+  assert.deepEqual(
+    upsertDraftWithLimit(map, "books/b.md", { ...noteADraft, current: "Draft B", updatedAt: 1500 }, 2),
+    []
+  );
+  // Note A stays intact when switching to B
+  assert.equal(map.get("books/a.md")?.current, "Ý tưởng cốt lõi từ chương 1");
+  assert.equal(map.get("books/b.md")?.current, "Draft B");
+
+  // Exceeding cap evicts oldest (a.md)
+  const evicted = upsertDraftWithLimit(
+    map,
+    "books/c.md",
+    { ...noteADraft, current: "Draft C", updatedAt: 2500 },
+    2
+  );
+  assert.deepEqual(evicted, ["books/a.md"]);
+  assert.equal(map.has("books/a.md"), false);
+  assert.equal(map.size, 2);
+
+  // Empty draft clears entry instead of storing noise
+  upsertDraftWithLimit(map, "books/b.md", emptyDraft, 2);
+  assert.equal(map.has("books/b.md"), false);
+
+  // Rename migration preserves Vietnamese NFC path and keeps newer draft on collision
+  const viPath = "sách/Chương 1.md".normalize("NFC");
+  assert.equal(renameDraftKey(map, "books/c.md", viPath), true);
+  assert.equal(map.has("books/c.md"), false);
+  assert.equal(map.get(viPath)?.current, "Draft C");
+  assert.equal(renameDraftKey(map, "books/missing.md", "books/x.md"), false);
+
+  // Serialization round-trip + corrupt JSON safety
+  const raw = serializeDraftMap(map);
+  const restored = deserializeDraftMap(raw);
+  assert.equal(restored.size, 1);
+  assert.equal(restored.get(viPath)?.current, "Draft C");
+  assert.equal(deserializeDraftMap("{broken").size, 0);
+  assert.equal(deserializeDraftMap(null).size, 0);
+  assert.equal(deserializeDraftMap("").size, 0);
+  assert.equal(deserializeDraftMap("[]").size, 0);
+});

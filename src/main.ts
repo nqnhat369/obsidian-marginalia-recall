@@ -9,12 +9,16 @@ import {
   buildDeckName,
   buildLibraryIndex,
   collectMarginLineSet,
+  computeAnchorFingerprint,
   computeAutoLabelEdits,
   computeMinimalLineReplacement,
   DEFAULT_SETTINGS,
+  deserializeDraftMap,
   detectPaperBookNote,
   displayTitleFromBookKey,
+  extractNoteParagraphs,
   extractPrecedingParagraph,
+  findActiveParagraphAtLine,
   findMarginBlocksInRange,
   findParagraphRangeForSnippet,
   findSafeInsertLine,
@@ -26,6 +30,7 @@ import {
   insertMarginIntoMarkdown,
   iterLinesHasMarginCallout,
   latestCondensedSentence,
+  mergeDraftRecord,
   migrateQuizProgressPath,
   normalizeBookKey,
   normalizeNfc,
@@ -33,12 +38,17 @@ import {
   parseMarginBlocks,
   parsePositiveInt,
   quizStateKey,
+  removeMarginBlockDetailed,
+  renameDraftKey,
   replaceMarginBlockDetailed,
   resolveCaptureMode,
+  resolveMarginAnchor,
   resolveSourceInsertLine,
+  serializeDraftMap,
   shouldSyncToAnki,
   stripInlineMarkdown,
   updateQuizRecallState,
+  upsertDraftWithLimit,
   type AnkiIdUpdate,
   type BookTree,
   type ChapterGroup,
@@ -49,6 +59,7 @@ import {
   type MarginComposerDraft,
   type MarginaliaSettings,
   type NoteDescriptor,
+  type NoteParagraph,
   type QuizRecallState
 } from "./core";
 import {
@@ -57,6 +68,7 @@ import {
   ChapterGateModal,
   CondenseLevelModal,
   FocusSessionModal,
+  isImeComposing,
   MarkBookChapterModal,
   ReviewDigestModal
 } from "./modals";
@@ -77,6 +89,8 @@ interface ActivePassageState {
 }
 
 const setActivePassageEffect = StateEffect.define<ActivePassageRange | null>();
+const setFlashAnchorEffect = StateEffect.define<ActivePassageRange | null>();
+
 interface FogCmState {
   active: boolean;
   revealed: Set<number>;
@@ -165,6 +179,28 @@ const activePassageField = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f)
 });
 
+const flashAnchorField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    for (const eff of tr.effects) {
+      if (eff.is(setFlashAnchorEffect)) {
+        if (!eff.value) return Decoration.none;
+        const { doc } = tr.state;
+        const from = Math.max(1, Math.min(doc.lines, eff.value.startLine + 1));
+        const to = Math.max(from, Math.min(doc.lines, eff.value.endLine + 1));
+        const builder = new RangeSetBuilder<Decoration>();
+        for (let ln = from; ln <= to; ln++) {
+          const linePos = doc.line(ln).from;
+          builder.add(linePos, linePos, Decoration.line({ class: "mr-anchor-flash" }));
+        }
+        return builder.finish();
+      }
+    }
+    return tr.docChanged ? deco.map(tr.changes) : deco;
+  },
+  provide: (f) => EditorView.decorations.from(f)
+});
+
 export interface CaptureContext {
   allBlocks: MarginBlock[];
   priorBlocks: MarginBlock[];
@@ -182,10 +218,12 @@ export default class MarginaliaRecallPlugin extends Plugin {
   private fogLeafFiles = new WeakMap<WorkspaceLeaf, string>();
   private fogCursorLine = new WeakMap<WorkspaceLeaf, number>();
   private fogRibbonEl: HTMLElement | null = null;
+  private focusModalOpen = false;
   private lastMarkdownFile: TFile | null = null;
   private lastMarkdownLeaf: WorkspaceLeaf | null = null;
   private fogHudEl: HTMLElement | null = null;
   private isSyncingAnki = false;
+  private draftMap = new Map<string, MarginComposerDraft>();
   private marginParseCache = new Map<string, { sig: string; promise: Promise<MarginBlock[]> }>();
   private noteDescriptors = new Map<string, NoteDescriptor>();
   private indexInitialized = false;
@@ -200,13 +238,21 @@ export default class MarginaliaRecallPlugin extends Plugin {
   private activePassage: ActivePassageState | null = null;
   private activePassageObservers = new Map<WorkspaceLeaf, MutationObserver>();
   private activePassageRaf: number | null = null;
+  private flashAnchorTimer: number | null = null;
+  private flashAnchorView: EditorView | null = null;
+  private selectionSyncTimer: number | null = null;
+  private pendingSelectionView: EditorView | null = null;
   private lastPreviewClick: { path: string; el: HTMLElement; text: string } | null = null;
   private pendingGateFile: TFile | null = null;
   private promptedGatePaths = new Set<string>();
+  private pluginDocs = new Set<Document>();
   private debouncedSaveSettings = debounce(() => {
     void this.flushSettingsSave().catch((err) => {
       console.error("Marginalia Recall: could not save settings", err);
     });
+  }, 500, true);
+  private debouncedSaveDraftsToStorage = debounce(() => {
+    this.persistDraftsToLocalStorage();
   }, 500, true);
   private debouncedFlushDirty = debounce(() => {
     void this.flushDirtyFiles().catch((err) => {
@@ -229,8 +275,22 @@ export default class MarginaliaRecallPlugin extends Plugin {
   }, 200, true);
 
   async onload(): Promise<void> {
+    this.pluginDocs.add(document);
     document.body.classList.add("mr-plugin");
+    this.registerEvent(
+      this.app.workspace.on("window-open", (_wsWin, win) => {
+        this.pluginDocs.add(win.document);
+        win.document.body.classList.add("mr-plugin");
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on("window-close", (_wsWin, win) => {
+        win.document.body.classList.remove("mr-plugin");
+        this.pluginDocs.delete(win.document);
+      })
+    );
     await this.loadSettings();
+    this.hydrateDraftMap();
     this.metadataResolved = this.app.workspace.layoutReady;
     this.registerEvent(
       this.app.metadataCache.on("resolved", () => {
@@ -238,7 +298,12 @@ export default class MarginaliaRecallPlugin extends Plugin {
       })
     );
 
-    this.registerEditorExtension([activePassageField, fogCmField]);
+    const selectionSyncExt = EditorView.updateListener.of((update) => {
+      if (!update.selectionSet || update.docChanged) return;
+      this.scheduleEditorSelectionSync(update.view);
+    });
+
+    this.registerEditorExtension([activePassageField, fogCmField, flashAnchorField, selectionSyncExt]);
     this.registerView(BOOK_VIEW_TYPE, (leaf) => new BookLibraryView(leaf, this));
 
     this.addRibbonIcon("book-open-check", "Marginalia Recall: Open margin pad & library", () => {
@@ -467,7 +532,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
     // Delegated Fog of War keyboard navigation (Reading View + Live Preview) & Esc exit
     this.registerDomEvent(document, "keydown", (ev: KeyboardEvent) => {
-      if (this.fogLeaves.size === 0 || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (this.fogLeaves.size === 0 || ev.defaultPrevented || isImeComposing(ev) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const active = document.activeElement as HTMLElement | null;
       const inFogCm = Boolean(active?.closest(".mr-fog-of-war .cm-content"));
       if (
@@ -781,10 +846,16 @@ export default class MarginaliaRecallPlugin extends Plugin {
         }
         const removedFromIndex = this.noteDescriptors.delete(file.path);
         let settingsChanged = false;
+        let draftsChanged = false;
+        if (this.draftMap.delete(file.path)) {
+          draftsChanged = true;
+        }
         if (this.settings.drafts[file.path]) {
           delete this.settings.drafts[file.path];
           settingsChanged = true;
+          draftsChanged = true;
         }
+        if (draftsChanged) this.persistDraftsToLocalStorage();
         if (migrateQuizProgressPath(this.settings.quizProgress, file.path, null)) {
           settingsChanged = true;
         }
@@ -806,11 +877,19 @@ export default class MarginaliaRecallPlugin extends Plugin {
           void this.refreshMarginPadViews();
         }
         let settingsChanged = false;
+        let draftsChanged = renameDraftKey(this.draftMap, oldPath, file.path);
         if (this.settings.drafts[oldPath]) {
-          this.settings.drafts[file.path] = this.settings.drafts[oldPath];
+          this.settings.drafts[file.path] =
+            this.draftMap.get(file.path) ?? this.settings.drafts[oldPath];
           delete this.settings.drafts[oldPath];
           settingsChanged = true;
+          draftsChanged = true;
+        } else if (draftsChanged) {
+          const moved = this.draftMap.get(file.path);
+          if (moved) this.settings.drafts[file.path] = moved;
+          settingsChanged = true;
         }
+        if (draftsChanged) this.persistDraftsToLocalStorage();
         if (migrateQuizProgressPath(this.settings.quizProgress, oldPath, file.path)) {
           settingsChanged = true;
         }
@@ -833,13 +912,24 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
   onunload(): void {
     this.debouncedSaveSettings.cancel();
+    this.debouncedSaveDraftsToStorage.cancel();
+    this.persistDraftsToLocalStorage();
     this.debouncedFlushDirty.cancel();
     this.debouncedSyncLayout.cancel();
     this.debouncedGateCheck.cancel();
+    if (this.selectionSyncTimer !== null) {
+      window.clearTimeout(this.selectionSyncTimer);
+      this.selectionSyncTimer = null;
+    }
+    this.pendingSelectionView = null;
+    this.clearFlashAnchor();
     this.pendingGateFile = null;
     this.lastPreviewClick = null;
     this.markMetadataResolved();
-    document.body.classList.remove("mr-plugin");
+    for (const doc of this.pluginDocs) {
+      doc.body?.classList.remove("mr-plugin");
+    }
+    this.pluginDocs.clear();
     this.clearActivePassage();
     for (const leaf of this.fogLeaves) {
       this.clearLeafFogCm(leaf);
@@ -850,6 +940,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
     document.querySelectorAll(".mr-has-margins").forEach((el) => el.classList.remove("mr-has-margins"));
     document.querySelectorAll(".mr-fog-target[tabindex]").forEach((el) => el.removeAttribute("tabindex"));
     document.querySelectorAll(".mr-fog-revealed").forEach((el) => el.classList.remove("mr-fog-revealed"));
+    document.querySelectorAll(".mr-anchor-flash").forEach((el) => el.classList.remove("mr-anchor-flash"));
     this.destroyFogHud();
     this.selectionPopover = null;
     this.lastMarkdownLeaf = null;
@@ -1425,6 +1516,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
     }
   }
 
+  isFocusActive(): boolean {
+    return this.focusModalOpen;
+  }
+
   openFocusSession(): void {
     new FocusSessionModal(
       this.app,
@@ -1435,6 +1530,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
       (enabled) => {
         this.settings.focusSound = enabled;
         void this.saveSettings();
+      },
+      (open) => {
+        this.focusModalOpen = open;
+        void this.refreshBookViews(true);
       }
     ).open();
   }
@@ -1554,27 +1653,211 @@ export default class MarginaliaRecallPlugin extends Plugin {
     return ctx.sourceParagraph;
   }
 
+  private getDraftStorageKey(): string {
+    return `marginalia-recall:drafts:v5:${this.app.vault.getName()}`;
+  }
+
+  private hydrateDraftMap(): void {
+    this.draftMap.clear();
+    const mergeEntry = (path: string, entry: MarginComposerDraft | undefined) => {
+      const merged = mergeDraftRecord(this.draftMap.get(path), entry);
+      if (merged) this.draftMap.set(path, merged);
+    };
+
+    for (const [path, entry] of Object.entries(this.settings.drafts ?? {})) {
+      mergeEntry(path, entry);
+    }
+
+    try {
+      const raw = window.localStorage.getItem(this.getDraftStorageKey());
+      const fromStorage = deserializeDraftMap(raw);
+      for (const [path, entry] of fromStorage.entries()) {
+        mergeEntry(path, entry);
+      }
+    } catch {
+      // Ignore localStorage unavailability
+    }
+
+    this.settings.drafts = Object.fromEntries(this.draftMap.entries());
+  }
+
+  private persistDraftsToLocalStorage(): void {
+    try {
+      const key = this.getDraftStorageKey();
+      if (this.draftMap.size === 0) {
+        window.localStorage.removeItem(key);
+        return;
+      }
+      window.localStorage.setItem(key, serializeDraftMap(this.draftMap));
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
+  }
+
   getDraft(filePath: string): MarginComposerDraft | undefined {
-    return this.settings.drafts?.[filePath];
+    return this.draftMap.get(filePath) ?? this.settings.drafts?.[filePath];
   }
 
   setDraft(filePath: string, draft: MarginComposerDraft): void {
-    this.settings.drafts[filePath] = draft;
-    const keys = Object.keys(this.settings.drafts);
-    if (keys.length > 30) {
-      keys
-        .sort((a, b) => (this.settings.drafts[a]?.updatedAt ?? 0) - (this.settings.drafts[b]?.updatedAt ?? 0))
-        .slice(0, keys.length - 30)
-        .forEach((k) => delete this.settings.drafts[k]);
+    const evicted = upsertDraftWithLimit(this.draftMap, filePath, draft, 50);
+    const stored = this.draftMap.get(filePath);
+    if (stored) {
+      this.settings.drafts[filePath] = stored;
+    } else {
+      delete this.settings.drafts[filePath];
     }
+    for (const k of evicted) {
+      delete this.settings.drafts[k];
+    }
+    this.debouncedSaveDraftsToStorage();
     this.scheduleSaveSettings();
   }
 
   clearDraft(filePath: string): void {
-    if (this.settings.drafts?.[filePath]) {
+    const hadMap = this.draftMap.delete(filePath);
+    const hadSettings = Boolean(this.settings.drafts?.[filePath]);
+    if (hadSettings) {
       delete this.settings.drafts[filePath];
+    }
+    if (hadMap || hadSettings) {
+      this.debouncedSaveDraftsToStorage.cancel();
+      this.persistDraftsToLocalStorage();
       this.scheduleSaveSettings();
     }
+  }
+
+  async getLiveBlocksForFile(file: TFile): Promise<{
+    raw: string;
+    blocks: MarginBlock[];
+    paragraphs: NoteParagraph[];
+  }> {
+    const raw = await this.readLiveMarkdown(file);
+    return {
+      raw,
+      blocks: parseMarginBlocks(raw),
+      paragraphs: extractNoteParagraphs(raw)
+    };
+  }
+
+  private scheduleEditorSelectionSync(cmView: EditorView): void {
+    this.pendingSelectionView = cmView;
+    if (this.selectionSyncTimer !== null) {
+      window.clearTimeout(this.selectionSyncTimer);
+    }
+    this.selectionSyncTimer = window.setTimeout(() => {
+      this.selectionSyncTimer = null;
+      const target = this.pendingSelectionView;
+      this.pendingSelectionView = null;
+      if (target) this.runEditorSelectionSync(target);
+    }, 150);
+  }
+
+  private runEditorSelectionSync(cmView: EditorView): void {
+    const activeTarget = this.getTargetMarkdownFile();
+    if (!activeTarget) return;
+    let owningView: MarkdownView | null = null;
+    for (const leaf of this.app.workspace.getLeavesOfType("markdown")) {
+      if (leaf.view instanceof MarkdownView && this.getEditorCmView(leaf.view) === cmView) {
+        owningView = leaf.view;
+        break;
+      }
+    }
+    if (!owningView || owningView.file?.path !== activeTarget.path) return;
+    const head = cmView.state.selection.main.head;
+    const cursorLine0 = cmView.state.doc.lineAt(head).number - 1;
+    const paragraphs = extractNoteParagraphs(cmView.state.doc.toString());
+    const activePara = findActiveParagraphAtLine(paragraphs, cursorLine0);
+
+    for (const leaf of this.app.workspace.getLeavesOfType(BOOK_VIEW_TYPE)) {
+      if (leaf.view instanceof BookLibraryView && leaf.view.getActiveTab() === "margin") {
+        leaf.view.syncActiveParagraph(activeTarget.path, activePara, paragraphs);
+      }
+    }
+  }
+
+  private clearFlashAnchor(): void {
+    if (this.flashAnchorTimer !== null) {
+      window.clearTimeout(this.flashAnchorTimer);
+      this.flashAnchorTimer = null;
+    }
+    if (this.flashAnchorView) {
+      try {
+        this.flashAnchorView.dispatch({ effects: setFlashAnchorEffect.of(null) });
+      } catch {
+        // Ignore destroyed editor view
+      }
+      this.flashAnchorView = null;
+    }
+  }
+
+  async jumpToMarginAnchor(file: TFile, block: MarginBlock): Promise<void> {
+    const raw = await this.readLiveMarkdown(file);
+    const paragraphs = extractNoteParagraphs(raw);
+    const resolved = resolveMarginAnchor(block, paragraphs);
+    const targetRange: ActivePassageRange = resolved.paragraph
+      ? { startLine: resolved.paragraph.startLine, endLine: resolved.paragraph.endLine }
+      : { startLine: block.startLine, endLine: block.startLine };
+
+    const mdLeaf = this.findMarkdownLeaf(file);
+    const leaf = mdLeaf ?? this.app.workspace.getLeaf(false);
+    await leaf.openFile(file, { eState: { line: targetRange.startLine } });
+    this.app.workspace.setActiveLeaf(leaf, { focus: true });
+
+    if (leaf.view instanceof MarkdownView) {
+      if (leaf.view.getMode() === "source") {
+        const cm = this.getEditorCmView(leaf.view);
+        if (cm) {
+          this.clearFlashAnchor();
+          const lineNo = Math.max(1, Math.min(cm.state.doc.lines, targetRange.startLine + 1));
+          const pos = cm.state.doc.line(lineNo).from;
+          cm.dispatch({
+            effects: [
+              setFlashAnchorEffect.of(targetRange),
+              EditorView.scrollIntoView(pos, { y: "center" })
+            ]
+          });
+          this.flashAnchorView = cm;
+          this.flashAnchorTimer = window.setTimeout(() => {
+            this.clearFlashAnchor();
+          }, 1250);
+        }
+      } else if (leaf.view.getMode() === "preview" && resolved.paragraph) {
+        const needle = stripInlineMarkdown(resolved.paragraph.text);
+        if (needle) {
+          const previewEl = leaf.view.containerEl.querySelector(".markdown-preview-view");
+          previewEl
+            ?.querySelectorAll("p, li, blockquote:not(.callout)")
+            .forEach((el) => {
+              if (el.closest('.callout[data-callout="margin"]')) return;
+              if (this.passageTextMatches(el.textContent ?? "", needle)) {
+                el.classList.remove("mr-anchor-flash");
+                void (el as HTMLElement).offsetWidth;
+                el.classList.add("mr-anchor-flash");
+                window.setTimeout(() => el.classList.remove("mr-anchor-flash"), 1250);
+              }
+            });
+        }
+      }
+    }
+  }
+
+  async deleteMarginBlock(file: TFile, block: MarginBlock): Promise<boolean> {
+    const res = await this.replaceFileTextPreservingUndo(file, (latest) => {
+      const removed = removeMarginBlockDetailed(latest, block.index, {
+        expectedCurrent: block.current
+      });
+      return { text: removed.text, changed: removed.replaced };
+    });
+    if (!res.changed) {
+      new Notice("Could not delete: the margin note changed or was already removed.");
+      return false;
+    }
+    this.marginParseCache.delete(file.path);
+    await this.indexSingleFile(file, res.liveRaw);
+    await this.syncLayoutForFile(file);
+    new Notice("Deleted margin note (Undo with Ctrl/Cmd+Z).");
+    await this.refreshBookViews(false, true);
+    return true;
   }
 
   getQuizRecallState(): Record<string, QuizRecallState> {
@@ -1949,7 +2232,9 @@ export default class MarginaliaRecallPlugin extends Plugin {
   async insertMarginaliaIntoFile(
     file: TFile,
     calloutMarkdown: string,
-    opts?: string | { sourceSnippet?: string; anchorEndLine?: number; label?: string; beforeRefresh?: () => void }
+    opts?:
+      | string
+      | { sourceSnippet?: string; anchorEndLine?: number; label?: string; beforeRefresh?: () => void }
   ): Promise<boolean> {
     const parsedOpts = typeof opts === "string" ? { sourceSnippet: opts } : (opts ?? {});
     const sourceSnippet = parsedOpts.sourceSnippet;
@@ -2018,7 +2303,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
     await this.syncLayoutForFile(file);
     new Notice(noticeMsg);
     parsedOpts.beforeRefresh?.();
-    await this.refreshBookViews();
+    await this.refreshBookViews(false, true);
     if (this.settings.returnFocusAfterSave) {
       this.focusTargetEditor(file);
     }
@@ -2340,6 +2625,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
         ma.reflection !== mb.reflection ||
         ma.question !== mb.question ||
         ma.ankiId !== mb.ankiId ||
+        ma.anchorFingerprint !== mb.anchorFingerprint ||
         ma.startLine !== mb.startLine ||
         ma.endLine !== mb.endLine
       ) {
@@ -2471,11 +2757,13 @@ export default class MarginaliaRecallPlugin extends Plugin {
       if (
         leaf.view instanceof BookLibraryView &&
         leaf.view.getActiveTab() === "margin" &&
-        !leaf.view.hasFocusedComposerInput() &&
         activeTarget &&
         dirtyPaths.has(activeTarget.path)
       ) {
-        await leaf.view.render();
+        const synced = await leaf.view.syncMarginPadInPlace();
+        if (!synced && !leaf.view.hasFocusedComposerInput()) {
+          await leaf.view.render();
+        }
       }
     }
   }
@@ -2720,20 +3008,28 @@ export default class MarginaliaRecallPlugin extends Plugin {
     }
   }
 
-  async refreshMarginPadViews(skipIfFocused = false): Promise<void> {
+  async refreshMarginPadViews(skipIfFocused = false, forceFullRender = false): Promise<void> {
     const leaves = this.app.workspace.getLeavesOfType(BOOK_VIEW_TYPE);
     for (const leaf of leaves) {
       if (leaf.view instanceof BookLibraryView && leaf.view.getActiveTab() === "margin") {
+        if (!forceFullRender) {
+          const synced = await leaf.view.syncMarginPadInPlace();
+          if (synced) continue;
+        }
         if (skipIfFocused && leaf.view.hasFocusedComposerInput()) continue;
         await leaf.view.render();
       }
     }
   }
 
-  async refreshBookViews(skipIfFocused = false): Promise<void> {
+  async refreshBookViews(skipIfFocused = false, forceFullRender = false): Promise<void> {
     const leaves = this.app.workspace.getLeavesOfType(BOOK_VIEW_TYPE);
     for (const leaf of leaves) {
       if (leaf.view instanceof BookLibraryView) {
+        if (!forceFullRender && leaf.view.getActiveTab() === "margin") {
+          const synced = await leaf.view.syncMarginPadInPlace();
+          if (synced) continue;
+        }
         if (skipIfFocused && leaf.view.hasFocusedComposerInput()) continue;
         await leaf.view.render();
       }

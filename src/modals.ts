@@ -1,5 +1,6 @@
 import { App, Modal, Notice, Platform, setIcon } from "obsidian";
 import {
+  computeAnchorFingerprint,
   computeCopyOverlap,
   COPY_THRESHOLD,
   countSentences,
@@ -26,21 +27,33 @@ import {
   validateMarginDraft
 } from "./core";
 
+export function isImeComposing(ev: KeyboardEvent): boolean {
+  return ev.isComposing || ev.keyCode === 229;
+}
+
 export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
   let rafId = 0;
+  let composing = false;
   const measure = () => {
     rafId = 0;
-    if (!ta.isConnected) return;
+    if (!ta.isConnected || composing) return;
     ta.style.height = "auto";
-    ta.style.height = `${Math.min(Math.max(ta.scrollHeight, 44), maxPx)}px`;
+    ta.style.height = `${Math.min(Math.max(ta.scrollHeight, 46), maxPx)}px`;
     ta.style.overflowY = ta.scrollHeight > maxPx ? "auto" : "hidden";
   };
   const schedule = () => {
+    if (composing) return;
     if (!rafId) rafId = window.requestAnimationFrame(measure);
   };
   ta.addClass("mr-autogrow");
+  ta.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  ta.addEventListener("compositionend", () => {
+    composing = false;
+    schedule();
+  });
   ta.addEventListener("input", schedule);
-  ta.addEventListener("compositionend", schedule);
   window.setTimeout(schedule, 0);
 }
 
@@ -52,12 +65,16 @@ export function createKbd(parent: HTMLElement, text: string, extraCls = ""): HTM
   return parent.createEl("kbd", { cls: extraCls ? `mr-kbd ${extraCls}` : "mr-kbd", text });
 }
 
+export interface SymbolPickerHandle {
+  setSymbol: (sym: MarginSymbol | undefined) => void;
+}
+
 export function renderSymbolPicker(
   parent: HTMLElement,
   initial: MarginSymbol | undefined,
   onChange: (symbol: MarginSymbol | undefined) => void,
   compact = false
-): void {
+): SymbolPickerHandle {
   let active = initial;
   const bar = parent.createDiv({
     cls: compact ? "mr-symbol-bar is-segmented is-compact" : "mr-symbol-bar is-segmented"
@@ -66,11 +83,16 @@ export function renderSymbolPicker(
   bar.setAttr("aria-label", "Quick margin symbol");
 
   const buttons: Array<{ symbol: MarginSymbol; btn: HTMLButtonElement }> = [];
+  const syncUI = () => {
+    for (const item of buttons) {
+      item.btn.setAttr("aria-pressed", String(active === item.symbol));
+    }
+  };
 
-  for (const meta of MARGIN_SYMBOLS) {
+  MARGIN_SYMBOLS.forEach((meta, idx) => {
     const btn = bar.createEl("button", { cls: "mr-symbol-chip" });
     btn.setAttr("type", "button");
-    btn.setAttr("title", `${meta.symbol} ${meta.label} — ${meta.hint}`);
+    btn.setAttr("title", `${meta.symbol} ${meta.label} (Alt+${idx + 1}) — ${meta.hint}`);
     btn.setAttr("aria-label", `${meta.symbol} ${meta.label}`);
     btn.setAttr("aria-pressed", String(active === meta.symbol));
     btn.createSpan({ cls: "mr-symbol-glyph", text: meta.symbol });
@@ -80,13 +102,18 @@ export function renderSymbolPicker(
 
     btn.addEventListener("click", () => {
       active = active === meta.symbol ? undefined : meta.symbol;
-      for (const item of buttons) {
-        item.btn.setAttr("aria-pressed", String(active === item.symbol));
-      }
+      syncUI();
       onChange(active);
     });
     buttons.push({ symbol: meta.symbol, btn });
-  }
+  });
+
+  return {
+    setSymbol: (sym: MarginSymbol | undefined) => {
+      active = sym;
+      syncUI();
+    }
+  };
 }
 
 export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLElement {
@@ -95,16 +122,34 @@ export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLE
   const grid = box.createDiv({ cls: "mr-guide-grid" });
   const items: Array<[string, string]> = [
     ["Summary *", "One sentence in your own words. Copying the source skips recall."],
-    ["Rollup (optional)", "Under '+ More' (required on P3, P5… only in Strict mode). Written from original summaries."],
-    ["Everyday example", "Concrete everyday example to anchor memory."],
-    ["Personal takeaway", "Personal connection, doubt, or lesson learned."],
-    ["Recall question", "Front-of-card prompt for Pop Quiz & Anki."],
+    ["Rollup (optional)", "Under '+ Context' (required on P3, P5… only in Strict mode). Written from original summaries."],
+    ["Example", "Concrete everyday example to anchor memory."],
+    ["Takeaway", "Personal connection, doubt, or lesson learned."],
+    ["Q", "Front-of-card recall prompt for Pop Quiz & Anki."],
     ["Symbols", "★ Core · ? Verify · ! Insight · → Action · e.g. Example"]
   ];
   for (const [lead, body] of items) {
     const card = grid.createDiv({ cls: "mr-guide-item" });
     card.createSpan({ cls: "mr-guide-lead", text: lead });
     card.createSpan({ cls: "mr-guide-desc", text: body });
+  }
+
+  const mod = Platform.isMacOS ? "⌘" : "Ctrl";
+  const shortcutsHead = box.createDiv({ cls: "mr-guide-subhead", text: "Keyboard shortcuts" });
+  shortcutsHead.setAttr("role", "heading");
+  shortcutsHead.setAttr("aria-level", "4");
+  const scGrid = box.createDiv({ cls: "mr-guide-shortcuts" });
+  const shortcuts: Array<[string, string]> = [
+    [`${mod}+↵`, `Save margin (${mod}+Shift+↵ overrides Strict mode)`],
+    ["Alt+1..5", "Pick symbol (★ ? ! → e.g.)"],
+    ["Alt+M", "Toggle + Context"],
+    ["Esc", "Collapse empty + Context, then return focus to note"],
+    ["Prefixes", "Start Summary with * , ? , ! , - , or eg: to auto-pick symbol"]
+  ];
+  for (const [keys, desc] of shortcuts) {
+    const row = scGrid.createDiv({ cls: "mr-guide-shortcut-row" });
+    row.createEl("span", { cls: "mr-guide-key", text: keys });
+    row.createSpan({ cls: "mr-guide-desc", text: desc });
   }
   return box;
 }
@@ -137,6 +182,7 @@ export class FocusSessionModal extends Modal {
   private onFinish?: () => void;
   private soundEnabled: boolean;
   private onToggleSound?: (enabled: boolean) => void;
+  private onVisibilityChange?: (open: boolean) => void;
   private audioCtx: AudioContext | null = null;
 
   constructor(
@@ -145,7 +191,8 @@ export class FocusSessionModal extends Modal {
     sighTotal: number,
     onFinish?: () => void,
     soundEnabled = true,
-    onToggleSound?: (enabled: boolean) => void
+    onToggleSound?: (enabled: boolean) => void,
+    onVisibilityChange?: (open: boolean) => void
   ) {
     super(app);
     this.gazeSeconds = gazeSeconds;
@@ -153,6 +200,7 @@ export class FocusSessionModal extends Modal {
     this.onFinish = onFinish;
     this.soundEnabled = soundEnabled;
     this.onToggleSound = onToggleSound;
+    this.onVisibilityChange = onVisibilityChange;
   }
 
   private playChime(kind: "gaze-done" | "inhale-1" | "inhale-2" | "exhale" | "all-done"): void {
@@ -205,6 +253,7 @@ export class FocusSessionModal extends Modal {
   }
 
   onOpen(): void {
+    this.onVisibilityChange?.(true);
     const { contentEl, modalEl } = this;
     modalEl.addClass("mr-modal-shell", "mr-focus-shell");
     contentEl.empty();
@@ -302,14 +351,15 @@ export class FocusSessionModal extends Modal {
       );
     }
 
-    const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
-    const gazeBtn = actions.createEl("button", {
+    const actions = contentEl.createDiv({ cls: "mr-focus-actions" });
+    const primaryRow = actions.createDiv({ cls: "mr-focus-primary-row" });
+    const gazeBtn = primaryRow.createEl("button", {
       cls: "mr-btn mr-btn-primary",
       text: `Start ${this.gazeSeconds}s gaze`
     });
     gazeBtn.setAttr("type", "button");
 
-    const sighBtn = actions.createEl("button", {
+    const sighBtn = primaryRow.createEl("button", {
       cls: "mr-btn mr-btn-secondary",
       text: `Physiological sigh (${this.sighTotal}×)`
     });
@@ -454,6 +504,7 @@ export class FocusSessionModal extends Modal {
       void this.audioCtx.close().catch(() => {});
       this.audioCtx = null;
     }
+    this.onVisibilityChange?.(false);
     this.contentEl.empty();
   }
 }
@@ -631,8 +682,8 @@ export class AddMarginaliaModal extends Modal {
       box.createDiv({ cls: "mr-rollup-sources-head", text: "Original summaries (rewrite from these)" });
       for (const b of rollupSources) {
         const row = box.createDiv({ cls: "mr-merge-row" });
-        row.createSpan({ cls: "mr-context-tag", text: b.title });
-        row.createSpan({ cls: "mr-context-text", text: b.current });
+        row.createSpan({ cls: "mr-context-tag", text: normalizeNfc(b.title) });
+        row.createSpan({ cls: "mr-context-text", text: normalizeNfc(b.current) });
       }
     };
 
@@ -946,7 +997,10 @@ export class AddMarginaliaModal extends Modal {
         example: exInput.value,
         reflection: refInput.value,
         question: qInput.value,
-        ankiId: initial?.ankiId
+        ankiId: initial?.ankiId,
+        anchorFingerprint:
+          initial?.anchorFingerprint ??
+          (sourceParagraph ? computeAnchorFingerprint(sourceParagraph) : undefined)
       };
       try {
         const res = this.options.onSubmitPayload
@@ -980,6 +1034,7 @@ export class AddMarginaliaModal extends Modal {
 
     const bindShortcut = (el: HTMLElement) => {
       el.addEventListener("keydown", (ev: KeyboardEvent) => {
+        if (isImeComposing(ev)) return;
         if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
           ev.preventDefault();
           void submit(ev.shiftKey);
@@ -1059,7 +1114,7 @@ export class CondenseLevelModal extends Modal {
       contentEl,
       "layers",
       "Fractal Condensation",
-      this.heading,
+      normalizeNfc(this.heading),
       "Distill all child summaries below into one high-leverage sentence stored in summary frontmatter."
     );
 
@@ -1076,8 +1131,8 @@ export class CondenseLevelModal extends Modal {
     } else {
       for (const item of this.items) {
         const row = listWrap.createDiv({ cls: "mr-context-item" });
-        row.createSpan({ cls: "mr-context-tag", text: item.label });
-        row.createSpan({ cls: "mr-context-text", text: item.text || "(no summary yet)" });
+        row.createSpan({ cls: "mr-context-tag", text: normalizeNfc(item.label) });
+        row.createSpan({ cls: "mr-context-text", text: item.text ? normalizeNfc(item.text) : "(no summary yet)" });
       }
     }
 
@@ -1096,7 +1151,7 @@ export class CondenseLevelModal extends Modal {
     const ta = card.createEl("textarea", { cls: "mr-editorial-textarea" });
     ta.id = "mr-condense-textarea";
     ta.rows = 3;
-    ta.value = this.initialSummary;
+    ta.value = normalizeNfc(this.initialSummary);
     ta.placeholder = "Write the core idea in one sentence...";
     attachAutoGrow(ta);
 
@@ -1109,7 +1164,7 @@ export class CondenseLevelModal extends Modal {
     let saveBtn: HTMLButtonElement | null = null;
     const submit = async () => {
       if (this.submitting) return;
-      const trimmed = ta.value.trim();
+      const trimmed = normalizeNfc(ta.value.trim());
       if (!trimmed) {
         errorBanner.setText("Please write a summary sentence before saving.");
         errorBanner.removeClass("mr-hidden");
@@ -1143,6 +1198,7 @@ export class CondenseLevelModal extends Modal {
     };
 
     ta.addEventListener("keydown", (ev: KeyboardEvent) => {
+      if (isImeComposing(ev)) return;
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
         ev.preventDefault();
         void submit();
@@ -1214,7 +1270,7 @@ export class ChapterGateModal extends Modal {
       contentEl,
       "film",
       `Strategy 3 • Chapter Chain Recall`,
-      `Unlock Chapter ${this.targetChapter} — ${this.bookTitle}`,
+      `Unlock Chapter ${this.targetChapter} — ${normalizeNfc(this.bookTitle)}`,
       "Close your eyes. Walk through the earlier chapters as if telling a friend, then check yourself."
     );
 
@@ -1257,7 +1313,7 @@ export class ChapterGateModal extends Modal {
       rowHead.createSpan({ cls: "mr-context-tag", text: `Ch. ${ch.chapter}` });
       const summaryTextEl = row.createSpan({
         cls: "mr-context-text",
-        text: ch.summary ?? "(No chapter summary saved yet)"
+        text: ch.summary ? normalizeNfc(ch.summary) : "(No chapter summary saved yet)"
       });
 
       if (this.options.onOverwriteChapterSummary && ch.parts.length > 0) {
@@ -1268,7 +1324,7 @@ export class ChapterGateModal extends Modal {
         useBtn.setAttr("type", "button");
         useBtn.disabled = !ta.value.trim();
         useBtn.addEventListener("click", () => {
-          const text = ta.value.trim();
+          const text = normalizeNfc(ta.value.trim());
           if (!text) return;
           useBtn.disabled = true;
           useBtn.setText("Saving...");
@@ -1291,7 +1347,7 @@ export class ChapterGateModal extends Modal {
 
     ta.addEventListener("input", () => {
       this.options.onDraftChange?.(ta.value);
-      const trimmed = ta.value.trim();
+      const trimmed = normalizeNfc(ta.value.trim());
       recallBox.toggleClass("mr-hidden", !trimmed);
       recallTextEl.setText(trimmed);
       for (const btn of overwriteButtons) {
@@ -1591,7 +1647,7 @@ export class ReviewDigestModal extends Modal {
     for (const entry of visibleEntries) {
       if (entry.section && entry.section !== lastSection) {
         lastSection = entry.section;
-        list.createEl("h4", { cls: "mr-section-title", text: entry.section });
+        list.createEl("h4", { cls: "mr-section-title", text: normalizeNfc(entry.section) });
       }
 
       const item = list.createDiv({ cls: "mr-digest-item" });
@@ -1600,7 +1656,7 @@ export class ReviewDigestModal extends Modal {
       if (entry.block.symbol) {
         titleWrap.createSpan({ cls: "mr-sym-badge", text: entry.block.symbol });
       }
-      titleWrap.createSpan({ cls: "mr-context-tag", text: entry.block.title });
+      titleWrap.createSpan({ cls: "mr-context-tag", text: normalizeNfc(entry.block.title) });
 
       const actionsWrap = top.createDiv({ cls: "mr-item-actions mr-digest-actions" });
       if (this.onEdit) {
@@ -1639,11 +1695,11 @@ export class ReviewDigestModal extends Modal {
       }
 
       if (entry.block.cumulative) {
-        body.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${entry.block.cumulative}` });
+        body.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${normalizeNfc(entry.block.cumulative)}` });
       }
-      body.createDiv({ cls: "mr-timeline-cur", text: entry.block.current });
+      body.createDiv({ cls: "mr-timeline-cur", text: normalizeNfc(entry.block.current) });
       if (entry.block.example) {
-        body.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${entry.block.example}` });
+        body.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${normalizeNfc(entry.block.example)}` });
       }
     }
   }
@@ -1666,7 +1722,8 @@ export class ReviewDigestModal extends Modal {
 
   private renderQuizActions(actions: HTMLElement, item: DigestEntry): void {
     actions.empty();
-    const jumpBtn = actions.createEl("button", {
+    const navGroup = actions.createDiv({ cls: "mr-quiz-nav-group" });
+    const jumpBtn = navGroup.createEl("button", {
       cls: "mr-btn mr-btn-ghost mr-quiz-source-btn",
       text: "Open source note"
     });
@@ -1676,7 +1733,7 @@ export class ReviewDigestModal extends Modal {
       this.onJump(item.notePath, item.block.startLine);
     });
 
-    const skipBtn = actions.createEl("button", {
+    const skipBtn = navGroup.createEl("button", {
       cls: "mr-btn mr-btn-ghost mr-quiz-skip-btn"
     });
     skipBtn.createSpan({ text: "Skip" });
@@ -1726,7 +1783,10 @@ export class ReviewDigestModal extends Modal {
     const state = this.recallStates[stateKey] ?? this.recallStates[item.key];
     const renderMeta = (face: HTMLElement) => {
       const metaRow = face.createDiv({ cls: "mr-quiz-meta-row" });
-      metaRow.createSpan({ cls: "mr-kicker-text", text: `${item.section} • ${symPrefix}${item.block.title}` });
+      metaRow.createSpan({
+        cls: "mr-kicker-text",
+        text: normalizeNfc(`${item.section} • ${symPrefix}${item.block.title}`)
+      });
       if (!state) {
         metaRow.createSpan({ cls: "mr-quiz-status", text: "New" });
       } else if (state.weight >= 1.2 || state.foggyCount > state.clearCount) {
@@ -1736,9 +1796,10 @@ export class ReviewDigestModal extends Modal {
       }
     };
 
-    const prompt =
+    const prompt = normalizeNfc(
       item.block.question ||
-      `Without looking at the text, explain the core idea of "${item.block.title}" (${item.section}).`;
+        `Without looking at the text, explain the core idea of "${item.block.title}" (${item.section}).`
+    );
 
     // Front face
     const front = flipper.createDiv({ cls: "mr-quiz-card mr-quiz-face is-front" });
@@ -1755,14 +1816,14 @@ export class ReviewDigestModal extends Modal {
     back.createDiv({ cls: "mr-quiz-prompt-recap", text: prompt });
     const ans = back.createDiv({ cls: "mr-quiz-answer" });
     if (item.block.cumulative) {
-      ans.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${item.block.cumulative}` });
+      ans.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${normalizeNfc(item.block.cumulative)}` });
     }
-    ans.createDiv({ cls: "mr-timeline-cur", text: item.block.current });
+    ans.createDiv({ cls: "mr-timeline-cur", text: normalizeNfc(item.block.current) });
     if (item.block.example) {
-      ans.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${item.block.example}` });
+      ans.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${normalizeNfc(item.block.example)}` });
     }
     if (item.block.reflection) {
-      ans.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${item.block.reflection}` });
+      ans.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${normalizeNfc(item.block.reflection)}` });
     }
 
     const actions = parent.createDiv({ cls: "mr-modal-actions mr-quiz-actions" });
@@ -1842,7 +1903,7 @@ export class MarkBookChapterModal extends Modal {
     if (this.defaults.part !== undefined) partInput.value = String(this.defaults.part);
 
     const submit = () => {
-      const book = bookInput.value.trim();
+      const book = normalizeNfc(bookInput.value.trim());
       const chapter = Number.parseInt(chInput.value.trim(), 10);
       const rawPart = partInput.value.trim();
       const part = rawPart ? Number.parseInt(rawPart, 10) : undefined;
@@ -1870,6 +1931,7 @@ export class MarkBookChapterModal extends Modal {
 
     [bookInput, chInput, partInput].forEach((el) => {
       el.addEventListener("keydown", (ev: KeyboardEvent) => {
+        if (isImeComposing(ev)) return;
         if (ev.key === "Enter") {
           ev.preventDefault();
           submit();
@@ -1971,6 +2033,86 @@ export class AnkiSyncPreviewModal extends Modal {
     confirmBtn.addEventListener("click", () => {
       this.close();
       this.onConfirm();
+    });
+
+    window.setTimeout(() => confirmBtn.focus(), 25);
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ─── Reusable Confirm Modal (Quiz Summary Fallback, Delete Margin, etc.) ───
+export interface ConfirmModalOptions {
+  kicker?: string;
+  title: string;
+  message: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  iconName?: string;
+  danger?: boolean;
+  onConfirm: () => void | Promise<void>;
+}
+
+export class ConfirmModal extends Modal {
+  private opts: ConfirmModalOptions;
+
+  constructor(app: App, opts: ConfirmModalOptions) {
+    super(app);
+    this.opts = opts;
+  }
+
+  onOpen(): void {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass("mr-modal-shell", "is-confirm-modal");
+    contentEl.empty();
+    contentEl.addClass("mr-modal");
+
+    createModalHeader(
+      contentEl,
+      this.opts.iconName ?? (this.opts.danger ? "trash-2" : "help-circle"),
+      this.opts.kicker ?? "Confirm action",
+      normalizeNfc(this.opts.title),
+      normalizeNfc(this.opts.message)
+    );
+
+    const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
+    const cancelBtn = actions.createEl("button", {
+      cls: "mr-btn mr-btn-ghost",
+      text: this.opts.cancelLabel ?? "Cancel"
+    });
+    cancelBtn.setAttr("type", "button");
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const confirmBtn = actions.createEl("button", {
+      cls: this.opts.danger ? "mr-btn mr-btn-danger" : "mr-btn mr-btn-primary",
+      text: this.opts.confirmLabel
+    });
+    confirmBtn.setAttr("type", "button");
+    let busy = false;
+    const triggerConfirm = async () => {
+      if (busy) return;
+      busy = true;
+      confirmBtn.disabled = true;
+      try {
+        this.close();
+        await this.opts.onConfirm();
+      } catch {
+        busy = false;
+        confirmBtn.disabled = false;
+      }
+    };
+    confirmBtn.addEventListener("click", () => {
+      void triggerConfirm();
+    });
+
+    contentEl.addEventListener("keydown", (ev: KeyboardEvent) => {
+      if (isImeComposing(ev)) return;
+      if (ev.key === "Enter" && ev.target !== cancelBtn) {
+        ev.preventDefault();
+        void triggerConfirm();
+      }
     });
 
     window.setTimeout(() => confirmBtn.focus(), 25);
