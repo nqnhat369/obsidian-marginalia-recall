@@ -6,7 +6,7 @@
 - **Cấu trúc bàn giao:** Chia chặt thành **2 Phase độc lập, có thể ship riêng thành 2 commit** trên `feat/v5.1.0-refero-polish` (không merge mù nhánh `main`).
 
 > [!IMPORTANT]
-> **Ghi chú trạng thái Git hiện tại:** Đã sao lưu commit gộp cũ `856c808` vào nhánh cục bộ `backup/v5.1.0-combined` và tách riêng **Phase 1** thành **Commit 1 độc lập** trên `feat/v5.1.0-refero-polish` (từ gốc `b47d40a`). Đang dừng sau Phase 1 để xác minh ảnh chụp màn hình trước khi triển khai Phase 2.
+> **Ghi chú trạng thái Git hiện tại:** Đã hoàn tất đủ **2 commit độc lập** trên nhánh `feat/v5.1.0-refero-polish` (từ gốc `b47d40a`): **Commit 1** (`36d3de9`, Phase 1) và **Commit 2** (Phase 2 — kèm helper thuần và unit test Draft Persistence). Đã vượt `npm test` (37/37 PASS), `npm run build` (0 lỗi) và audit tĩnh `styles.css`.
 
 ---
 
@@ -90,7 +90,7 @@
 - [x] Audit tĩnh `styles.css`: đúng 17 phần duy nhất, 0 `font-weight >= 600` / `bold`, 0 `999px` / `--mr-r-pill`, 0 global editor font override, tương phản Dark Mode `>= 4.5:1`.
 - [x] Tạo **Commit 1** trên `feat/v5.1.0-refero-polish`:
   `feat(v5.1.0): Phase 1 — reconciliation, Refero UI/typography, responsive container queries & dark mode`
-- [ ] **HARD STOP (Visual Verification Gate):** Dừng lại và chờ người dùng chụp ảnh kiểm tra giao diện thực tế (Light Mode, Dark Mode, sidebar hẹp `<= 310px`) trước khi bắt đầu Phase 2.
+- [x] **HARD STOP (Visual Verification Gate):** Người dùng đã cài thử zip Phase 1 và duyệt chuyển thẳng sang Phase 2.
 
 ---
 
@@ -99,50 +99,50 @@
 **Mục tiêu ship độc lập:** Hoàn thiện trải nghiệm bàn phím tốc độ cao, lưu nháp an toàn theo từng note, đồng bộ 2 chiều Note ↔ Margin có chống trượt neo, bộ lọc/chế độ thu gọn cho chương lớn, tối ưu DOM diffing và phủ đầy đủ unit test.
 
 ### T2.1 — Header Utilities cho `Saved margins (N)` (`src/book-view.ts`, `styles.css`)
-- [ ] Bộ lọc biểu tượng động: `All` + **chỉ** những biểu tượng thực sự xuất hiện trong note hiện tại.
-- [ ] Nút chuyển `Compact / Expanded`: chế độ Compact hiển thị `★ P1` + Summary + chỉ báo nhỏ `Ex · Q` (bấm vào từng mục để mở rộng tại chỗ); mặc định Expanded khi `<= 8` margins.
+- [x] Bộ lọc biểu tượng động: `All` + **chỉ** những biểu tượng thực sự xuất hiện trong note hiện tại.
+- [x] Nút chuyển `Compact / Expanded`: chế độ Compact hiển thị `★ P1` + Summary + chỉ báo nhỏ `Ex · Q` (bấm vào từng mục để mở rộng tại chỗ); mặc định Expanded khi `<= 8` margins.
 
 ### T2.2 — Luồng Keyboard-First & IME Safety (`src/book-view.ts`, `src/core.ts`, `src/modals.ts`)
-- [ ] Tiền tố đầu dòng trong Summary (`detectInlineSymbolPrefix`): `! `, `? `, `* `, `- `, `eg: ` tự chọn biểu tượng tương ứng và cắt tiền tố (bắt buộc guard `isImeComposing(ev)`).
-- [ ] Phím tắt khi composer đang focus:
-  - [ ] `Alt+1..5`: chọn biểu tượng (kiểm tra cả `ev.code` `Digit1..5` tương thích Option trên macOS).
-  - [ ] `Alt+M`: bật/tắt `+ Context` (kiểm tra cả `ev.code === "KeyM"`).
-  - [ ] `Ctrl/Cmd+Enter`: lưu (chặn khi `isImeComposing(ev)` để không gửi nhầm lúc gõ tiếng Việt).
-  - [ ] `Esc` 2 bước: bước 1 thu gọn `+ Context` nếu đang rỗng; bước 2 trả focus về editor.
+- [x] Tiền tố đầu dòng trong Summary (`detectInlineSymbolPrefix`): `! `, `? `, `* `, `- `, `eg: ` tự chọn biểu tượng tương ứng và cắt tiền tố (bắt buộc guard `isImeComposing(ev)`).
+- [x] Phím tắt khi composer đang focus:
+  - [x] `Alt+1..5`: chọn biểu tượng (kiểm tra cả `ev.code` `Digit1..5` tương thích Option trên macOS).
+  - [x] `Alt+M`: bật/tắt `+ Context` (kiểm tra cả `ev.code === "KeyM"`).
+  - [x] `Ctrl/Cmd+Enter`: lưu (chặn khi `isImeComposing(ev)` để không gửi nhầm lúc gõ tiếng Việt).
+  - [x] `Esc` 2 bước: bước 1 thu gọn `+ Context` nếu đang rỗng; bước 2 trả focus về editor.
 
 ### T2.3 — Per-Note Draft Persistence (`src/core.ts`, `src/main.ts`, `src/book-view.ts`)
-- [ ] Lưu nháp theo note bằng `Map<filePath, DraftState>` + sao lưu `localStorage` debounce `500ms`.
-- [ ] Trích các helper thuần (ví dụ `mergeDraftRecord`, `pruneDraftRecords`, `renameDraftKey`, `isDraftMeaningful`) vào `src/core.ts` để unit test trực tiếp không cần DOM.
-- [ ] Khôi phục chính xác bản nháp khi chuyển note kèm chấm Clay mờ báo chưa lưu; chỉ xóa khi Save hoặc Discard/Clear; đồng bộ khi đổi tên/xóa file hoặc `onunload`.
+- [x] Lưu nháp theo note bằng `Map<filePath, DraftState>` + sao lưu `localStorage` debounce `500ms`.
+- [x] Trích các helper thuần (`isDraftMeaningful`, `mergeDraftRecord`, `upsertDraftWithLimit`, `renameDraftKey`, `serializeDraftMap`, `deserializeDraftMap`) vào `src/core.ts` để unit test trực tiếp không cần DOM.
+- [x] Khôi phục chính xác bản nháp khi chuyển note kèm chấm Clay mờ báo chưa lưu; chỉ xóa khi Save hoặc Discard/Clear; đồng bộ khi đổi tên/xóa file hoặc `onunload`.
 
 ### T2.4 — Đồng bộ 2 chiều Note ↔ Margin & Anchor Drift Guard (`src/core.ts`, `src/main.ts`, `src/book-view.ts`, `src/modals.ts`, `styles.css`)
-- [ ] Lưu dấu vân tay NFC chuẩn hóa (`computeAnchorFingerprint`, định dạng `%%anchor:...%%`, ~40 ký tự đã làm sạch) trong callout và giữ tròn khi qua `parseMarginBlocks`, `formatMarginCallout`, `replaceMarginBlockDetailed`.
-- [ ] **Note → Margin:** CM6 `selectionSet` debounce `150ms` (`extractNoteParagraphs`, `findActiveParagraphAtLine`) tự điền `P{n}` **chỉ khi composer đang trống**, làm nổi chấm timeline bằng màu Clay và gọi `scrollIntoView({ block: 'nearest' })`. Tuyệt đối không tự sửa nội dung note trong lúc gõ.
-- [ ] **Margin → Note:** bấm vào `P{n}` (`jumpToMarginAnchor`) focus editor, cuộn tới đoạn văn (ưu tiên khớp fingerprint trước khi fallback `P{n}` qua `resolveMarginAnchor`), và nhấp nháy decoration `--mr-clay-soft` mờ dần trong `1.2s` (có hỗ trợ `prefers-reduced-motion`).
-- [ ] **Anchor Drift Guard:** chỉ đánh số lại khi Save/Sync tường minh; gắn huy hiệu mờ `Unlinked` cho các neo đã bị xóa.
+- [x] Lưu dấu vân tay NFC chuẩn hóa (`computeAnchorFingerprint`, định dạng `%%anchor:...%%`, ~40 ký tự đã làm sạch) trong callout và giữ tròn khi qua `parseMarginBlocks`, `formatMarginCallout`, `replaceMarginBlockDetailed`.
+- [x] **Note → Margin:** CM6 `selectionSet` debounce `150ms` (`extractNoteParagraphs`, `findActiveParagraphAtLine`) tự điền `P{n}` **chỉ khi composer đang trống**, làm nổi chấm timeline bằng màu Clay và gọi `scrollIntoView({ block: 'nearest' })`. Tuyệt đối không tự sửa nội dung note trong lúc gõ.
+- [x] **Margin → Note:** bấm vào `P{n}` (`jumpToMarginAnchor`) focus editor, cuộn tới đoạn văn (ưu tiên khớp fingerprint trước khi fallback `P{n}` qua `resolveMarginAnchor`), và nhấp nháy decoration `--mr-clay-soft` mờ dần trong `1.2s` (có hỗ trợ `prefers-reduced-motion`).
+- [x] **Anchor Drift Guard:** chỉ đánh số lại khi Save/Sync tường minh; gắn huy hiệu mờ `Unlinked` cho các neo đã bị xóa.
 
 ### T2.5 — Hiệu năng DOM cho chương lớn (`src/core.ts`, `src/main.ts`, `src/book-view.ts`)
-- [ ] Diff mảng margin đã parse (`marginBlocksEqual` + trạng thái anchor) trong `syncMarginPadInPlace()` trước khi render lại `Saved margins`, tránh giật cuộn và double-render trên note có 20–40 margins.
+- [x] Diff mảng margin đã parse (`marginBlocksEqual` + trạng thái anchor) trong `syncMarginPadInPlace()` trước khi render lại `Saved margins`, tránh giật cuộn và double-render trên note có 20–40 margins.
 
 ### T2.6 — Unit Tests (`tests/core.test.ts`)
-- [ ] Test inline prefixes (`detectInlineSymbolPrefix` đầu chuỗi, không khớp giữa chuỗi).
-- [ ] Test NFC anchor fingerprint round-trip & matching (`computeAnchorFingerprint`, `parseMarginBlocks`, `formatMarginCallout`, xử lý NFD/NFC tiếng Việt).
-- [ ] Test anchor drift (`resolveMarginAnchor`: chèn thêm đoạn phía trên vẫn bám đúng đoạn cũ; xóa đoạn gốc trả về `Unlinked`).
-- [ ] Test draft persistence (helper thuần: lưu/khôi phục theo `filePath`, merge theo `updatedAt`, eviction/giới hạn số bản nháp, xóa khi Save/Clear, đổi khóa khi rename file).
-- [ ] Giữ và xác minh các test đã port/thêm: `collectMarginLineSet`, `removeMarginBlockDetailed`, `computeActiveNoteQuickStats`, `formatMarginAnkiClipboard`, `marginBlocksEqual`.
+- [x] Test inline prefixes (`detectInlineSymbolPrefix` đầu chuỗi, không khớp giữa chuỗi).
+- [x] Test NFC anchor fingerprint round-trip & matching (`computeAnchorFingerprint`, `parseMarginBlocks`, `formatMarginCallout`, xử lý NFD/NFC tiếng Việt).
+- [x] Test anchor drift (`resolveMarginAnchor`: chèn thêm đoạn phía trên vẫn bám đúng đoạn cũ; xóa đoạn gốc trả về `Unlinked`).
+- [x] Test draft persistence (helper thuần: lưu/khôi phục theo `filePath`, merge theo `updatedAt`, eviction/giới hạn số bản nháp, xóa khi Save/Clear, đổi khóa khi rename file, JSON hỏng an toàn).
+- [x] Giữ và xác minh các test đã port/thêm: `collectMarginLineSet`, `removeMarginBlockDetailed`, `computeActiveNoteQuickStats`, `formatMarginAnkiClipboard`, `marginBlocksEqual`.
 
 ### T2.7 — Cổng kiểm định Phase 2 & Commit 2
-- [ ] Chạy `npm test && npm run build` (0 lỗi, 100% test pass).
-- [ ] Đối chiếu toàn bộ bảng Acceptance Criteria bên dưới.
-- [ ] Tạo **Commit 2** trên `feat/v5.1.0-refero-polish`:
+- [x] Chạy `npm test && npm run build` (0 lỗi, 37/37 test pass).
+- [x] Đối chiếu toàn bộ bảng Acceptance Criteria bên dưới.
+- [x] Tạo **Commit 2** trên `feat/v5.1.0-refero-polish`:
   `feat(v5.1.0): Phase 2 — keyboard-first workflow, draft persistence, 2-way CM6 sync, anchor drift guard, filter/compact & tests`
 
 ---
 
 ## Tiêu chí nghiệm thu (Acceptance Criteria — Binary Pass/Fail)
 
-- [ ] `npm test` và `npm run build` pass với 0 lỗi.
-- [ ] Không còn phần CSS trùng lặp trong `styles.css`; độ tương phản chữ phụ ở Dark Mode `>= 4.5:1`.
-- [ ] Sidebar hẹp (`<= 310px`) hiển thị mode buttons một hàng icon-only và ẩn trục timeline gọn gàng.
-- [ ] Bộ gõ IME tiếng Việt không kích hoạt lưu sớm hoặc lỗi auto-grow.
-- [ ] Đổi note vẫn bảo toàn bản nháp chưa lưu; test anchor drift pass khi chèn thêm đoạn phía trên các margin sẵn có.
+- [x] `npm test` và `npm run build` pass với 0 lỗi.
+- [x] Không còn phần CSS trùng lặp trong `styles.css`; độ tương phản chữ phụ ở Dark Mode `>= 4.5:1`.
+- [x] Sidebar hẹp (`<= 310px`) hiển thị mode buttons một hàng icon-only và ẩn trục timeline gọn gàng.
+- [x] Bộ gõ IME tiếng Việt không kích hoạt lưu sớm hoặc lỗi auto-grow.
+- [x] Đổi note vẫn bảo toàn bản nháp chưa lưu; test anchor drift pass khi chèn thêm đoạn phía trên các margin sẵn có.

@@ -1,5 +1,6 @@
 import { App, Modal, Notice, Platform, setIcon } from "obsidian";
 import {
+  computeAnchorFingerprint,
   computeCopyOverlap,
   COPY_THRESHOLD,
   countSentences,
@@ -64,12 +65,16 @@ export function createKbd(parent: HTMLElement, text: string, extraCls = ""): HTM
   return parent.createEl("kbd", { cls: extraCls ? `mr-kbd ${extraCls}` : "mr-kbd", text });
 }
 
+export interface SymbolPickerHandle {
+  setSymbol: (sym: MarginSymbol | undefined) => void;
+}
+
 export function renderSymbolPicker(
   parent: HTMLElement,
   initial: MarginSymbol | undefined,
   onChange: (symbol: MarginSymbol | undefined) => void,
   compact = false
-): void {
+): SymbolPickerHandle {
   let active = initial;
   const bar = parent.createDiv({
     cls: compact ? "mr-symbol-bar is-segmented is-compact" : "mr-symbol-bar is-segmented"
@@ -78,11 +83,16 @@ export function renderSymbolPicker(
   bar.setAttr("aria-label", "Quick margin symbol");
 
   const buttons: Array<{ symbol: MarginSymbol; btn: HTMLButtonElement }> = [];
+  const syncUI = () => {
+    for (const item of buttons) {
+      item.btn.setAttr("aria-pressed", String(active === item.symbol));
+    }
+  };
 
-  for (const meta of MARGIN_SYMBOLS) {
+  MARGIN_SYMBOLS.forEach((meta, idx) => {
     const btn = bar.createEl("button", { cls: "mr-symbol-chip" });
     btn.setAttr("type", "button");
-    btn.setAttr("title", `${meta.symbol} ${meta.label} — ${meta.hint}`);
+    btn.setAttr("title", `${meta.symbol} ${meta.label} (Alt+${idx + 1}) — ${meta.hint}`);
     btn.setAttr("aria-label", `${meta.symbol} ${meta.label}`);
     btn.setAttr("aria-pressed", String(active === meta.symbol));
     btn.createSpan({ cls: "mr-symbol-glyph", text: meta.symbol });
@@ -92,13 +102,18 @@ export function renderSymbolPicker(
 
     btn.addEventListener("click", () => {
       active = active === meta.symbol ? undefined : meta.symbol;
-      for (const item of buttons) {
-        item.btn.setAttr("aria-pressed", String(active === item.symbol));
-      }
+      syncUI();
       onChange(active);
     });
     buttons.push({ symbol: meta.symbol, btn });
-  }
+  });
+
+  return {
+    setSymbol: (sym: MarginSymbol | undefined) => {
+      active = sym;
+      syncUI();
+    }
+  };
 }
 
 export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLElement {
@@ -126,7 +141,10 @@ export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLE
   const scGrid = box.createDiv({ cls: "mr-guide-shortcuts" });
   const shortcuts: Array<[string, string]> = [
     [`${mod}+↵`, `Save margin (${mod}+Shift+↵ overrides Strict mode)`],
-    ["Esc", "Return focus to note"]
+    ["Alt+1..5", "Pick symbol (★ ? ! → e.g.)"],
+    ["Alt+M", "Toggle + Context"],
+    ["Esc", "Collapse empty + Context, then return focus to note"],
+    ["Prefixes", "Start Summary with * , ? , ! , - , or eg: to auto-pick symbol"]
   ];
   for (const [keys, desc] of shortcuts) {
     const row = scGrid.createDiv({ cls: "mr-guide-shortcut-row" });
@@ -979,7 +997,10 @@ export class AddMarginaliaModal extends Modal {
         example: exInput.value,
         reflection: refInput.value,
         question: qInput.value,
-        ankiId: initial?.ankiId
+        ankiId: initial?.ankiId,
+        anchorFingerprint:
+          initial?.anchorFingerprint ??
+          (sourceParagraph ? computeAnchorFingerprint(sourceParagraph) : undefined)
       };
       try {
         const res = this.options.onSubmitPayload

@@ -124,6 +124,7 @@ export interface MarginBlock {
   reflection: string;
   question: string;
   ankiId?: number;
+  anchorFingerprint?: string;
 }
 
 export interface NoteDescriptor {
@@ -164,6 +165,7 @@ export interface LibraryIndex {
 const MARGIN_HEADER_RE = /^>\s*\[!margin\][+-]?\s*(.*)$/i;
 const ADJACENT_CALLOUT_RE = /^\s*>\s*\[![^\]]+\]/;
 const ANKI_ID_RE = /%%anki:(\d+)%%/;
+const ANCHOR_FP_RE = /%%anchor:([^%\r\n]+)%%/;
 const FENCE_RE = /^\s*(`{3,}|~{3,})/;
 
 export function hasMarginCallout(markdown: string): boolean {
@@ -249,11 +251,14 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
     }
 
     const startLine = i;
-    const rawHeader = headerMatch[1].replace(ANKI_ID_RE, "").trim();
-    const { symbol, cleanTitle } = parseMarginSymbol(rawHeader);
     let ankiId: number | undefined;
+    let anchorFingerprint: string | undefined;
     const headerIdMatch = headerMatch[1].match(ANKI_ID_RE);
     if (headerIdMatch) ankiId = Number.parseInt(headerIdMatch[1], 10);
+    const headerFpMatch = headerMatch[1].match(ANCHOR_FP_RE);
+    if (headerFpMatch) anchorFingerprint = normalizeNfc(headerFpMatch[1].trim());
+    const rawHeader = headerMatch[1].replace(ANKI_ID_RE, "").replace(ANCHOR_FP_RE, "").trim();
+    const { symbol, cleanTitle } = parseMarginSymbol(rawHeader);
 
     const fields: Record<MarginFieldKey, string> = {
       cumulative: "",
@@ -271,7 +276,9 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
       const stripped = lines[i].replace(/^\s*>\s?/, "").trim();
       const idMatch = stripped.match(ANKI_ID_RE);
       if (idMatch) ankiId = Number.parseInt(idMatch[1], 10);
-      const clean = stripped.replace(ANKI_ID_RE, "").trim();
+      const fpMatch = stripped.match(ANCHOR_FP_RE);
+      if (fpMatch) anchorFingerprint = normalizeNfc(fpMatch[1].trim());
+      const clean = stripped.replace(ANKI_ID_RE, "").replace(ANCHOR_FP_RE, "").trim();
 
       if (clean) {
         const cumMatch = clean.match(LABEL_RE.cumulative);
@@ -319,7 +326,8 @@ export function parseMarginBlocks(markdown: string): MarginBlock[] {
       example: fields.example ? normalizeNfc(fields.example) : undefined,
       reflection: normalizeNfc(fields.reflection),
       question: normalizeNfc(fields.question),
-      ankiId
+      ankiId,
+      anchorFingerprint: anchorFingerprint || undefined
     });
   }
 
@@ -337,6 +345,7 @@ export interface FormatMarginInput {
   reflection?: string;
   question?: string;
   ankiId?: number;
+  anchorFingerprint?: string;
 }
 
 export function formatMarginCallout(input: FormatMarginInput): string {
@@ -350,6 +359,7 @@ export function formatMarginCallout(input: FormatMarginInput): string {
   const ex = oneLine(input.example);
   const ref = oneLine(input.reflection);
   const q = oneLine(input.question);
+  const fp = oneLine(input.anchorFingerprint).replace(/%/g, "");
 
   if (cum) {
     const range = input.cumulativeRange?.trim() || `1–${Math.max(1, input.index - 1)}`;
@@ -360,6 +370,7 @@ export function formatMarginCallout(input: FormatMarginInput): string {
   if (ref) lines.push(`> - **Reflection:** ${ref}`);
   if (q) lines.push(`> - **Question:** ${q}`);
   if (input.ankiId) lines.push(`> %%anki:${input.ankiId}%%`);
+  if (fp) lines.push(`> %%anchor:${fp}%%`);
 
   return lines.join("\n");
 }
@@ -1237,10 +1248,12 @@ export function replaceMarginBlockDetailed(
   if (!target) return { text: markdown, replaced: false };
 
   const preservedAnkiId = updatedInput.ankiId ?? target.ankiId;
+  const preservedAnchorFp = updatedInput.anchorFingerprint ?? target.anchorFingerprint;
   const formatted = formatMarginCallout({
     ...updatedInput,
     index: target.index,
-    ankiId: preservedAnkiId
+    ankiId: preservedAnkiId,
+    anchorFingerprint: preservedAnchorFp
   });
 
   const lines = markdown.split(/\r?\n/);
@@ -1250,7 +1263,7 @@ export function replaceMarginBlockDetailed(
 
 /**
  * Safely replaces an existing `[!margin]` callout block while preserving its hidden `%%anki:<id>%%`
- * marker even if the caller did not pass `updatedInput.ankiId`.
+ * and `%%anchor:<fp>%%` markers even if the caller did not pass them.
  */
 export function replaceMarginBlock(
   markdown: string,
@@ -1786,7 +1799,215 @@ export function inferChapterNumber(basename: string, siblingChapters: number[]):
   return siblingChapters.length > 0 ? Math.max(...siblingChapters) + 1 : 1;
 }
 
-// ─── v5.1.0-refero-polish Phase 1 helpers: Quick Stats & Anki Clipboard ───
+// ─── v5.1.0-refero-polish helpers: Anchor Drift Guard, Inline Prefixes, Quick Stats & Diffing ───
+
+function fnv1aHex(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < input.length; i++) {
+    hash ^= input.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Computes a normalized NFC anchor fingerprint (~41 chars): first 32 cleaned chars + `~` + FNV-1a 8-hex hash.
+ * Survives paragraph insertions above existing margins and Vietnamese NFD/NFC differences.
+ */
+export function computeAnchorFingerprint(paragraphText: string): string {
+  const cleaned = stripInlineMarkdown(paragraphText).replace(/%/g, "").replace(/~/g, " ").trim();
+  if (!cleaned) return "";
+  const hash8 = fnv1aHex(cleaned);
+  const prefix = cleaned.slice(0, 32).trim();
+  return `${prefix}~${hash8}`;
+}
+
+export interface NoteParagraph {
+  /** 1-based paragraph index (matches `P1`, `P2`, ...). */
+  index: number;
+  /** 0-indexed starting line in the markdown document. */
+  startLine: number;
+  /** 0-indexed ending line in the markdown document. */
+  endLine: number;
+  /** Original raw text joined with spaces. */
+  text: string;
+  /** Normalized lowercase NFC plain text stripped of inline markdown. */
+  cleaned: string;
+  /** Normalized fingerprint from `computeAnchorFingerprint`. */
+  fingerprint: string;
+}
+
+/**
+ * Extracts non-heading, non-frontmatter, non-code, non-margin prose paragraphs in document order
+ * with 1-based index numbers (`P1`, `P2`, ...) and normalized anchor fingerprints.
+ */
+export function extractNoteParagraphs(markdown: string): NoteParagraph[] {
+  const lines = markdown.split(/\r?\n/);
+  const marginLineSet1 = collectMarginLineSet(lines);
+  const fmEnd = findFrontmatterEnd(lines);
+  const paragraphs: NoteParagraph[] = [];
+
+  let inFence: string | null = null;
+  let i = fmEnd + 1;
+
+  while (i < lines.length) {
+    const rawLine = lines[i];
+    const fenceMatch = rawLine.match(FENCE_RE);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) inFence = marker;
+      else if (inFence === marker) inFence = null;
+      i++;
+      continue;
+    }
+    if (inFence || marginLineSet1.has(i + 1)) {
+      i++;
+      continue;
+    }
+    const trimmed = rawLine.trim();
+    if (
+      !trimmed ||
+      /^#{1,6}(?:\s|$)/.test(trimmed) ||
+      /^(?:---+|\*\*\*+|___+)\s*$/.test(trimmed)
+    ) {
+      i++;
+      continue;
+    }
+
+    const startLine = i;
+    let endLine = i;
+    const collected: string[] = [];
+    while (i < lines.length) {
+      const cur = lines[i];
+      if (FENCE_RE.test(cur) || marginLineSet1.has(i + 1)) break;
+      const curTrim = cur.trim();
+      if (
+        !curTrim ||
+        /^#{1,6}(?:\s|$)/.test(curTrim) ||
+        /^(?:---+|\*\*\*+|___+)\s*$/.test(curTrim)
+      ) {
+        break;
+      }
+      collected.push(curTrim);
+      endLine = i;
+      i++;
+    }
+
+    const text = normalizeNfc(collected.join(" "));
+    const cleaned = stripInlineMarkdown(text);
+    if (!cleaned) continue;
+    const fingerprint = computeAnchorFingerprint(text);
+    paragraphs.push({
+      index: paragraphs.length + 1,
+      startLine,
+      endLine,
+      text,
+      cleaned,
+      fingerprint
+    });
+  }
+
+  return paragraphs;
+}
+
+/** Finds the paragraph containing 0-indexed `line0`, or the nearest preceding paragraph. */
+export function findActiveParagraphAtLine(
+  paragraphs: readonly NoteParagraph[],
+  line0: number
+): NoteParagraph | null {
+  if (paragraphs.length === 0) return null;
+  let nearest: NoteParagraph | null = null;
+  for (const p of paragraphs) {
+    if (line0 >= p.startLine && line0 <= p.endLine) return p;
+    if (p.endLine <= line0) nearest = p;
+    else break;
+  }
+  return nearest;
+}
+
+export interface ResolvedMarginAnchor {
+  paragraph: NoteParagraph | null;
+  status: "matched" | "fallback" | "unlinked";
+}
+
+/**
+ * Resolves a margin block back to its source paragraph using Anchor Drift Guard:
+ * 1) Match normalized NFC fingerprint (exact hash first, then snippet prefix).
+ * 2) If a fingerprint is stored and nothing matches, mark as `"unlinked"`.
+ * 3) For legacy blocks without a fingerprint, fall back to `P{n}`/`¶{n}` title or nearest preceding paragraph.
+ */
+export function resolveMarginAnchor(
+  block: Pick<MarginBlock, "title" | "startLine" | "anchorFingerprint">,
+  paragraphs: readonly NoteParagraph[]
+): ResolvedMarginAnchor {
+  const fp = block.anchorFingerprint ? normalizeNfc(block.anchorFingerprint.trim()) : "";
+  if (fp) {
+    const exact = paragraphs.filter((p) => p.fingerprint === fp);
+    if (exact.length === 1) return { paragraph: exact[0], status: "matched" };
+    if (exact.length > 1) {
+      const closest = [...exact].sort(
+        (a, b) => Math.abs(a.endLine - block.startLine) - Math.abs(b.endLine - block.startLine)
+      )[0];
+      return { paragraph: closest, status: "matched" };
+    }
+
+    const tildeIdx = fp.lastIndexOf("~");
+    const rawPrefix = tildeIdx > 0 ? fp.slice(0, tildeIdx).trim() : fp;
+    const prefix = rawPrefix.toLowerCase();
+    if (prefix.length >= 10) {
+      const partial = paragraphs.filter(
+        (p) => p.cleaned.startsWith(prefix) || p.cleaned.includes(prefix)
+      );
+      if (partial.length > 0) {
+        const closest = [...partial].sort(
+          (a, b) => Math.abs(a.endLine - block.startLine) - Math.abs(b.endLine - block.startLine)
+        )[0];
+        return { paragraph: closest, status: "matched" };
+      }
+    }
+
+    return { paragraph: null, status: "unlinked" };
+  }
+
+  // Legacy block without stored fingerprint
+  const labelMatch = block.title.trim().match(/^(?:P|¶|M|Paragraph\s+)(\d+)$/i);
+  if (labelMatch) {
+    const idx = Number.parseInt(labelMatch[1], 10);
+    if (idx >= 1 && idx <= paragraphs.length) {
+      return { paragraph: paragraphs[idx - 1], status: "fallback" };
+    }
+  }
+
+  let preceding: NoteParagraph | null = null;
+  for (const p of paragraphs) {
+    if (p.endLine <= block.startLine) preceding = p;
+    else break;
+  }
+  return preceding ? { paragraph: preceding, status: "fallback" } : { paragraph: null, status: "unlinked" };
+}
+
+export interface InlineSymbolPrefixMatch {
+  symbol: MarginSymbol;
+  rest: string;
+  strippedLength: number;
+}
+
+/**
+ * Detects inline symbol shortcuts strictly at the start of Summary text:
+ * `! ` → `!`, `? ` → `?`, `* ` → `★`, `- ` → `→`, `eg: ` (case-insensitive) → `e.g.`.
+ */
+export function detectInlineSymbolPrefix(text: string): InlineSymbolPrefixMatch | null {
+  if (text.startsWith("! ")) return { symbol: "!", rest: text.slice(2), strippedLength: 2 };
+  if (text.startsWith("? ")) return { symbol: "?", rest: text.slice(2), strippedLength: 2 };
+  if (text.startsWith("* ")) return { symbol: "★", rest: text.slice(2), strippedLength: 2 };
+  if (text.startsWith("- ")) return { symbol: "→", rest: text.slice(2), strippedLength: 2 };
+  const egMatch = text.match(/^eg:\s/i);
+  if (egMatch) {
+    const len = egMatch[0].length;
+    return { symbol: "e.g.", rest: text.slice(len), strippedLength: len };
+  }
+  return null;
+}
 
 export interface ActiveNoteQuickStats {
   totalMargins: number;
@@ -1833,4 +2054,128 @@ export function formatMarginAnkiClipboard(block: MarginBlock): string {
   if (block.example?.trim()) lines.push(`Example: ${normalizeNfc(block.example.trim())}`);
   if (block.reflection.trim()) lines.push(`Takeaway: ${normalizeNfc(block.reflection.trim())}`);
   return lines.join("\n");
+}
+
+/** Deep-equality check for parsed margin arrays to prevent redundant Saved Margins DOM re-renders. */
+export function marginBlocksEqual(
+  a: readonly MarginBlock[],
+  b: readonly MarginBlock[]
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ma = a[i];
+    const mb = b[i];
+    if (
+      ma.index !== mb.index ||
+      ma.title !== mb.title ||
+      ma.symbol !== mb.symbol ||
+      ma.startLine !== mb.startLine ||
+      ma.endLine !== mb.endLine ||
+      ma.cumulative !== mb.cumulative ||
+      ma.current !== mb.current ||
+      ma.example !== mb.example ||
+      ma.reflection !== mb.reflection ||
+      ma.question !== mb.question ||
+      ma.ankiId !== mb.ankiId ||
+      ma.anchorFingerprint !== mb.anchorFingerprint
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// ─── v5.1.0 Phase 2: Pure Draft Persistence Helpers (Map + debounced localStorage backup) ───
+
+export function isDraftMeaningful(draft: MarginComposerDraft | undefined | null): boolean {
+  if (!draft || typeof draft !== "object") return false;
+  return Boolean(
+    draft.symbol ||
+      (typeof draft.title === "string" && draft.title.trim().length > 0) ||
+      (typeof draft.cumulative === "string" && draft.cumulative.trim().length > 0) ||
+      (typeof draft.current === "string" && draft.current.trim().length > 0) ||
+      (typeof draft.example === "string" && draft.example.trim().length > 0) ||
+      (typeof draft.reflection === "string" && draft.reflection.trim().length > 0) ||
+      (typeof draft.question === "string" && draft.question.trim().length > 0)
+  );
+}
+
+/** Merges two drafts for the same note path, preferring the newer `updatedAt` timestamp. */
+export function mergeDraftRecord(
+  existing: MarginComposerDraft | undefined,
+  incoming: MarginComposerDraft | undefined
+): MarginComposerDraft | undefined {
+  const validExisting = isDraftMeaningful(existing) ? existing : undefined;
+  const validIncoming = isDraftMeaningful(incoming) ? incoming : undefined;
+  if (!validExisting) return validIncoming ? { ...validIncoming } : undefined;
+  if (!validIncoming) return { ...validExisting };
+  return (validIncoming.updatedAt ?? 0) >= (validExisting.updatedAt ?? 0)
+    ? { ...validIncoming }
+    : { ...validExisting };
+}
+
+/**
+ * Inserts/updates a draft in `map` (or deletes it when empty), evicts oldest entries by `updatedAt`
+ * when exceeding `maxEntries`, and returns the evicted file paths.
+ */
+export function upsertDraftWithLimit(
+  map: Map<string, MarginComposerDraft>,
+  filePath: string,
+  draft: MarginComposerDraft,
+  maxEntries = 50
+): string[] {
+  if (!isDraftMeaningful(draft)) {
+    map.delete(filePath);
+    return [];
+  }
+  map.set(filePath, { ...draft });
+  const evicted: string[] = [];
+  if (map.size > maxEntries) {
+    const oldest = Array.from(map.entries())
+      .sort((a, b) => (a[1]?.updatedAt ?? 0) - (b[1]?.updatedAt ?? 0))
+      .slice(0, map.size - maxEntries);
+    for (const [k] of oldest) {
+      map.delete(k);
+      evicted.push(k);
+    }
+  }
+  return evicted;
+}
+
+/** Migrates a note draft from `oldPath` to `newPath`, keeping whichever draft is newer on collision. */
+export function renameDraftKey(
+  map: Map<string, MarginComposerDraft>,
+  oldPath: string,
+  newPath: string
+): boolean {
+  if (oldPath === newPath) return false;
+  const oldDraft = map.get(oldPath);
+  if (!oldDraft) return false;
+  map.delete(oldPath);
+  const merged = mergeDraftRecord(map.get(newPath), oldDraft);
+  if (merged) map.set(newPath, merged);
+  return true;
+}
+
+export function serializeDraftMap(map: ReadonlyMap<string, MarginComposerDraft>): string {
+  return JSON.stringify(Object.fromEntries(map.entries()));
+}
+
+export function deserializeDraftMap(
+  raw: string | null | undefined
+): Map<string, MarginComposerDraft> {
+  const result = new Map<string, MarginComposerDraft>();
+  if (!raw || typeof raw !== "string") return result;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return result;
+    for (const [path, entry] of Object.entries(parsed as Record<string, MarginComposerDraft>)) {
+      if (isDraftMeaningful(entry)) {
+        result.set(path, { ...entry });
+      }
+    }
+  } catch {
+    return new Map<string, MarginComposerDraft>();
+  }
+  return result;
 }

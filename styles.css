@@ -197,6 +197,15 @@ body.mr-plugin .callout[data-callout="margin"] {
   }
 }
 
+@keyframes mr-anchor-flash-fade {
+  0% {
+    background-color: var(--mr-clay-soft);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
 /* 3. Scoped Resets — Immune to Obsidian core button/input shadows & bevels */
 body.mr-plugin .mr-sidebar,
 body.mr-plugin .mr-sidebar *,
@@ -1814,6 +1823,78 @@ body.mr-plugin .mr-saved-title {
   font-variant-numeric: tabular-nums;
 }
 
+body.mr-plugin .mr-sidebar button.mr-density-toggle {
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--mr-r-sm);
+  border: 1px solid var(--mr-chalk);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-density-toggle:hover {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+  border-color: var(--mr-border-strong);
+}
+
+/* Dynamic Symbol Filter Bar */
+body.mr-plugin .mr-saved-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 0 2px 4px;
+}
+
+body.mr-plugin .mr-sidebar button.mr-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--mr-r-control);
+  border: 1px solid var(--mr-chalk);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background-color var(--mr-t-fast) var(--mr-ease),
+    border-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-sidebar button.mr-filter-pill:hover {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-sidebar button.mr-filter-pill[aria-pressed="true"] {
+  background-color: var(--mr-clay-soft);
+  border-color: var(--mr-clay-border);
+  color: var(--mr-ink);
+  font-weight: 560;
+}
+
+body.mr-plugin .mr-sidebar button.mr-filter-pill[aria-pressed="true"] .mr-sym-glyph {
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-filter-count {
+  font-size: 10.5px;
+  opacity: 0.78;
+}
+
 body.mr-plugin .mr-timeline {
   position: relative;
   display: flex;
@@ -1846,6 +1927,16 @@ body.mr-plugin .mr-timeline-card {
 
 body.mr-plugin .mr-timeline-card:last-child {
   border-bottom: none;
+}
+
+body.mr-plugin .mr-timeline-card.is-collapsed {
+  cursor: pointer;
+  padding: 9px 6px;
+}
+
+body.mr-plugin .mr-timeline-card.is-collapsed:hover {
+  background-color: var(--mr-surface-hover);
+  border-radius: var(--mr-r-sm);
 }
 
 body.mr-plugin .mr-timeline-card::before {
@@ -1934,6 +2025,20 @@ body.mr-plugin .mr-timeline-tag {
   overflow-wrap: break-word;
 }
 
+body.mr-plugin .mr-unlinked-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--mr-r-sm);
+  background-color: var(--mr-surface);
+  color: var(--mr-ashen);
+  font-size: 10.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 body.mr-plugin .mr-item-actions {
   display: inline-flex;
   align-items: center;
@@ -1978,6 +2083,10 @@ body.mr-plugin .mr-timeline-cur {
   max-width: 62ch;
   margin: 4px 0 8px;
   overflow-wrap: break-word;
+}
+
+body.mr-plugin .mr-timeline-card.is-collapsed .mr-timeline-cur {
+  margin: 3px 0 4px;
 }
 
 /* Cluster Rollup: Soft Stone banner, 6px radius, 5px 8px padding, 12px, line-height 1.45 */
@@ -2047,6 +2156,25 @@ body.mr-plugin.theme-dark .mr-field-k {
 body.mr-plugin .mr-field-k.is-clay,
 body.mr-plugin.theme-dark .mr-field-k.is-clay {
   color: var(--mr-clay);
+}
+
+/* Compact indicators */
+body.mr-plugin .mr-compact-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-compact-tag.is-clay {
+  color: var(--mr-clay);
+  font-weight: 560;
+}
+
+body.mr-plugin .mr-compact-sep {
+  opacity: 0.55;
 }
 
 /* Legacy digest/quiz secondary classes kept consistent */
@@ -2600,6 +2728,13 @@ body.mr-plugin .cm-line.mr-active-passage-start {
 
 body.mr-plugin .cm-line.mr-active-passage-end {
   border-bottom-right-radius: 6px;
+}
+
+/* Temporary Clay flash when jumping from Margin Pad P{n} -> Note paragraph */
+body.mr-plugin .markdown-source-view.mod-cm6 .cm-line.mr-anchor-flash,
+body.mr-plugin .markdown-preview-view .mr-anchor-flash {
+  border-radius: var(--mr-r-sm);
+  animation: mr-anchor-flash-fade 1200ms var(--mr-ease) forwards;
 }
 
 body.mr-plugin .callout[data-callout="margin"] {
@@ -3657,6 +3792,8 @@ body.mr-plugin .mr-settings-tab .setting-item button:not(.clickable-icon):hover 
   body.mr-plugin .mr-passage-card,
   body.mr-plugin .mr-timeline-card.is-just-saved,
   body.mr-plugin .mr-timeline-card.is-just-saved::after,
+  body.mr-plugin .markdown-source-view.mod-cm6 .cm-line.mr-anchor-flash,
+  body.mr-plugin .markdown-preview-view .mr-anchor-flash,
   body.mr-plugin .mr-fog-hud,
   body.mr-plugin button.mr-selection-pill,
   body.mr-plugin .modal.mr-modal-shell {
