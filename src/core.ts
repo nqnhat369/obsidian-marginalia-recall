@@ -340,7 +340,7 @@ export interface FormatMarginInput {
 }
 
 export function formatMarginCallout(input: FormatMarginInput): string {
-  const oneLine = (s?: string) => (s ?? "").replace(/[ \t]*\r?\n+[ \t]*/g, " ").trim();
+  const oneLine = (s?: string) => normalizeNfc(s ?? "").replace(/[ \t]*\r?\n+[ \t]*/g, " ").trim();
   const baseLabel = oneLine(input.title) || `¶${input.index}`;
   const headerLabel = input.symbol ? `${input.symbol} ${baseLabel}` : baseLabel;
   const lines = [`> [!margin] ${headerLabel}`];
@@ -835,10 +835,10 @@ export function countWords(text: string): number {
 }
 
 export function filterLibraryIndex(index: LibraryIndex, rawQuery: string): LibraryIndex {
-  const q = rawQuery.trim().toLowerCase();
+  const q = normalizeNfc(rawQuery).trim().toLowerCase();
   if (!q) return index;
 
-  const matchesText = (s?: string) => Boolean(s && s.toLowerCase().includes(q));
+  const matchesText = (s?: string) => Boolean(s && normalizeNfc(s).toLowerCase().includes(q));
   const matchesPart = (n: NoteDescriptor) =>
     matchesText(n.basename) ||
     matchesText(n.summary) ||

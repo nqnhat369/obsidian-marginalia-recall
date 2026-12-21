@@ -1214,4 +1214,40 @@ test("v4.5.0 helpers: CRLF preservation, O(N) applyAnkiIdUpdates, normalizeBookK
   assert.equal(renumbered.replace(/\r\n/g, "").includes("\n"), false);
 });
 
+test("Vietnamese NFD/NFC hardening: formatMarginCallout outputs NFC and filterLibraryIndex matches across NFD/NFC", () => {
+  const nfdTitle = "Chương 1: Nhà Lãnh Đạo 360 Độ".normalize("NFD");
+  const nfdSummary = "Lãnh đạo bắt đầu từ ảnh hưởng thực tế chứ không chỉ chức danh.".normalize("NFD");
+  const nfdExample = "Đội nhóm tự chủ khi được trao quyền rõ ràng.".normalize("NFD");
 
+  const formatted = formatMarginCallout({
+    index: 1,
+    symbol: "★",
+    title: nfdTitle,
+    current: nfdSummary,
+    example: nfdExample
+  });
+
+  assert.equal(formatted, formatted.normalize("NFC"));
+  assert.ok(formatted.includes("Nhà Lãnh Đạo 360 Độ".normalize("NFC")));
+  assert.ok(formatted.includes("ảnh hưởng thực tế".normalize("NFC")));
+
+  const lib = buildLibraryIndex([
+    {
+      path: "books/nha-lanh-dao-c1.md",
+      basename: "Chương 1 — Ảnh hưởng 360 Độ".normalize("NFC"),
+      book: "[[Nhà Lãnh Đạo 360 Độ]]".normalize("NFC"),
+      chapter: 1,
+      part: 1,
+      summary: "Lãnh đạo ở vị trí trung tâm cần xây dựng uy tín trước.".normalize("NFC"),
+      isPaperBook: false,
+      margins: parseMarginBlocks(formatted)
+    }
+  ]);
+
+  const byNfdBook = filterLibraryIndex(lib, "lãnh đạo 360 độ".normalize("NFD"));
+  assert.equal(byNfdBook.books.length, 1);
+
+  const byNfdMargin = filterLibraryIndex(lib, "trao quyền rõ ràng".normalize("NFD"));
+  assert.equal(byNfdMargin.books.length, 1);
+  assert.equal(byNfdMargin.books[0].chapters[0].parts.length, 1);
+});

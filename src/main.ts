@@ -56,6 +56,7 @@ import {
   ChapterGateModal,
   CondenseLevelModal,
   FocusSessionModal,
+  isImeComposing,
   MarkBookChapterModal,
   ReviewDigestModal
 } from "./modals";
@@ -197,6 +198,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
   private lastPreviewClick: { path: string; el: HTMLElement; text: string } | null = null;
   private pendingGateFile: TFile | null = null;
   private promptedGatePaths = new Set<string>();
+  private pluginDocs = new Set<Document>();
   private debouncedSaveSettings = debounce(() => {
     void this.flushSettingsSave().catch((err) => {
       console.error("Marginalia Recall: could not save settings", err);
@@ -223,7 +225,20 @@ export default class MarginaliaRecallPlugin extends Plugin {
   }, 200, true);
 
   async onload(): Promise<void> {
+    this.pluginDocs.add(document);
     document.body.classList.add("mr-plugin");
+    this.registerEvent(
+      this.app.workspace.on("window-open", (_wsWin, win) => {
+        this.pluginDocs.add(win.document);
+        win.document.body.classList.add("mr-plugin");
+      })
+    );
+    this.registerEvent(
+      this.app.workspace.on("window-close", (_wsWin, win) => {
+        win.document.body.classList.remove("mr-plugin");
+        this.pluginDocs.delete(win.document);
+      })
+    );
     await this.loadSettings();
     this.metadataResolved = this.app.workspace.layoutReady;
     this.registerEvent(
@@ -461,7 +476,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
     // Delegated Fog of War keyboard navigation (Reading View + Live Preview) & Esc exit
     this.registerDomEvent(document, "keydown", (ev: KeyboardEvent) => {
-      if (this.fogLeaves.size === 0 || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (this.fogLeaves.size === 0 || ev.defaultPrevented || isImeComposing(ev) || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const active = document.activeElement as HTMLElement | null;
       const inFogCm = Boolean(active?.closest(".mr-fog-of-war .cm-content"));
       if (
@@ -833,7 +848,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
     this.pendingGateFile = null;
     this.lastPreviewClick = null;
     this.markMetadataResolved();
-    document.body.classList.remove("mr-plugin");
+    for (const doc of this.pluginDocs) {
+      doc.body?.classList.remove("mr-plugin");
+    }
+    this.pluginDocs.clear();
     this.clearActivePassage();
     for (const leaf of this.fogLeaves) {
       this.clearLeafFogCm(leaf);

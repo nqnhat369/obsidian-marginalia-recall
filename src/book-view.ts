@@ -24,6 +24,7 @@ import {
 import {
   attachAutoGrow,
   createKbd,
+  isImeComposing,
   renderKaplanGuideBox,
   renderSymbolPicker,
   shortcutModLabel
@@ -295,6 +296,15 @@ export class BookLibraryView extends ItemView {
       padHelpBtn.setAttr("aria-expanded", String(open));
     });
 
+    const resetComposer = () => {
+      this.plugin.clearDraft(file.path);
+      if (this.pendingSource) {
+        this.pendingSource = null;
+        this.plugin.clearActivePassage();
+      }
+      void this.render();
+    };
+
     const hasDraftContent = Boolean(
       savedDraft &&
         (savedDraft.symbol ||
@@ -310,10 +320,8 @@ export class BookLibraryView extends ItemView {
       draftBar.createSpan({ text: "Draft restored" });
       const discardBtn = draftBar.createEl("button", { cls: "mr-draft-discard", text: "Discard" });
       discardBtn.setAttr("type", "button");
-      discardBtn.addEventListener("click", () => {
-        this.plugin.clearDraft(file.path);
-        void this.render();
-      });
+      discardBtn.setAttr("title", "Discard restored draft and reset form");
+      discardBtn.addEventListener("click", resetComposer);
     }
 
     if (usingSelection) {
@@ -367,7 +375,7 @@ export class BookLibraryView extends ItemView {
     } else if (sourceParagraph) {
       const previewEl = composer.createDiv({
         cls: "mr-source-preview",
-        text: sourceParagraph
+        text: normalizeNfc(sourceParagraph)
       });
       previewEl.setAttr("title", "Source paragraph used for anti-copy check");
     }
@@ -394,7 +402,7 @@ export class BookLibraryView extends ItemView {
           draft.reflection.trim() ||
           draft.question.trim()
       );
-      clearComposerBtn.toggleClass("mr-hidden", !hasContent);
+      clearComposerBtn.toggleClass("mr-hidden", hasDraftContent || (!hasContent && !usingSelection));
       if (!hasContent) {
         this.plugin.clearDraft(file.path);
         return;
@@ -405,11 +413,9 @@ export class BookLibraryView extends ItemView {
         updatedAt: Date.now()
       });
     };
-    clearComposerBtn.toggleClass("mr-hidden", !hasDraftContent);
-    clearComposerBtn.addEventListener("click", () => {
-      this.plugin.clearDraft(file.path);
-      void this.render();
-    });
+    clearComposerBtn.toggleClass("mr-hidden", hasDraftContent || !usingSelection);
+    clearComposerBtn.setAttr("title", "Clear current draft and pinned passage");
+    clearComposerBtn.addEventListener("click", resetComposer);
 
     // Compact 1-row Symbol Picker + Location Input
     let selectedSymbol: MarginSymbol | undefined = draft.symbol;
@@ -430,7 +436,7 @@ export class BookLibraryView extends ItemView {
       type: "text"
     });
     titleInput.id = `mr-pad-loc-${this.uid}`;
-    titleInput.value = draft.title || defaultTitle;
+    titleInput.value = normalizeNfc(draft.title || defaultTitle);
     titleInput.setAttr("aria-label", "Location label");
     titleInput.addEventListener("input", () => {
       draft.title = titleInput.value;
@@ -489,8 +495,8 @@ export class BookLibraryView extends ItemView {
       box.createDiv({ cls: "mr-rollup-sources-head", text: "Original summaries (rewrite from these)" });
       for (const b of rollupSources) {
         const row = box.createDiv({ cls: "mr-merge-row" });
-        row.createSpan({ cls: "mr-context-tag", text: b.title });
-        row.createSpan({ cls: "mr-context-text", text: b.current });
+        row.createSpan({ cls: "mr-context-tag", text: normalizeNfc(b.title) });
+        row.createSpan({ cls: "mr-context-text", text: normalizeNfc(b.current) });
       }
     };
 
@@ -755,6 +761,7 @@ export class BookLibraryView extends ItemView {
     };
 
     const onKeyDown = (ev: KeyboardEvent) => {
+      if (isImeComposing(ev)) return;
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
         ev.preventDefault();
         void submit(ev.shiftKey);
@@ -818,12 +825,12 @@ export class BookLibraryView extends ItemView {
         });
         item.setAttr("role", "button");
         item.setAttr("tabindex", "0");
-        item.setAttr("aria-label", `Jump to ${b.title}`);
+        item.setAttr("aria-label", `Jump to ${normalizeNfc(b.title)}`);
 
         const head = item.createDiv({ cls: "mr-timeline-head" });
         const titleWrap = head.createDiv({ cls: "mr-title-with-sym" });
         if (b.symbol) titleWrap.createSpan({ cls: "mr-sym-badge", text: b.symbol });
-        titleWrap.createSpan({ cls: "mr-timeline-tag", text: b.title });
+        titleWrap.createSpan({ cls: "mr-timeline-tag", text: normalizeNfc(b.title) });
 
         const rightMeta = head.createDiv({ cls: "mr-item-actions" });
         if (b.ankiId) {
@@ -977,7 +984,17 @@ export class BookLibraryView extends ItemView {
     }, 180, true);
     this.cancelSearchDebounce = () => debouncedFilter.cancel();
 
+    let searchComposing = false;
+    searchInput.addEventListener("compositionstart", () => {
+      searchComposing = true;
+    });
+    searchInput.addEventListener("compositionend", () => {
+      searchComposing = false;
+      this.searchQuery = searchInput.value;
+      debouncedFilter();
+    });
     searchInput.addEventListener("input", () => {
+      if (searchComposing) return;
       this.searchQuery = searchInput.value;
       debouncedFilter();
     });
@@ -1019,6 +1036,7 @@ export class BookLibraryView extends ItemView {
 
   private renderBookCard(parent: HTMLElement, book: BookTree): void {
     const progress = computeBookProgress(book);
+    const bookTitle = normalizeNfc(book.bookTitle);
     const card = parent.createDiv({ cls: "mr-book-card" });
 
     const titleRow = card.createDiv({ cls: "mr-book-title-row" });
@@ -1027,7 +1045,7 @@ export class BookLibraryView extends ItemView {
     const bookIcon = titleBtn.createSpan({ cls: "mr-btn-icon" });
     bookIcon.setAttr("aria-hidden", "true");
     setIcon(bookIcon, "book-marked");
-    titleBtn.createSpan({ text: book.bookTitle });
+    titleBtn.createSpan({ text: bookTitle });
     titleBtn.addEventListener("click", () => {
       if (book.rootNotePath) {
         void this.plugin.openNoteByPath(book.rootNotePath);
@@ -1042,7 +1060,7 @@ export class BookLibraryView extends ItemView {
       text: "Digest"
     });
     digestBookBtn.setAttr("type", "button");
-    digestBookBtn.setAttr("aria-label", `Open Margin Digest for ${book.bookTitle}`);
+    digestBookBtn.setAttr("aria-label", `Open Margin Digest for ${bookTitle}`);
     digestBookBtn.addEventListener("click", () => {
       void this.plugin.openReviewDigestModal("digest", book);
     });
@@ -1052,13 +1070,13 @@ export class BookLibraryView extends ItemView {
       text: "Synthesize"
     });
     condenseBookBtn.setAttr("type", "button");
-    condenseBookBtn.setAttr("aria-label", `Synthesize book summary for ${book.bookTitle}`);
+    condenseBookBtn.setAttr("aria-label", `Synthesize book summary for ${bookTitle}`);
     condenseBookBtn.addEventListener("click", () => this.plugin.condenseBookModal(book));
 
     // Reading & Anki Progress Meter
     const statsRow = card.createDiv({ cls: "mr-book-stats" });
     statsRow.createSpan({
-      text: `${progress.summarizedChapters}/${progress.totalChapters} ch condensed • ${progress.totalNotes} notes`
+      text: `${progress.summarizedChapters}/${progress.totalChapters} ch condensed · ${progress.totalNotes} notes`
     });
     if (progress.syncedNotes > 0) {
       statsRow.createSpan({ cls: "mr-anki-stat", text: `${progress.syncedNotes} in Anki` });
@@ -1069,7 +1087,7 @@ export class BookLibraryView extends ItemView {
     barFill.style.width = `${progress.percent}%`;
 
     if (book.summary) {
-      card.createEl("blockquote", { cls: "mr-book-thesis", text: book.summary });
+      card.createEl("blockquote", { cls: "mr-book-thesis", text: normalizeNfc(book.summary) });
     }
 
     const unlockedUpTo = this.plugin.getUnlockedChapter(book.bookKey);
@@ -1103,7 +1121,7 @@ export class BookLibraryView extends ItemView {
         const pIcon = noteBtn.createSpan({ cls: "mr-btn-icon" });
         pIcon.setAttr("aria-hidden", "true");
         setIcon(pIcon, note.isPaperBook ? "book" : "file-text");
-        noteBtn.createSpan({ cls: "mr-part-name", text: note.basename });
+        noteBtn.createSpan({ cls: "mr-part-name", text: normalizeNfc(note.basename) });
         noteBtn.createSpan({ cls: "mr-part-meta", text: `${note.margins.length}` });
         noteBtn.addEventListener("click", () => {
           void this.plugin.openNoteByPath(note.path);
@@ -1180,7 +1198,7 @@ export class BookLibraryView extends ItemView {
             text: `Preview only (from ${sourceLabel}) — click Rollup to save a chapter summary.`
           });
         }
-        body.createEl("p", { cls: "mr-chapter-summary", text: ch.summary });
+        body.createEl("p", { cls: "mr-chapter-summary", text: normalizeNfc(ch.summary) });
       }
 
       for (const part of ch.parts) {
@@ -1191,7 +1209,7 @@ export class BookLibraryView extends ItemView {
         setIcon(pIcon, part.isPaperBook ? "book" : "file-text");
         partBtn.createSpan({
           cls: "mr-part-name",
-          text: `${part.part ? `Part ${part.part}: ` : ""}${part.basename}`
+          text: normalizeNfc(`${part.part ? `Part ${part.part}: ` : ""}${part.basename}`)
         });
         partBtn.createSpan({ cls: "mr-part-meta", text: `${part.margins.length}` });
         partBtn.addEventListener("click", () => {
@@ -1219,13 +1237,13 @@ export class BookLibraryView extends ItemView {
     const icon = btn.createSpan({ cls: "mr-btn-icon" });
     icon.setAttr("aria-hidden", "true");
     setIcon(icon, "file-text");
-    btn.createSpan({ cls: "mr-standalone-title", text: note.basename });
+    btn.createSpan({ cls: "mr-standalone-title", text: normalizeNfc(note.basename) });
     btn.createSpan({ cls: "mr-badge", text: `${note.margins.length}` });
     btn.addEventListener("click", () => {
       void this.plugin.openNoteByPath(note.path);
     });
     if (note.summary) {
-      row.createEl("p", { cls: "mr-chapter-summary", text: note.summary });
+      row.createEl("p", { cls: "mr-chapter-summary", text: normalizeNfc(note.summary) });
     }
   }
 }

@@ -26,21 +26,33 @@ import {
   validateMarginDraft
 } from "./core";
 
+export function isImeComposing(ev: KeyboardEvent): boolean {
+  return ev.isComposing || ev.keyCode === 229;
+}
+
 export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
   let rafId = 0;
+  let composing = false;
   const measure = () => {
     rafId = 0;
-    if (!ta.isConnected) return;
+    if (!ta.isConnected || composing) return;
     ta.style.height = "auto";
-    ta.style.height = `${Math.min(Math.max(ta.scrollHeight, 44), maxPx)}px`;
+    ta.style.height = `${Math.min(Math.max(ta.scrollHeight, 46), maxPx)}px`;
     ta.style.overflowY = ta.scrollHeight > maxPx ? "auto" : "hidden";
   };
   const schedule = () => {
+    if (composing) return;
     if (!rafId) rafId = window.requestAnimationFrame(measure);
   };
   ta.addClass("mr-autogrow");
+  ta.addEventListener("compositionstart", () => {
+    composing = true;
+  });
+  ta.addEventListener("compositionend", () => {
+    composing = false;
+    schedule();
+  });
   ta.addEventListener("input", schedule);
-  ta.addEventListener("compositionend", schedule);
   window.setTimeout(schedule, 0);
 }
 
@@ -302,14 +314,15 @@ export class FocusSessionModal extends Modal {
       );
     }
 
-    const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
-    const gazeBtn = actions.createEl("button", {
+    const actions = contentEl.createDiv({ cls: "mr-focus-actions" });
+    const primaryRow = actions.createDiv({ cls: "mr-focus-primary-row" });
+    const gazeBtn = primaryRow.createEl("button", {
       cls: "mr-btn mr-btn-primary",
       text: `Start ${this.gazeSeconds}s gaze`
     });
     gazeBtn.setAttr("type", "button");
 
-    const sighBtn = actions.createEl("button", {
+    const sighBtn = primaryRow.createEl("button", {
       cls: "mr-btn mr-btn-secondary",
       text: `Physiological sigh (${this.sighTotal}×)`
     });
@@ -631,8 +644,8 @@ export class AddMarginaliaModal extends Modal {
       box.createDiv({ cls: "mr-rollup-sources-head", text: "Original summaries (rewrite from these)" });
       for (const b of rollupSources) {
         const row = box.createDiv({ cls: "mr-merge-row" });
-        row.createSpan({ cls: "mr-context-tag", text: b.title });
-        row.createSpan({ cls: "mr-context-text", text: b.current });
+        row.createSpan({ cls: "mr-context-tag", text: normalizeNfc(b.title) });
+        row.createSpan({ cls: "mr-context-text", text: normalizeNfc(b.current) });
       }
     };
 
@@ -980,6 +993,7 @@ export class AddMarginaliaModal extends Modal {
 
     const bindShortcut = (el: HTMLElement) => {
       el.addEventListener("keydown", (ev: KeyboardEvent) => {
+        if (isImeComposing(ev)) return;
         if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
           ev.preventDefault();
           void submit(ev.shiftKey);
@@ -1059,7 +1073,7 @@ export class CondenseLevelModal extends Modal {
       contentEl,
       "layers",
       "Fractal Condensation",
-      this.heading,
+      normalizeNfc(this.heading),
       "Distill all child summaries below into one high-leverage sentence stored in summary frontmatter."
     );
 
@@ -1076,8 +1090,8 @@ export class CondenseLevelModal extends Modal {
     } else {
       for (const item of this.items) {
         const row = listWrap.createDiv({ cls: "mr-context-item" });
-        row.createSpan({ cls: "mr-context-tag", text: item.label });
-        row.createSpan({ cls: "mr-context-text", text: item.text || "(no summary yet)" });
+        row.createSpan({ cls: "mr-context-tag", text: normalizeNfc(item.label) });
+        row.createSpan({ cls: "mr-context-text", text: item.text ? normalizeNfc(item.text) : "(no summary yet)" });
       }
     }
 
@@ -1096,7 +1110,7 @@ export class CondenseLevelModal extends Modal {
     const ta = card.createEl("textarea", { cls: "mr-editorial-textarea" });
     ta.id = "mr-condense-textarea";
     ta.rows = 3;
-    ta.value = this.initialSummary;
+    ta.value = normalizeNfc(this.initialSummary);
     ta.placeholder = "Write the core idea in one sentence...";
     attachAutoGrow(ta);
 
@@ -1109,7 +1123,7 @@ export class CondenseLevelModal extends Modal {
     let saveBtn: HTMLButtonElement | null = null;
     const submit = async () => {
       if (this.submitting) return;
-      const trimmed = ta.value.trim();
+      const trimmed = normalizeNfc(ta.value.trim());
       if (!trimmed) {
         errorBanner.setText("Please write a summary sentence before saving.");
         errorBanner.removeClass("mr-hidden");
@@ -1143,6 +1157,7 @@ export class CondenseLevelModal extends Modal {
     };
 
     ta.addEventListener("keydown", (ev: KeyboardEvent) => {
+      if (isImeComposing(ev)) return;
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
         ev.preventDefault();
         void submit();
@@ -1214,7 +1229,7 @@ export class ChapterGateModal extends Modal {
       contentEl,
       "film",
       `Strategy 3 • Chapter Chain Recall`,
-      `Unlock Chapter ${this.targetChapter} — ${this.bookTitle}`,
+      `Unlock Chapter ${this.targetChapter} — ${normalizeNfc(this.bookTitle)}`,
       "Close your eyes. Walk through the earlier chapters as if telling a friend, then check yourself."
     );
 
@@ -1257,7 +1272,7 @@ export class ChapterGateModal extends Modal {
       rowHead.createSpan({ cls: "mr-context-tag", text: `Ch. ${ch.chapter}` });
       const summaryTextEl = row.createSpan({
         cls: "mr-context-text",
-        text: ch.summary ?? "(No chapter summary saved yet)"
+        text: ch.summary ? normalizeNfc(ch.summary) : "(No chapter summary saved yet)"
       });
 
       if (this.options.onOverwriteChapterSummary && ch.parts.length > 0) {
@@ -1268,7 +1283,7 @@ export class ChapterGateModal extends Modal {
         useBtn.setAttr("type", "button");
         useBtn.disabled = !ta.value.trim();
         useBtn.addEventListener("click", () => {
-          const text = ta.value.trim();
+          const text = normalizeNfc(ta.value.trim());
           if (!text) return;
           useBtn.disabled = true;
           useBtn.setText("Saving...");
@@ -1291,7 +1306,7 @@ export class ChapterGateModal extends Modal {
 
     ta.addEventListener("input", () => {
       this.options.onDraftChange?.(ta.value);
-      const trimmed = ta.value.trim();
+      const trimmed = normalizeNfc(ta.value.trim());
       recallBox.toggleClass("mr-hidden", !trimmed);
       recallTextEl.setText(trimmed);
       for (const btn of overwriteButtons) {
@@ -1591,7 +1606,7 @@ export class ReviewDigestModal extends Modal {
     for (const entry of visibleEntries) {
       if (entry.section && entry.section !== lastSection) {
         lastSection = entry.section;
-        list.createEl("h4", { cls: "mr-section-title", text: entry.section });
+        list.createEl("h4", { cls: "mr-section-title", text: normalizeNfc(entry.section) });
       }
 
       const item = list.createDiv({ cls: "mr-digest-item" });
@@ -1600,7 +1615,7 @@ export class ReviewDigestModal extends Modal {
       if (entry.block.symbol) {
         titleWrap.createSpan({ cls: "mr-sym-badge", text: entry.block.symbol });
       }
-      titleWrap.createSpan({ cls: "mr-context-tag", text: entry.block.title });
+      titleWrap.createSpan({ cls: "mr-context-tag", text: normalizeNfc(entry.block.title) });
 
       const actionsWrap = top.createDiv({ cls: "mr-item-actions mr-digest-actions" });
       if (this.onEdit) {
@@ -1639,11 +1654,11 @@ export class ReviewDigestModal extends Modal {
       }
 
       if (entry.block.cumulative) {
-        body.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${entry.block.cumulative}` });
+        body.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${normalizeNfc(entry.block.cumulative)}` });
       }
-      body.createDiv({ cls: "mr-timeline-cur", text: entry.block.current });
+      body.createDiv({ cls: "mr-timeline-cur", text: normalizeNfc(entry.block.current) });
       if (entry.block.example) {
-        body.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${entry.block.example}` });
+        body.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${normalizeNfc(entry.block.example)}` });
       }
     }
   }
@@ -1666,7 +1681,8 @@ export class ReviewDigestModal extends Modal {
 
   private renderQuizActions(actions: HTMLElement, item: DigestEntry): void {
     actions.empty();
-    const jumpBtn = actions.createEl("button", {
+    const navGroup = actions.createDiv({ cls: "mr-quiz-nav-group" });
+    const jumpBtn = navGroup.createEl("button", {
       cls: "mr-btn mr-btn-ghost mr-quiz-source-btn",
       text: "Open source note"
     });
@@ -1676,7 +1692,7 @@ export class ReviewDigestModal extends Modal {
       this.onJump(item.notePath, item.block.startLine);
     });
 
-    const skipBtn = actions.createEl("button", {
+    const skipBtn = navGroup.createEl("button", {
       cls: "mr-btn mr-btn-ghost mr-quiz-skip-btn"
     });
     skipBtn.createSpan({ text: "Skip" });
@@ -1726,7 +1742,10 @@ export class ReviewDigestModal extends Modal {
     const state = this.recallStates[stateKey] ?? this.recallStates[item.key];
     const renderMeta = (face: HTMLElement) => {
       const metaRow = face.createDiv({ cls: "mr-quiz-meta-row" });
-      metaRow.createSpan({ cls: "mr-kicker-text", text: `${item.section} • ${symPrefix}${item.block.title}` });
+      metaRow.createSpan({
+        cls: "mr-kicker-text",
+        text: normalizeNfc(`${item.section} • ${symPrefix}${item.block.title}`)
+      });
       if (!state) {
         metaRow.createSpan({ cls: "mr-quiz-status", text: "New" });
       } else if (state.weight >= 1.2 || state.foggyCount > state.clearCount) {
@@ -1736,9 +1755,10 @@ export class ReviewDigestModal extends Modal {
       }
     };
 
-    const prompt =
+    const prompt = normalizeNfc(
       item.block.question ||
-      `Without looking at the text, explain the core idea of "${item.block.title}" (${item.section}).`;
+        `Without looking at the text, explain the core idea of "${item.block.title}" (${item.section}).`
+    );
 
     // Front face
     const front = flipper.createDiv({ cls: "mr-quiz-card mr-quiz-face is-front" });
@@ -1755,14 +1775,14 @@ export class ReviewDigestModal extends Modal {
     back.createDiv({ cls: "mr-quiz-prompt-recap", text: prompt });
     const ans = back.createDiv({ cls: "mr-quiz-answer" });
     if (item.block.cumulative) {
-      ans.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${item.block.cumulative}` });
+      ans.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${normalizeNfc(item.block.cumulative)}` });
     }
-    ans.createDiv({ cls: "mr-timeline-cur", text: item.block.current });
+    ans.createDiv({ cls: "mr-timeline-cur", text: normalizeNfc(item.block.current) });
     if (item.block.example) {
-      ans.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${item.block.example}` });
+      ans.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${normalizeNfc(item.block.example)}` });
     }
     if (item.block.reflection) {
-      ans.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${item.block.reflection}` });
+      ans.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${normalizeNfc(item.block.reflection)}` });
     }
 
     const actions = parent.createDiv({ cls: "mr-modal-actions mr-quiz-actions" });
@@ -1842,7 +1862,7 @@ export class MarkBookChapterModal extends Modal {
     if (this.defaults.part !== undefined) partInput.value = String(this.defaults.part);
 
     const submit = () => {
-      const book = bookInput.value.trim();
+      const book = normalizeNfc(bookInput.value.trim());
       const chapter = Number.parseInt(chInput.value.trim(), 10);
       const rawPart = partInput.value.trim();
       const part = rawPart ? Number.parseInt(rawPart, 10) : undefined;
@@ -1870,6 +1890,7 @@ export class MarkBookChapterModal extends Modal {
 
     [bookInput, chInput, partInput].forEach((el) => {
       el.addEventListener("keydown", (ev: KeyboardEvent) => {
+        if (isImeComposing(ev)) return;
         if (ev.key === "Enter") {
           ev.preventDefault();
           submit();
