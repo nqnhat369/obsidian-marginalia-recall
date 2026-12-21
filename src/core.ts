@@ -1261,6 +1261,43 @@ export function replaceMarginBlock(
   return replaceMarginBlockDetailed(markdown, targetIndex, updatedInput, options).text;
 }
 
+/**
+ * Safely removes an existing `[!margin]` callout block, verifying `expectedCurrent` when provided,
+ * collapsing one adjacent blank line to prevent double blank gaps, and preserving EOL style.
+ */
+export function removeMarginBlockDetailed(
+  markdown: string,
+  targetIndex: number,
+  options: ReplaceMarginOptions = {}
+): ReplaceMarginResult {
+  const blocks = parseMarginBlocks(markdown);
+  const target = blocks.find(
+    (b) => b.index === targetIndex && (!options.expectedCurrent || b.current === options.expectedCurrent)
+  );
+  if (!target) return { text: markdown, replaced: false };
+
+  const lines = markdown.split(/\r?\n/);
+  let removeStart = target.startLine;
+  let removeCount = target.endLine - target.startLine + 1;
+
+  const prevBlank = removeStart > 0 && lines[removeStart - 1].trim() === "";
+  const nextLineIdx = removeStart + removeCount;
+  const nextBlank = nextLineIdx < lines.length && lines[nextLineIdx].trim() === "";
+
+  if (prevBlank && nextBlank) {
+    removeStart -= 1;
+    removeCount += 1;
+  } else if (nextBlank && removeStart === 0) {
+    removeCount += 1;
+  } else if (prevBlank && nextLineIdx >= lines.length) {
+    removeStart -= 1;
+    removeCount += 1;
+  }
+
+  lines.splice(removeStart, removeCount);
+  return { text: lines.join(detectEol(markdown)), replaced: true };
+}
+
 export interface MergePair {
   priorLabel: string;
   priorText: string;
@@ -1452,6 +1489,39 @@ export function iterLinesHasMarginCallout(lines: Iterable<string>): boolean {
     if (!inFence && MARGIN_HEADER_RE.test(line)) return true;
   }
   return false;
+}
+
+/** Collects 1-indexed line numbers belonging to non-fenced `[!margin]` callout blocks. */
+export function collectMarginLineSet(lines: Iterable<string>): Set<number> {
+  const result = new Set<number>();
+  let inFence: string | null = null;
+  let inMargin = false;
+  let lineNo = 0;
+  for (const line of lines) {
+    lineNo++;
+    const fenceMatch = line.match(FENCE_RE);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) inFence = marker;
+      else if (inFence === marker) inFence = null;
+      inMargin = false;
+      continue;
+    }
+    if (inFence) continue;
+    if (MARGIN_HEADER_RE.test(line)) {
+      inMargin = true;
+      result.add(lineNo);
+      continue;
+    }
+    if (inMargin) {
+      if (/^\s*>/.test(line) && !ADJACENT_CALLOUT_RE.test(line)) {
+        result.add(lineNo);
+      } else {
+        inMargin = false;
+      }
+    }
+  }
+  return result;
 }
 
 /** Updates or removes `quizProgress` keys prefixed with `${oldPath}::` when a note is renamed or deleted. */
@@ -1714,4 +1784,53 @@ export function inferChapterNumber(basename: string, siblingChapters: number[]):
   const m = basename.match(/^(?:(?:chapter|chương|ch\.?)\s*)?(\d{1,3})(?!\d)/i);
   if (m) return Number.parseInt(m[1], 10);
   return siblingChapters.length > 0 ? Math.max(...siblingChapters) + 1 : 1;
+}
+
+// ─── v5.1.0-refero-polish Phase 1 helpers: Quick Stats & Anki Clipboard ───
+
+export interface ActiveNoteQuickStats {
+  totalMargins: number;
+  questionCount: number;
+  unsyncedAnkiCount: number;
+  syncedAnkiCount: number;
+  syncableAnkiCount: number;
+}
+
+export function computeActiveNoteQuickStats(
+  blocks: readonly MarginBlock[],
+  selectiveAnki: boolean
+): ActiveNoteQuickStats {
+  let questionCount = 0;
+  let syncedAnkiCount = 0;
+  let syncableAnkiCount = 0;
+  let unsyncedAnkiCount = 0;
+  for (const b of blocks) {
+    if (b.question.trim()) questionCount++;
+    if (b.ankiId) syncedAnkiCount++;
+    if (shouldSyncToAnki(b, selectiveAnki)) {
+      syncableAnkiCount++;
+      if (!b.ankiId) unsyncedAnkiCount++;
+    }
+  }
+  return {
+    totalMargins: blocks.length,
+    questionCount,
+    unsyncedAnkiCount,
+    syncedAnkiCount,
+    syncableAnkiCount
+  };
+}
+
+/** Formats a margin note into clean NFC-normalized plain text ready to paste into Anki. */
+export function formatMarginAnkiClipboard(block: MarginBlock): string {
+  const sym = block.symbol ? `${block.symbol} ` : "";
+  const title = normalizeNfc(block.title);
+  const prompt = block.question.trim()
+    ? normalizeNfc(block.question.trim())
+    : `Explain the core idea of ${sym}${title}`;
+  const lines = [`Q: ${prompt}`, `A: ${normalizeNfc(block.current)}`];
+  if (block.cumulative.trim()) lines.push(`Rollup: ${normalizeNfc(block.cumulative.trim())}`);
+  if (block.example?.trim()) lines.push(`Example: ${normalizeNfc(block.example.trim())}`);
+  if (block.reflection.trim()) lines.push(`Takeaway: ${normalizeNfc(block.reflection.trim())}`);
+  return lines.join("\n");
 }

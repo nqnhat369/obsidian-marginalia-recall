@@ -94,7 +94,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName("Strict Kaplan mode")
-      .setDesc("By default, Rollup is optional under '+ More' and multi-sentence or copied text shows a soft warning. Strict mode enforces 1 sentence, <60% copied text, and cluster rollups on P3, P5, …")
+      .setDesc("By default, Rollup is optional under '+ Context' and multi-sentence or copied text shows a soft warning. Strict mode enforces 1 sentence, <60% copied text, and cluster rollups on P3, P5, …")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.strictKaplanMode).onChange(async (v) => {
           this.plugin.settings.strictKaplanMode = v;
@@ -115,7 +115,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl).setName("Focus session").setHeading();
-    new Setting(containerEl)
+    const gazeSetting = new Setting(containerEl)
       .setName("Gaze duration (seconds)")
       .setDesc(`Hold a fixed-point gaze before reading (currently ${this.plugin.settings.gazeSeconds}s).`)
       .addSlider((sl) =>
@@ -125,11 +125,12 @@ export class MarginaliaSettingTab extends PluginSettingTab {
           .setDynamicTooltip()
           .onChange(async (v) => {
             this.plugin.settings.gazeSeconds = v;
+            gazeSetting.setDesc(`Hold a fixed-point gaze before reading (currently ${v}s).`);
             await this.plugin.saveSettings();
           })
       );
 
-    new Setting(containerEl)
+    const sighSetting = new Setting(containerEl)
       .setName("Physiological sigh cycles")
       .setDesc(`Rounds of physiological sighs in a focus session (currently ${this.plugin.settings.sighCount}).`)
       .addSlider((sl) =>
@@ -139,6 +140,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
           .setDynamicTooltip()
           .onChange(async (v) => {
             this.plugin.settings.sighCount = v;
+            sighSetting.setDesc(`Rounds of physiological sighs in a focus session (currently ${v}).`);
             await this.plugin.saveSettings();
           })
       );

@@ -107,16 +107,31 @@ export function renderKaplanGuideBox(parent: HTMLElement, hidden = false): HTMLE
   const grid = box.createDiv({ cls: "mr-guide-grid" });
   const items: Array<[string, string]> = [
     ["Summary *", "One sentence in your own words. Copying the source skips recall."],
-    ["Rollup (optional)", "Under '+ More' (required on P3, P5… only in Strict mode). Written from original summaries."],
-    ["Everyday example", "Concrete everyday example to anchor memory."],
-    ["Personal takeaway", "Personal connection, doubt, or lesson learned."],
-    ["Recall question", "Front-of-card prompt for Pop Quiz & Anki."],
+    ["Rollup (optional)", "Under '+ Context' (required on P3, P5… only in Strict mode). Written from original summaries."],
+    ["Example", "Concrete everyday example to anchor memory."],
+    ["Takeaway", "Personal connection, doubt, or lesson learned."],
+    ["Q", "Front-of-card recall prompt for Pop Quiz & Anki."],
     ["Symbols", "★ Core · ? Verify · ! Insight · → Action · e.g. Example"]
   ];
   for (const [lead, body] of items) {
     const card = grid.createDiv({ cls: "mr-guide-item" });
     card.createSpan({ cls: "mr-guide-lead", text: lead });
     card.createSpan({ cls: "mr-guide-desc", text: body });
+  }
+
+  const mod = Platform.isMacOS ? "⌘" : "Ctrl";
+  const shortcutsHead = box.createDiv({ cls: "mr-guide-subhead", text: "Keyboard shortcuts" });
+  shortcutsHead.setAttr("role", "heading");
+  shortcutsHead.setAttr("aria-level", "4");
+  const scGrid = box.createDiv({ cls: "mr-guide-shortcuts" });
+  const shortcuts: Array<[string, string]> = [
+    [`${mod}+↵`, `Save margin (${mod}+Shift+↵ overrides Strict mode)`],
+    ["Esc", "Return focus to note"]
+  ];
+  for (const [keys, desc] of shortcuts) {
+    const row = scGrid.createDiv({ cls: "mr-guide-shortcut-row" });
+    row.createEl("span", { cls: "mr-guide-key", text: keys });
+    row.createSpan({ cls: "mr-guide-desc", text: desc });
   }
   return box;
 }
@@ -149,6 +164,7 @@ export class FocusSessionModal extends Modal {
   private onFinish?: () => void;
   private soundEnabled: boolean;
   private onToggleSound?: (enabled: boolean) => void;
+  private onVisibilityChange?: (open: boolean) => void;
   private audioCtx: AudioContext | null = null;
 
   constructor(
@@ -157,7 +173,8 @@ export class FocusSessionModal extends Modal {
     sighTotal: number,
     onFinish?: () => void,
     soundEnabled = true,
-    onToggleSound?: (enabled: boolean) => void
+    onToggleSound?: (enabled: boolean) => void,
+    onVisibilityChange?: (open: boolean) => void
   ) {
     super(app);
     this.gazeSeconds = gazeSeconds;
@@ -165,6 +182,7 @@ export class FocusSessionModal extends Modal {
     this.onFinish = onFinish;
     this.soundEnabled = soundEnabled;
     this.onToggleSound = onToggleSound;
+    this.onVisibilityChange = onVisibilityChange;
   }
 
   private playChime(kind: "gaze-done" | "inhale-1" | "inhale-2" | "exhale" | "all-done"): void {
@@ -217,6 +235,7 @@ export class FocusSessionModal extends Modal {
   }
 
   onOpen(): void {
+    this.onVisibilityChange?.(true);
     const { contentEl, modalEl } = this;
     modalEl.addClass("mr-modal-shell", "mr-focus-shell");
     contentEl.empty();
@@ -467,6 +486,7 @@ export class FocusSessionModal extends Modal {
       void this.audioCtx.close().catch(() => {});
       this.audioCtx = null;
     }
+    this.onVisibilityChange?.(false);
     this.contentEl.empty();
   }
 }
@@ -1992,6 +2012,86 @@ export class AnkiSyncPreviewModal extends Modal {
     confirmBtn.addEventListener("click", () => {
       this.close();
       this.onConfirm();
+    });
+
+    window.setTimeout(() => confirmBtn.focus(), 25);
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ─── Reusable Confirm Modal (Quiz Summary Fallback, Delete Margin, etc.) ───
+export interface ConfirmModalOptions {
+  kicker?: string;
+  title: string;
+  message: string;
+  confirmLabel: string;
+  cancelLabel?: string;
+  iconName?: string;
+  danger?: boolean;
+  onConfirm: () => void | Promise<void>;
+}
+
+export class ConfirmModal extends Modal {
+  private opts: ConfirmModalOptions;
+
+  constructor(app: App, opts: ConfirmModalOptions) {
+    super(app);
+    this.opts = opts;
+  }
+
+  onOpen(): void {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass("mr-modal-shell", "is-confirm-modal");
+    contentEl.empty();
+    contentEl.addClass("mr-modal");
+
+    createModalHeader(
+      contentEl,
+      this.opts.iconName ?? (this.opts.danger ? "trash-2" : "help-circle"),
+      this.opts.kicker ?? "Confirm action",
+      normalizeNfc(this.opts.title),
+      normalizeNfc(this.opts.message)
+    );
+
+    const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
+    const cancelBtn = actions.createEl("button", {
+      cls: "mr-btn mr-btn-ghost",
+      text: this.opts.cancelLabel ?? "Cancel"
+    });
+    cancelBtn.setAttr("type", "button");
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const confirmBtn = actions.createEl("button", {
+      cls: this.opts.danger ? "mr-btn mr-btn-danger" : "mr-btn mr-btn-primary",
+      text: this.opts.confirmLabel
+    });
+    confirmBtn.setAttr("type", "button");
+    let busy = false;
+    const triggerConfirm = async () => {
+      if (busy) return;
+      busy = true;
+      confirmBtn.disabled = true;
+      try {
+        this.close();
+        await this.opts.onConfirm();
+      } catch {
+        busy = false;
+        confirmBtn.disabled = false;
+      }
+    };
+    confirmBtn.addEventListener("click", () => {
+      void triggerConfirm();
+    });
+
+    contentEl.addEventListener("keydown", (ev: KeyboardEvent) => {
+      if (isImeComposing(ev)) return;
+      if (ev.key === "Enter" && ev.target !== cancelBtn) {
+        ev.preventDefault();
+        void triggerConfirm();
+      }
     });
 
     window.setTimeout(() => confirmBtn.focus(), 25);

@@ -7,6 +7,8 @@ import {
   buildAnkiTags,
   buildDeckName,
   buildLibraryIndex,
+  collectMarginLineSet,
+  computeActiveNoteQuickStats,
   computeAnkiSyncTag,
   computeAutoLabelEdits,
   computeBookProgress,
@@ -27,6 +29,7 @@ import {
   findMarginBlocksInRange,
   findSafeInsertLine,
   formatDigestMarkdown,
+  formatMarginAnkiClipboard,
   formatMarginCallout,
   formatRollupLabel,
   formatRollupRange,
@@ -49,6 +52,7 @@ import {
   parseMarginSymbol,
   pickPopQuizItem,
   quizStateKey,
+  removeMarginBlockDetailed,
   renderInlineMarkdownToHtml,
   replaceMarginBlock,
   replaceMarginBlockDetailed,
@@ -1250,4 +1254,64 @@ test("Vietnamese NFD/NFC hardening: formatMarginCallout outputs NFC and filterLi
   const byNfdMargin = filterLibraryIndex(lib, "trao quyền rõ ràng".normalize("NFD"));
   assert.equal(byNfdMargin.books.length, 1);
   assert.equal(byNfdMargin.books[0].chapters[0].parts.length, 1);
+});
+
+test("v4.5.3 collectMarginLineSet tracks non-fenced [!margin] lines and stops at adjacent callouts or prose", () => {
+  const lines = [
+    "Plain intro prose.",
+    "```md",
+    "> [!margin] fake inside fence",
+    "> - **Current:** ignore me",
+    "```",
+    "> [!margin] ¶1",
+    "> - **Current:** Real summary.",
+    "> - **Question:** Why?",
+    "> [!note] Adjacent callout",
+    "> Not part of margin.",
+    "Trailing prose."
+  ];
+  assert.deepEqual([...collectMarginLineSet(lines)], [6, 7, 8]);
+});
+
+test("v5.1.0 Phase 1 removeMarginBlockDetailed, computeActiveNoteQuickStats, and formatMarginAnkiClipboard", () => {
+  const docCrlf = [
+    "Intro paragraph.",
+    "",
+    "> [!margin] ★ P1",
+    "> - **Current:** First insight.",
+    "> - **Question:** Why does it work?",
+    "> %%anki:100%%",
+    "",
+    "> [!margin] P2",
+    "> - **Current:** Second plain note.",
+    "",
+    "Closing paragraph."
+  ].join("\r\n");
+
+  const blocks = parseMarginBlocks(docCrlf);
+  const statsSelective = computeActiveNoteQuickStats(blocks, true);
+  assert.deepEqual(statsSelective, {
+    totalMargins: 2,
+    questionCount: 1,
+    unsyncedAnkiCount: 0,
+    syncedAnkiCount: 1,
+    syncableAnkiCount: 1
+  });
+  const statsAll = computeActiveNoteQuickStats(blocks, false);
+  assert.equal(statsAll.unsyncedAnkiCount, 1);
+
+  const clip = formatMarginAnkiClipboard(blocks[0]);
+  assert.equal(clip, "Q: Why does it work?\nA: First insight.");
+
+  // Mismatch guard refuses deletion
+  const refused = removeMarginBlockDetailed(docCrlf, 1, { expectedCurrent: "Wrong" });
+  assert.equal(refused.replaced, false);
+
+  // Valid deletion preserves CRLF and collapses duplicate blank line
+  const removed = removeMarginBlockDetailed(docCrlf, 1, { expectedCurrent: "First insight." });
+  assert.equal(removed.replaced, true);
+  assert.equal(detectEol(removed.text), "\r\n");
+  assert.equal(removed.text.includes("First insight."), false);
+  assert.equal(removed.text.includes("Second plain note."), true);
+  assert.equal(removed.text.includes("\r\n\r\n\r\n"), false);
 });

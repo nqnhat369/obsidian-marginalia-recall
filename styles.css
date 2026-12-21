@@ -21,12 +21,13 @@ body.mr-plugin {
   --mr-border: #e7e6e1;
   --mr-mist: #b7b7b5;
   --mr-border-strong: #c8c6c0;
-  --mr-pebble: #9c9a92;
+  --mr-pebble: #8f8d85;
 
   --mr-ink: #121212;
   --mr-ink-soft: #373734;
+  --mr-ashen: #5c5a55;
   --mr-muted: #7b7974;
-  --mr-subtle: #9c9a92;
+  --mr-subtle: #8f8d85;
   --mr-ink-tint: rgba(18, 18, 18, 0.06);
 
   /* Single decorative chromatic accent — never a primary CTA fill */
@@ -56,11 +57,10 @@ body.mr-plugin {
   --mr-danger-border: #e8c2b9;
 
   /* Vietnamese-safe local typography stacks (zero remote CDN requests)
-     Every serif listed has complete Vietnamese U+1E00–1EFF & Đ/đ/Ơ/ơ/Ư/ư
-     coverage — deliberately excludes Charter and Georgia which cause
-     per-glyph fallback mismatches on Vietnamese diacritics. */
+     Lists full-Vietnamese serif fonts ahead of Georgia so 2-tier diacritics
+     (ư, ợ, ế, ẫ) never break on machines without local Google fonts. */
   --mr-font-serif: "Source Serif 4", "Newsreader", "Lora", "Literata", "Noto Serif",
-    "Palatino Linotype", "Cambria", ui-serif, "Times New Roman", serif;
+    Cambria, "Times New Roman", Georgia, serif;
   --mr-font-sans: var(
     --font-interface,
     "Inter",
@@ -83,17 +83,16 @@ body.mr-plugin {
     monospace
   );
 
-  /* Shape hierarchy (Refero Claude: 8px controls · 16px cards · 24px dialogs) */
+  /* Shape hierarchy (Refero Claude: 6px micro · 8px controls · 16px cards · 24px modals) */
   --mr-r-sm: 6px;
   --mr-r-control: 8px;
   --mr-r-card: 16px;
   --mr-r-modal: 24px;
-  --mr-r-pill: 999px;
 
   /* Elevation — flat paper by default, whisper-soft shadow on hover/float */
-  --mr-shadow-card: 0 4px 20px rgba(18, 18, 18, 0.045);
-  --mr-shadow-float: 0 12px 32px rgba(18, 18, 18, 0.12), 0 2px 6px rgba(18, 18, 18, 0.05);
-  --mr-shadow-hud: 0 6px 24px rgba(18, 18, 18, 0.10), 0 1px 3px rgba(18, 18, 18, 0.06);
+  --mr-shadow-card: 0 1px 4px rgba(18, 18, 18, 0.04);
+  --mr-shadow-float: 0 6px 20px rgba(18, 18, 18, 0.08);
+  --mr-shadow-hud: 0 4px 16px rgba(18, 18, 18, 0.07);
   --mr-focus-ring: 0 0 0 2px var(--mr-card), 0 0 0 4px rgba(18, 18, 18, 0.24);
 
   /* Motion (GPU-only properties) */
@@ -105,33 +104,34 @@ body.mr-plugin {
 }
 
 body.mr-plugin.theme-dark {
-  --mr-canvas: #1a1917;
-  --mr-card: #23221f;
+  --mr-canvas: #191816;
+  --mr-card: #22211e;
   --mr-surface: #2c2a26;
-  --mr-surface-hover: rgba(243, 241, 234, 0.07);
+  --mr-surface-hover: rgba(236, 234, 228, 0.07);
   --mr-chalk: #35332e;
   --mr-rule: #35332e;
   --mr-border: #35332e;
   --mr-mist: #524f48;
   --mr-border-strong: #524f48;
-  --mr-pebble: #848078;
+  --mr-pebble: #7d7a72;
 
-  --mr-ink: #f3f1ea;
-  --mr-ink-soft: #d1cdc4;
-  --mr-muted: #a39f95;
-  --mr-subtle: #848078;
-  --mr-ink-tint: rgba(243, 241, 234, 0.09);
+  --mr-ink: #eceae4;
+  --mr-ink-soft: #c9c6bd;
+  --mr-ashen: #a3a097;
+  --mr-muted: #a3a097;
+  --mr-subtle: #7d7a72;
+  --mr-ink-tint: rgba(236, 234, 228, 0.09);
 
-  --mr-clay: #e08666;
-  --mr-clay-strong: #eca387;
-  --mr-clay-soft: rgba(224, 134, 102, 0.15);
-  --mr-clay-border: rgba(224, 134, 102, 0.38);
+  --mr-clay: #e58a6c;
+  --mr-clay-strong: #f0a489;
+  --mr-clay-soft: rgba(229, 138, 108, 0.14);
+  --mr-clay-border: rgba(229, 138, 108, 0.40);
 
-  --mr-cta-bg: #f3f1ea;
+  --mr-cta-bg: #eceae4;
   --mr-cta-hover: #ffffff;
-  --mr-cta-fg: #1a1917;
-  --mr-cta-kbd-bg: rgba(26, 25, 23, 0.10);
-  --mr-cta-kbd-border: rgba(26, 25, 23, 0.24);
+  --mr-cta-fg: #191816;
+  --mr-cta-kbd-bg: rgba(25, 24, 22, 0.10);
+  --mr-cta-kbd-border: rgba(25, 24, 22, 0.24);
 
   --mr-warn: #e3b574;
   --mr-warn-soft: rgba(227, 181, 116, 0.13);
@@ -145,13 +145,14 @@ body.mr-plugin.theme-dark {
   --mr-danger-soft: rgba(240, 145, 126, 0.13);
   --mr-danger-border: rgba(240, 145, 126, 0.38);
 
-  --mr-shadow-card: 0 4px 20px rgba(0, 0, 0, 0.30);
-  --mr-shadow-float: 0 14px 36px rgba(0, 0, 0, 0.48), 0 2px 8px rgba(0, 0, 0, 0.28);
-  --mr-shadow-hud: 0 8px 28px rgba(0, 0, 0, 0.44);
-  --mr-focus-ring: 0 0 0 2px var(--mr-card), 0 0 0 4px rgba(243, 241, 234, 0.32);
+  --mr-shadow-card: 0 2px 10px rgba(0, 0, 0, 0.20);
+  --mr-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.32);
+  --mr-shadow-hud: 0 6px 20px rgba(0, 0, 0, 0.28);
+  --mr-focus-ring: 0 0 0 2px var(--mr-card), 0 0 0 4px rgba(236, 234, 228, 0.32);
 }
 
 /* Scope Obsidian text vars inside plugin surfaces so native helpers harmonize */
+body.mr-plugin .mr-root,
 body.mr-plugin .mr-sidebar,
 body.mr-plugin .modal.mr-modal-shell,
 body.mr-plugin .mr-fog-hud,
@@ -319,7 +320,7 @@ body.mr-plugin .mr-compact-title {
 body.mr-plugin .mr-section-title {
   font-family: var(--mr-font-sans);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 560;
   line-height: 1.4;
   color: var(--mr-muted);
   margin: 14px 0 8px;
@@ -388,7 +389,7 @@ body.mr-plugin .mr-word-counter {
 
 body.mr-plugin .mr-word-counter.is-warn {
   color: var(--mr-warn);
-  font-weight: 600;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-btn-icon {
@@ -490,11 +491,37 @@ body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-clear:hover:not(:disab
   background-color: var(--mr-success-soft);
 }
 
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-danger,
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-danger {
+  background-color: var(--mr-danger-soft);
+  border-color: var(--mr-danger-border);
+  color: var(--mr-danger);
+}
+
+body.mr-plugin .mr-sidebar button.mr-btn.mr-btn-danger:hover:not(:disabled),
+body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-btn-danger:hover:not(:disabled) {
+  background-color: var(--mr-danger);
+  border-color: var(--mr-danger);
+  color: var(--mr-card);
+}
+
+body.mr-plugin .mr-cta-shortcut {
+  opacity: 0.65;
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
 body.mr-plugin .mr-sidebar button.mr-btn.mr-full-btn,
 body.mr-plugin .modal.mr-modal-shell button.mr-btn.mr-full-btn {
   width: 100%;
-  min-height: 42px;
-  padding: 9px 20px;
+  min-height: 40px;
+  padding: 8px 18px;
 }
 
 /* Quiet hairline mini-buttons (Digest, Synthesize, Rollup, Jump, Use my recall) */
@@ -588,7 +615,7 @@ body.mr-plugin .mr-kbd {
   min-width: 20px;
   min-height: 20px;
   padding: 1px 5px;
-  border-radius: 5px;
+  border-radius: var(--mr-r-sm);
   border: 1px solid var(--mr-rule);
   background-color: var(--mr-card);
   color: var(--mr-ink-soft);
@@ -658,7 +685,7 @@ body.mr-plugin .mr-sym-badge {
   background-color: var(--mr-clay-soft);
   border-color: var(--mr-clay-border);
   color: var(--mr-clay-strong);
-  font-weight: 600;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-anki-chip,
@@ -719,8 +746,45 @@ body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea {
   background-color: var(--mr-canvas);
 }
 
-body.mr-plugin .mr-editorial-textarea.is-main-input {
-  min-height: 88px;
+body.mr-plugin .mr-summary-wrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+body.mr-plugin .mr-editorial-textarea.is-main-input,
+body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea.is-main-input {
+  min-height: 82px;
+  padding: 10px 12px 24px;
+  background-color: var(--mr-card);
+  border: 1px solid var(--mr-chalk);
+}
+
+body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea.is-main-input:hover {
+  border-color: var(--mr-border-strong);
+}
+
+body.mr-plugin .mr-sidebar .mr-editorial-textarea.mr-flat-textarea.is-main-input:focus {
+  border-color: var(--mr-ink);
+  background-color: var(--mr-card);
+  box-shadow: 0 0 0 2px var(--mr-ink-tint);
+}
+
+body.mr-plugin .mr-summary-counter {
+  position: absolute;
+  right: 10px;
+  bottom: 7px;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--mr-ashen);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  background-color: transparent;
+}
+
+body.mr-plugin .mr-summary-counter.is-warn {
+  color: var(--mr-warn);
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-editorial-textarea:hover,
@@ -772,16 +836,17 @@ body.mr-plugin .mr-input-pill.mr-loc-compact.is-sidebar-loc {
   width: 100%;
 }
 
-/* Underline Editorial Tab Bar (Sidebar & Review Modal) */
+/* Underline Editorial Tab Bar (compact, left-aligned, hugging label width) */
 body.mr-plugin .mr-sidebar .mr-segmented,
 body.mr-plugin .modal.mr-modal-shell .mr-segmented {
   display: flex;
   align-items: stretch;
-  gap: 20px;
+  justify-content: flex-start;
+  gap: 18px;
   width: 100%;
   padding: 0;
   border: none;
-  border-bottom: 1px solid var(--mr-rule);
+  border-bottom: 1px solid var(--mr-chalk);
   border-radius: 0;
   background-color: transparent;
 }
@@ -789,19 +854,20 @@ body.mr-plugin .modal.mr-modal-shell .mr-segmented {
 body.mr-plugin .mr-sidebar button.mr-seg-btn,
 body.mr-plugin .modal.mr-modal-shell button.mr-seg-btn {
   position: relative;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 7px;
-  min-height: 38px;
-  padding: 6px 2px 10px;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 2px 8px;
   margin-bottom: -1px;
   border: none;
   border-bottom: 2px solid transparent;
   border-radius: 0;
   background-color: transparent;
   color: var(--mr-muted);
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
   line-height: 1.35;
   white-space: nowrap;
@@ -817,7 +883,7 @@ body.mr-plugin .modal.mr-modal-shell button.mr-seg-btn:hover {
 body.mr-plugin .mr-sidebar button.mr-seg-btn[aria-selected="true"],
 body.mr-plugin .modal.mr-modal-shell button.mr-seg-btn[aria-selected="true"] {
   color: var(--mr-ink);
-  font-weight: 600;
+  font-weight: 560;
   border-bottom-color: var(--mr-ink);
 }
 
@@ -896,7 +962,7 @@ body.mr-plugin .mr-symbol-bar.is-filter button.mr-symbol-chip[aria-pressed="true
   background-color: var(--mr-cta-bg);
   border-color: var(--mr-cta-bg);
   color: var(--mr-cta-fg);
-  font-weight: 600;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-symbol-glyph {
@@ -910,21 +976,23 @@ body.mr-plugin .mr-symbol-name {
 }
 
 /* 7. Sidebar Dock Shell (Container-Query Responsive) */
+body.mr-plugin .workspace-leaf-content:has(.mr-root),
 body.mr-plugin .workspace-leaf-content:has(.mr-sidebar) {
   background-color: var(--mr-canvas);
 }
 
+body.mr-plugin .mr-root,
 body.mr-plugin .mr-sidebar {
   container-type: inline-size;
   container-name: mr-sidebar;
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 14px;
+  gap: 12px;
   width: 100%;
   max-width: 100%;
   height: 100%;
-  padding: 14px 16px 28px;
+  padding: 12px 14px 28px;
   overflow-x: hidden;
   overflow-y: auto;
   background-color: var(--mr-canvas);
@@ -932,31 +1000,52 @@ body.mr-plugin .mr-sidebar {
   font-family: var(--mr-font-sans);
 }
 
-/* 4-Column Quick Action Dock — Paper White flat hairline controls */
+/* Grouped Mode Bar: [Focus] [Fog] | [Quiz · N] [Anki · N / ✓] */
 body.mr-plugin .mr-sidebar .mr-quick-bar {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-sidebar .mr-mode-group {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-sidebar .mr-mode-divider {
+  width: 1px;
+  height: 20px;
+  background-color: var(--mr-chalk);
+  flex-shrink: 0;
+  margin: 0 1px;
 }
 
 body.mr-plugin .mr-sidebar button.mr-action-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  min-height: 34px;
-  padding: 6px 10px;
+  gap: 5px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 32px;
+  padding: 5px 8px;
   border-radius: var(--mr-r-control);
-  border: 1px solid var(--mr-rule);
+  border: 1px solid var(--mr-chalk);
   background-color: var(--mr-card);
   color: var(--mr-ink-soft);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 1.3;
+  line-height: 1.25;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   transition: background-color var(--mr-t-fast) var(--mr-ease),
     border-color var(--mr-t-fast) var(--mr-ease),
-    color var(--mr-t-fast) var(--mr-ease);
+    color var(--mr-t-fast) var(--mr-ease),
+    opacity var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin .mr-sidebar button.mr-action-btn:hover {
@@ -965,11 +1054,32 @@ body.mr-plugin .mr-sidebar button.mr-action-btn:hover {
   color: var(--mr-ink);
 }
 
+/* Active toggle state (Focus, Fog): Clay soft background + Clay border & icon */
 body.mr-plugin .mr-sidebar button.mr-action-btn[aria-pressed="true"] {
-  background-color: var(--mr-cta-bg);
-  border-color: var(--mr-cta-bg);
-  color: var(--mr-cta-fg);
-  font-weight: 600;
+  background-color: var(--mr-clay-soft);
+  border-color: var(--mr-clay);
+  color: var(--mr-ink);
+  font-weight: 550;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn[aria-pressed="true"] .mr-btn-icon {
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn.is-dimmed {
+  opacity: 0.55;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn.is-dimmed:hover {
+  opacity: 0.85;
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn.is-synced {
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-sidebar button.mr-action-btn .mr-btn-icon {
+  flex-shrink: 0;
 }
 
 body.mr-plugin .mr-sidebar button.mr-action-btn .mr-btn-icon svg {
@@ -977,10 +1087,16 @@ body.mr-plugin .mr-sidebar button.mr-action-btn .mr-btn-icon svg {
   height: 14px;
 }
 
+body.mr-plugin .mr-sidebar button.mr-action-btn .mr-action-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 body.mr-plugin .mr-tab-panel {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
   animation: mr-fade-slide var(--mr-t-med) var(--mr-ease) both;
 }
@@ -989,50 +1105,53 @@ body.mr-plugin .mr-tab-panel {
 body.mr-plugin .mr-sidebar .mr-active-note-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 2px 0 12px;
+  gap: 2px;
+  padding: 0 0 8px;
   border: none;
-  border-bottom: 1px solid var(--mr-rule);
+  border-bottom: 1px solid var(--mr-chalk);
   border-radius: 0;
   background-color: transparent;
 }
 
 body.mr-plugin .mr-sidebar .mr-active-note-top {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: baseline;
+  gap: 7px;
   min-width: 0;
 }
 
 body.mr-plugin .mr-sidebar .mr-note-icon {
   color: var(--mr-clay);
-  margin-top: 4px;
+  align-self: center;
 }
 
 body.mr-plugin .mr-sidebar .mr-active-note-title {
   flex: 1 1 auto;
   min-width: 0;
   font-family: var(--mr-font-serif);
-  font-size: 19px;
+  font-size: 16.5px;
   font-weight: 400;
-  line-height: 1.32;
+  line-height: 1.35;
   color: var(--mr-ink);
   overflow-wrap: break-word;
 }
 
 body.mr-plugin .mr-sidebar .mr-active-note-top .mr-note-meta {
-  margin-top: 5px;
+  font-size: 11.5px;
+  color: var(--mr-ashen);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 
-/* Composer Paper Card */
+/* Compressed Composer Paper Card */
 body.mr-plugin .mr-sidebar .mr-composer-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
+  gap: 9px;
+  padding: 13px 14px;
   border-radius: var(--mr-r-card);
   background-color: var(--mr-card);
-  border: 1px solid var(--mr-rule);
+  border: 1px solid var(--mr-chalk);
   transition: border-color var(--mr-t-med) var(--mr-ease),
     box-shadow var(--mr-t-med) var(--mr-ease);
 }
@@ -1042,59 +1161,133 @@ body.mr-plugin .mr-sidebar .mr-composer-card:focus-within {
   box-shadow: var(--mr-shadow-card);
 }
 
-body.mr-plugin .mr-sidebar .mr-composer-head {
+/* Single merged top row: Clay dot · ghost symbols · hairline P1 · Clear · ? */
+body.mr-plugin .mr-sidebar .mr-composer-top {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 5px;
   min-height: 28px;
   min-width: 0;
 }
 
-body.mr-plugin .mr-sidebar .mr-composer-head .mr-kicker-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--mr-font-serif);
-  font-size: 18px;
-  font-weight: 400;
-  line-height: 1.3;
-  color: var(--mr-ink);
-}
-
-body.mr-plugin .mr-sidebar .mr-composer-head .mr-kicker-text::before {
-  content: "";
-  width: 7px;
-  height: 7px;
+body.mr-plugin .mr-composer-dot {
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background-color: var(--mr-clay);
+  opacity: 0.72;
   flex-shrink: 0;
+  transition: opacity var(--mr-t-fast) var(--mr-ease),
+    box-shadow var(--mr-t-fast) var(--mr-ease);
 }
 
-body.mr-plugin .mr-composer-head .mr-clear-btn,
-body.mr-plugin .mr-composer-head .mr-clear-btn.mr-hidden + .mr-help-btn {
-  margin-left: auto;
+body.mr-plugin .mr-composer-dot.is-unsaved {
+  opacity: 1;
+  box-shadow: 0 0 0 3px var(--mr-clay-soft);
 }
 
-body.mr-plugin .mr-composer-card .mr-composer-head button.mr-help-btn {
-  width: 26px;
-  height: 26px;
-  min-width: 26px;
-  border-color: transparent;
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-segmented.is-compact {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
   background-color: transparent;
-  border-radius: 4px;
-  color: var(--mr-muted);
+  min-width: 0;
 }
 
-body.mr-plugin .mr-composer-card .mr-composer-head button.mr-help-btn:hover,
-body.mr-plugin .mr-composer-card .mr-composer-head button.mr-help-btn[aria-expanded="true"] {
-  background-color: var(--mr-surface);
-  border-color: transparent;
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip {
+  min-height: 24px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip:hover {
+  background-color: var(--mr-surface-hover);
   color: var(--mr-ink);
 }
 
-body.mr-plugin .mr-composer-card .mr-composer-head button.mr-clear-btn {
-  padding: 3px 7px;
-  border-radius: 4px;
+/* Highlight ONLY active symbol with Clay soft fill + Clay icon */
+body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip[aria-pressed="true"] {
+  background-color: var(--mr-clay-soft);
+  border-color: var(--mr-clay-border);
+  color: var(--mr-clay-strong);
+  font-weight: 560;
+  border-radius: var(--mr-r-sm);
+  box-shadow: none;
+}
+
+body.mr-plugin.theme-dark .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip[aria-pressed="true"] {
+  color: var(--mr-clay);
+}
+
+body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc {
+  flex: 0 1 56px;
+  min-width: 38px;
+  max-width: 96px;
+  width: auto;
+  min-height: 24px;
+  padding: 2px 6px;
+  margin-left: auto;
+  border: 1px solid var(--mr-chalk);
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  transition: border-color var(--mr-t-fast) var(--mr-ease),
+    background-color var(--mr-t-fast) var(--mr-ease),
+    color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc:hover {
+  background-color: var(--mr-surface-hover);
+  border-color: var(--mr-border-strong);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc:focus {
+  border-color: var(--mr-ink);
+  background-color: var(--mr-card);
+  box-shadow: none;
+  color: var(--mr-ink);
+  text-align: left;
+}
+
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-help-btn {
+  width: 24px;
+  height: 24px;
+  min-width: 24px;
+  flex-shrink: 0;
+  border: none;
+  background-color: transparent;
+  border-radius: var(--mr-r-sm);
+  color: var(--mr-ashen);
+  font-size: 12px;
+}
+
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-help-btn:hover,
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-help-btn[aria-expanded="true"] {
+  background-color: var(--mr-surface);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .mr-composer-card .mr-composer-top button.mr-clear-btn {
+  padding: 2px 6px;
+  min-height: 24px;
+  flex-shrink: 0;
+  border-radius: var(--mr-r-sm);
+  font-size: 11.5px;
   font-weight: 500;
 }
 
@@ -1104,83 +1297,6 @@ body.mr-plugin .mr-meta-row {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-}
-
-/* New margin 1-row flat editorial toolbar (Symbols + inline Location) */
-body.mr-plugin .mr-composer-card .mr-meta-row.is-sidebar-meta {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-}
-
-body.mr-plugin .mr-composer-card .mr-symbol-bar.is-segmented.is-compact {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  width: auto;
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background-color: transparent;
-}
-
-body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip {
-  min-height: 26px;
-  padding: 3px 7px;
-  border: none;
-  border-radius: 4px;
-  background-color: transparent;
-  color: var(--mr-muted);
-  font-size: 13px;
-  font-weight: 500;
-}
-
-body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip:hover {
-  background-color: var(--mr-surface-hover);
-  color: var(--mr-ink);
-}
-
-body.mr-plugin .mr-composer-card .mr-symbol-bar.is-compact button.mr-symbol-chip[aria-pressed="true"] {
-  background-color: var(--mr-surface);
-  border-color: transparent;
-  color: var(--mr-ink);
-  font-weight: 600;
-  border-radius: 4px 4px 0 0;
-  box-shadow: inset 0 -2px 0 var(--mr-clay);
-}
-
-body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc {
-  flex: 0 1 82px;
-  min-width: 52px;
-  max-width: 112px;
-  width: auto;
-  min-height: 26px;
-  padding: 3px 4px;
-  border: none;
-  border-bottom: 1px solid transparent;
-  border-radius: 0;
-  background-color: transparent;
-  color: var(--mr-muted);
-  font-size: 13px;
-  text-align: right;
-  transition: border-color var(--mr-t-fast) var(--mr-ease),
-    color var(--mr-t-fast) var(--mr-ease);
-}
-
-body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc:hover {
-  border-bottom-color: var(--mr-rule);
-  color: var(--mr-ink);
-}
-
-body.mr-plugin .mr-composer-card input.mr-input-pill.mr-loc-compact.is-sidebar-loc:focus {
-  border-bottom-color: var(--mr-ink);
-  background-color: transparent;
-  box-shadow: none;
-  color: var(--mr-ink);
-  text-align: left;
 }
 
 /* Active Passage Inset (flat editorial quote bar — zero inner rounded box) */
@@ -1234,7 +1350,7 @@ body.mr-plugin .mr-composer-card .mr-passage-actions button.mr-passage-jump {
   min-height: 22px;
   padding: 1px 0;
   border: none;
-  border-radius: 3px;
+  border-radius: var(--mr-r-sm);
   background-color: transparent;
   color: var(--mr-muted);
   font-size: 12px;
@@ -1255,7 +1371,7 @@ body.mr-plugin .mr-sidebar button.mr-source-chip-clear {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 4px;
+  border-radius: var(--mr-r-sm);
   color: var(--mr-muted);
   font-size: 15px;
   line-height: 1;
@@ -1317,7 +1433,7 @@ body.mr-plugin .mr-field-label,
 body.mr-plugin .mr-pad-label {
   font-family: var(--mr-font-sans);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 560;
   line-height: 1.4;
   color: var(--mr-ink);
 }
@@ -1325,7 +1441,7 @@ body.mr-plugin .mr-pad-label {
 body.mr-plugin .mr-field-label.is-secondary-label,
 body.mr-plugin .mr-pad-label.is-secondary-label {
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 560;
   color: var(--mr-ink-soft);
 }
 
@@ -1353,7 +1469,7 @@ body.mr-plugin .mr-rollup-sources {
 
 body.mr-plugin .mr-rollup-sources-head {
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 560;
   line-height: 1.35;
   color: var(--mr-clay-strong);
 }
@@ -1369,7 +1485,7 @@ body.mr-plugin .mr-merge-row {
 body.mr-plugin .mr-context-tag {
   flex-shrink: 0;
   font-size: 11.5px;
-  font-weight: 600;
+  font-weight: 560;
   line-height: 1.35;
   color: var(--mr-ink-soft);
   background-color: var(--mr-surface);
@@ -1383,29 +1499,29 @@ body.mr-plugin .mr-context-text {
   overflow-wrap: break-word;
 }
 
-/* Progressive "+ More" Disclosure */
+/* Progressive "+ Context" Disclosure (left-aligned, adjacent hint via proximity) */
 body.mr-plugin .mr-more-context {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--mr-rule);
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--mr-chalk);
 }
 
 body.mr-plugin .mr-sidebar button.mr-more-toggle,
 body.mr-plugin .modal.mr-modal-shell button.mr-more-toggle {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: flex-start;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
-  min-height: 32px;
-  padding: 6px 10px;
+  min-height: 30px;
+  padding: 5px 10px;
   border-radius: var(--mr-r-control);
   border: 1px solid var(--mr-rule);
   background-color: var(--mr-canvas);
   color: var(--mr-ink-soft);
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 1.35;
   text-align: left;
@@ -1422,13 +1538,16 @@ body.mr-plugin .modal.mr-modal-shell button.mr-more-toggle:hover {
 }
 
 body.mr-plugin .mr-composer-card button.mr-more-toggle {
-  min-height: 28px;
-  padding: 4px 2px;
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+  min-height: 24px;
+  padding: 2px 4px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--mr-r-sm);
   background-color: transparent;
   color: var(--mr-ink-soft);
-  font-weight: 600;
+  font-weight: 550;
 }
 
 body.mr-plugin .mr-composer-card button.mr-more-toggle:hover {
@@ -1438,9 +1557,9 @@ body.mr-plugin .mr-composer-card button.mr-more-toggle:hover {
 }
 
 body.mr-plugin .mr-more-hint {
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 400;
-  color: var(--mr-subtle);
+  color: var(--mr-ashen);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1494,7 +1613,7 @@ body.mr-plugin .modal.mr-modal-shell button.mr-extra-pill[aria-pressed="true"] {
   border-color: var(--mr-ink);
   background-color: var(--mr-ink-tint);
   color: var(--mr-ink);
-  font-weight: 600;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-extras-stack {
@@ -1534,7 +1653,7 @@ body.mr-plugin .modal.mr-modal-shell button.mr-draft-discard {
   border-radius: var(--mr-r-sm);
   color: var(--mr-danger);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-sidebar button.mr-draft-discard:hover,
@@ -1574,12 +1693,46 @@ body.mr-plugin .mr-guide-item {
 }
 
 body.mr-plugin .mr-guide-lead {
-  font-weight: 600;
+  font-weight: 560;
   color: var(--mr-ink);
 }
 
 body.mr-plugin .mr-guide-desc {
-  color: var(--mr-muted);
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-guide-subhead {
+  font-size: 11px;
+  font-weight: 580;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--mr-ashen);
+  margin: 12px 0 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--mr-chalk);
+}
+
+body.mr-plugin .mr-guide-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+body.mr-plugin .mr-guide-shortcut-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+body.mr-plugin .mr-guide-key {
+  font-family: var(--mr-font-mono);
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--mr-ink);
+  white-space: nowrap;
 }
 
 body.mr-plugin .mr-inline-error,
@@ -1615,7 +1768,7 @@ body.mr-plugin .modal.mr-modal-shell button.mr-override-btn {
   background-color: var(--mr-card);
   color: var(--mr-danger);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-sidebar button.mr-override-btn:hover,
@@ -1633,38 +1786,39 @@ body.mr-plugin .mr-inline-hint {
   border: 1px solid var(--mr-warn-border);
 }
 
-body.mr-plugin .mr-pad-kbd-hint {
-  justify-content: center;
-  margin-top: 2px;
+/* Saved Margins Timeline (Vertical Rail, Hollow Nodes, Chalk Dividers) */
+body.mr-plugin .mr-saved-margins-host {
+  min-width: 0;
 }
 
-/* Saved Margins Timeline (Clean Vertical Rail, Zero Clipped Dots) */
 body.mr-plugin .mr-saved-margins {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 body.mr-plugin .mr-saved-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   padding: 4px 2px 2px;
 }
 
-body.mr-plugin .mr-saved-head .mr-kicker-text {
+body.mr-plugin .mr-saved-title {
   font-family: var(--mr-font-serif);
-  font-size: 18px;
+  font-size: 15.5px;
   font-weight: 400;
   line-height: 1.3;
   color: var(--mr-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 body.mr-plugin .mr-timeline {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 0;
   padding-left: 18px;
 }
 
@@ -1672,68 +1826,49 @@ body.mr-plugin .mr-timeline::before {
   content: "";
   position: absolute;
   left: 4px;
-  top: 20px;
-  bottom: 20px;
+  top: 16px;
+  bottom: 16px;
   width: 1px;
-  background-color: var(--mr-rule);
+  background-color: var(--mr-chalk);
 }
 
 body.mr-plugin .mr-timeline-card {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 11px 13px;
-  border-radius: 12px;
+  padding: 11px 6px 12px 6px;
+  border-radius: 0;
   background-color: transparent;
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: background-color 180ms var(--mr-ease),
-    border-color 180ms var(--mr-ease),
-    box-shadow 180ms var(--mr-ease),
-    transform 180ms var(--mr-ease);
+  border: none;
+  border-bottom: 1px solid var(--mr-chalk);
+  transition: background-color var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-timeline-card:last-child {
+  border-bottom: none;
 }
 
 body.mr-plugin .mr-timeline-card::before {
   content: "";
   position: absolute;
-  left: -19px;
+  left: -18px;
   top: 17px;
   width: 9px;
   height: 9px;
   border-radius: 50%;
   border: 1.5px solid var(--mr-mist);
   background-color: var(--mr-canvas);
-  transition: border-color 180ms var(--mr-ease),
-    background-color 180ms var(--mr-ease),
-    box-shadow 180ms var(--mr-ease);
-}
-
-body.mr-plugin .mr-timeline-card:hover,
-body.mr-plugin .mr-timeline-card:focus-visible {
-  background-color: var(--mr-card);
-  border-color: var(--mr-rule);
-  box-shadow: var(--mr-shadow-card);
-  transform: translateY(-1px);
+  transition: border-color var(--mr-t-fast) var(--mr-ease),
+    background-color var(--mr-t-fast) var(--mr-ease),
+    box-shadow var(--mr-t-fast) var(--mr-ease);
 }
 
 body.mr-plugin .mr-timeline-card:hover::before,
-body.mr-plugin .mr-timeline-card:focus-visible::before {
+body.mr-plugin .mr-timeline-card:focus-within::before,
+body.mr-plugin .mr-timeline-card.is-active-para::before {
   border-color: var(--mr-clay);
   background-color: var(--mr-clay);
   box-shadow: 0 0 0 3px var(--mr-clay-soft);
-}
-
-body.mr-plugin .mr-timeline-card .mr-timeline-edit-btn {
-  opacity: 0.42;
-  transition: opacity 160ms var(--mr-ease),
-    background-color var(--mr-t-fast) var(--mr-ease),
-    color var(--mr-t-fast) var(--mr-ease);
-}
-
-body.mr-plugin .mr-timeline-card:hover .mr-timeline-edit-btn,
-body.mr-plugin .mr-timeline-card:focus-within .mr-timeline-edit-btn {
-  opacity: 1;
 }
 
 body.mr-plugin .mr-timeline-card.is-just-saved {
@@ -1744,7 +1879,7 @@ body.mr-plugin .mr-timeline-card.is-just-saved::after {
   content: "";
   position: absolute;
   inset: 0;
-  border-radius: inherit;
+  border-radius: var(--mr-r-sm);
   border: 1.5px solid var(--mr-clay);
   background-color: var(--mr-clay-soft);
   pointer-events: none;
@@ -1754,49 +1889,167 @@ body.mr-plugin .mr-timeline-card.is-just-saved::after {
 body.mr-plugin .mr-timeline-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-body.mr-plugin .mr-title-with-sym,
-body.mr-plugin .mr-item-actions {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
   min-width: 0;
 }
 
-body.mr-plugin .mr-title-with-sym {
-  flex: 1 1 auto;
-  flex-wrap: wrap;
+body.mr-plugin .mr-sidebar button.mr-timeline-tag-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 4px 1px 0;
+  min-height: 22px;
+  border: none;
+  border-radius: var(--mr-r-sm);
+  background-color: transparent;
+  color: var(--mr-ashen);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  cursor: pointer;
+  min-width: 0;
+  transition: color var(--mr-t-fast) var(--mr-ease);
 }
 
-body.mr-plugin .mr-item-actions {
+body.mr-plugin .mr-sidebar button.mr-timeline-tag-btn:hover {
+  color: var(--mr-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+body.mr-plugin .mr-timeline-sym {
+  color: var(--mr-clay);
+  font-size: 12px;
+  line-height: 1;
   flex-shrink: 0;
 }
 
 body.mr-plugin .mr-timeline-tag {
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--mr-ink);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  color: inherit;
   overflow-wrap: break-word;
 }
 
-body.mr-plugin .mr-timeline-cum {
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--mr-muted);
-  font-style: italic;
+body.mr-plugin .mr-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  flex-shrink: 0;
 }
 
+/* Hover / focus-within reveal only for Edit / Copy-Anki / Delete */
+body.mr-plugin .mr-timeline-hover-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--mr-t-fast) var(--mr-ease);
+}
+
+body.mr-plugin .mr-timeline-card:hover .mr-timeline-hover-actions,
+body.mr-plugin .mr-timeline-card:focus-within .mr-timeline-hover-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.mr-plugin .mr-sidebar .mr-timeline-hover-actions button.mr-icon-mini-btn {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+}
+
+body.mr-plugin .mr-sidebar .mr-timeline-hover-actions button.mr-icon-mini-btn.is-danger:hover {
+  background-color: var(--mr-danger-soft);
+  color: var(--mr-danger);
+}
+
+/* Summary: 14px, weight 560, line-height 1.55, Ink, max-width 62ch, margin 4px 0 8px */
 body.mr-plugin .mr-timeline-cur {
-  font-size: 13.5px;
+  font-size: 14px;
+  font-weight: 560;
   line-height: 1.55;
   color: var(--mr-ink);
+  max-width: 62ch;
+  margin: 4px 0 8px;
+  overflow-wrap: break-word;
 }
 
+/* Cluster Rollup: Soft Stone banner, 6px radius, 5px 8px padding, 12px, line-height 1.45 */
+body.mr-plugin .mr-timeline-cum {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 8px;
+  padding: 5px 8px;
+  border-radius: var(--mr-r-sm);
+  background-color: var(--mr-surface);
+  color: var(--mr-ink-soft);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+}
+
+body.mr-plugin .mr-rollup-label {
+  font-size: 10.5px;
+  font-weight: 580;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--mr-ashen);
+}
+
+/* Secondary fields: 1.5px Chalk left border, padding-left 10px, gap 5px, 12.5px, line-height 1.5 */
+body.mr-plugin .mr-timeline-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-left: 10px;
+  border-left: 1.5px solid var(--mr-chalk);
+  margin-top: 2px;
+}
+
+body.mr-plugin .mr-timeline-field {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--mr-ashen);
+  overflow-wrap: break-word;
+}
+
+body.mr-plugin .mr-timeline-field.is-takeaway .mr-field-v {
+  font-style: italic;
+  color: var(--mr-ink-soft);
+}
+
+body.mr-plugin .mr-timeline-field.is-question .mr-field-v {
+  color: var(--mr-ink-soft);
+}
+
+body.mr-plugin .mr-field-k {
+  font-size: 11px;
+  font-weight: 580;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  color: var(--mr-pebble);
+}
+
+body.mr-plugin.theme-dark .mr-field-k {
+  color: var(--mr-ashen);
+}
+
+body.mr-plugin .mr-field-k.is-clay,
+body.mr-plugin.theme-dark .mr-field-k.is-clay {
+  color: var(--mr-clay);
+}
+
+/* Legacy digest/quiz secondary classes kept consistent */
 body.mr-plugin .mr-digest-example,
 body.mr-plugin .mr-timeline-ref,
 body.mr-plugin .mr-timeline-q {
@@ -1804,7 +2057,11 @@ body.mr-plugin .mr-timeline-q {
   line-height: 1.5;
   color: var(--mr-ink-soft);
   padding-left: 10px;
-  border-left: 2px solid var(--mr-rule);
+  border-left: 1.5px solid var(--mr-chalk);
+}
+
+body.mr-plugin .mr-timeline-ref {
+  font-style: italic;
 }
 
 body.mr-plugin .mr-timeline-q {
@@ -1944,7 +2201,7 @@ body.mr-plugin .mr-anki-stat {
 
 body.mr-plugin .mr-progress-track {
   height: 3px;
-  border-radius: var(--mr-r-pill);
+  border-radius: var(--mr-r-sm);
   background-color: var(--mr-surface);
   overflow: hidden;
 }
@@ -2128,7 +2385,7 @@ body.mr-plugin .mr-standalone-card {
   flex-direction: column;
   gap: 4px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: var(--mr-r-control);
   background-color: var(--mr-card);
   border: 1px solid var(--mr-rule);
   transition: border-color var(--mr-t-fast) var(--mr-ease),
@@ -2191,7 +2448,7 @@ body.mr-plugin .mr-empty-icon {
   justify-content: center;
   width: 42px;
   height: 42px;
-  border-radius: 12px;
+  border-radius: var(--mr-r-control);
   background-color: var(--mr-clay-soft);
   color: var(--mr-clay-strong);
 }
@@ -2242,9 +2499,20 @@ body.mr-plugin .mr-empty-card .mr-editorial-sub {
   }
 }
 
-@container mr-sidebar (max-width: 330px) {
-  body.mr-plugin .mr-sidebar .mr-quick-bar {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@container mr-sidebar (max-width: 360px) {
+  body.mr-plugin .mr-root,
+  body.mr-plugin .mr-sidebar {
+    padding: 10px 11px 24px;
+  }
+
+  body.mr-plugin .mr-sidebar .mr-composer-card {
+    padding: 12px;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-action-btn {
+    padding: 5px 6px;
+    font-size: 11.5px;
+    gap: 4px;
   }
 
   body.mr-plugin .mr-chapter-header {
@@ -2268,9 +2536,44 @@ body.mr-plugin .mr-empty-card .mr-editorial-sub {
   }
 }
 
+@container mr-sidebar (max-width: 310px) {
+  body.mr-plugin .mr-sidebar .mr-quick-bar {
+    gap: 4px;
+  }
+
+  body.mr-plugin .mr-sidebar .mr-mode-group {
+    gap: 4px;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-action-btn {
+    padding: 5px 4px;
+    gap: 0;
+  }
+
+  body.mr-plugin .mr-sidebar button.mr-action-btn .mr-action-label {
+    display: none;
+  }
+
+  /* Reclaim ~22px text width by hiding the left timeline rail */
+  body.mr-plugin .mr-timeline {
+    padding-left: 0;
+  }
+
+  body.mr-plugin .mr-timeline::before,
+  body.mr-plugin .mr-timeline-card::before {
+    display: none;
+  }
+
+  body.mr-plugin .mr-timeline-card {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+}
+
 @container mr-sidebar (max-width: 255px) {
+  body.mr-plugin .mr-root,
   body.mr-plugin .mr-sidebar {
-    padding: 12px 12px 24px;
+    padding: 10px 9px 22px;
   }
 
   body.mr-plugin .mr-chapter-header {
@@ -2314,14 +2617,14 @@ body.mr-plugin .callout[data-callout="margin"] {
 }
 
 body.mr-plugin.theme-dark .callout[data-callout="margin"] {
-  --callout-color: 224, 134, 102;
+  --callout-color: 229, 138, 108;
 }
 
 body.mr-plugin .callout[data-callout="margin"] .callout-title {
   gap: 6px;
   color: var(--mr-ink-soft);
   font-size: 0.85em;
-  font-weight: 600;
+  font-weight: 560;
   padding: 0 0 4px;
   text-transform: none;
   letter-spacing: 0;
@@ -2337,7 +2640,7 @@ body.mr-plugin .callout[data-callout="margin"] .callout-content ul {
 }
 
 body.mr-plugin .callout[data-callout="margin"] .callout-content li strong {
-  font-weight: 600;
+  font-weight: 560;
   color: var(--mr-ink);
 }
 
@@ -2369,20 +2672,26 @@ body.mr-plugin .callout[data-callout="margin"] .callout-content li strong {
 }
 
 /* Fog of War — Smooth Blur Dissolve (Reading View + Live Preview / Source Mode) */
+body.mr-plugin .mr-fog-of-war .markdown-preview-view,
+body.mr-plugin .mr-fog-of-war .markdown-source-view {
+  scroll-padding-bottom: 72px;
+}
+
 body.mr-plugin .mr-fog-of-war .mr-fog-target:not(.mr-fog-revealed),
-body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.cm-callout *):not(.mr-fog-revealed),
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *),
 body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block:not(:has(.callout[data-callout="margin"])):not(.mr-fog-revealed) {
-  filter: blur(7px);
-  opacity: 0.52;
+  filter: blur(6px);
+  opacity: 0.42;
   cursor: pointer;
-  transition: filter 280ms var(--mr-ease), opacity 280ms var(--mr-ease);
+  border-radius: var(--mr-r-sm);
+  transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
 }
 
 body.mr-plugin .mr-fog-of-war .mr-fog-target:hover:not(.mr-fog-revealed),
-body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.cm-callout *):hover:not(.mr-fog-revealed),
+body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line:not(.mr-fog-revealed):not(.mr-fog-margin-line):not(.cm-callout *):hover,
 body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block:not(:has(.callout[data-callout="margin"])):hover:not(.mr-fog-revealed) {
   filter: blur(4px);
-  opacity: 0.72;
+  opacity: 0.62;
 }
 
 body.mr-plugin .mr-fog-of-war .mr-fog-target.mr-fog-revealed,
@@ -2390,13 +2699,21 @@ body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-line.mr-fog-reve
 body.mr-plugin .mr-fog-of-war .markdown-source-view.mod-cm6 .cm-embed-block.mr-fog-revealed {
   filter: none;
   opacity: 1;
-  transition: filter 280ms var(--mr-ease), opacity 280ms var(--mr-ease);
+  transition: filter var(--mr-t-med) var(--mr-ease), opacity var(--mr-t-med) var(--mr-ease);
+}
+
+body.mr-plugin .mr-fog-of-war .callout[data-callout="margin"],
+body.mr-plugin .mr-fog-of-war .callout[data-callout="margin"] *,
+body.mr-plugin .mr-fog-of-war .cm-embed-block:has(.callout[data-callout="margin"]),
+body.mr-plugin .mr-fog-of-war .cm-line.mr-fog-margin-line {
+  filter: none !important;
+  opacity: 1 !important;
 }
 
 body.mr-plugin .mr-fog-of-war .cm-line.mr-fog-focus {
   outline: 1.5px solid var(--mr-clay);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: var(--mr-r-sm);
 }
 
 /* Floating Fog HUD */
@@ -2435,7 +2752,7 @@ body.mr-plugin .mr-fog-hud-status .mr-btn-icon {
 
 body.mr-plugin .mr-fog-hud-count {
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 560;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -2499,6 +2816,10 @@ body.mr-plugin button.mr-selection-pill {
 body.mr-plugin button.mr-selection-pill:hover {
   background-color: var(--mr-cta-hover);
   border-color: var(--mr-cta-hover);
+}
+
+body.mr-plugin button.mr-selection-pill:active {
+  transform: scale(0.97);
 }
 
 /* 11. Modals (24px Bone Parchment Dialogs, Paper White Inner Cards) */
@@ -2782,7 +3103,7 @@ body.mr-plugin .mr-breath-halo {
   position: absolute;
   width: 66px;
   height: 66px;
-  border-radius: var(--mr-r-pill);
+  border-radius: 50%;
   background-color: var(--mr-clay-soft);
   border: 1px solid var(--mr-clay-border);
   transform: scale(1);
@@ -2811,7 +3132,7 @@ body.mr-plugin .mr-breath-halo.is-exhale {
 body.mr-plugin .mr-focus-dot {
   width: 13px;
   height: 13px;
-  border-radius: var(--mr-r-pill);
+  border-radius: 50%;
   background-color: var(--mr-ink);
   box-shadow: 0 0 0 4px var(--mr-clay-soft);
   transition: transform var(--mr-t-med) var(--mr-ease),
@@ -2869,7 +3190,7 @@ body.mr-plugin .mr-sigh-pill.is-active {
   border-color: var(--mr-clay-border);
   background-color: var(--mr-clay-soft);
   color: var(--mr-clay-strong);
-  font-weight: 600;
+  font-weight: 560;
 }
 
 body.mr-plugin .mr-sigh-pill.is-done {
@@ -3205,7 +3526,7 @@ body.mr-plugin .mr-settings-guide-wrap {
 body.mr-plugin .mr-settings-advanced-summary {
   padding: 13px 16px;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 560;
   line-height: 1.4;
   color: var(--mr-ink);
   cursor: pointer;
@@ -3282,7 +3603,7 @@ body.mr-plugin .mr-settings-tab .setting-item button:not(.clickable-icon):hover 
 
   body.mr-plugin .modal.mr-modal-shell {
     padding: 22px 20px 20px;
-    border-radius: 20px;
+    border-radius: var(--mr-r-card);
   }
 
   body.mr-plugin .mr-compact-head {

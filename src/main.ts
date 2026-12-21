@@ -8,6 +8,7 @@ import {
   applyAutoLabelEditsToMarkdown,
   buildDeckName,
   buildLibraryIndex,
+  collectMarginLineSet,
   computeAutoLabelEdits,
   computeMinimalLineReplacement,
   DEFAULT_SETTINGS,
@@ -32,6 +33,7 @@ import {
   parseMarginBlocks,
   parsePositiveInt,
   quizStateKey,
+  removeMarginBlockDetailed,
   replaceMarginBlockDetailed,
   resolveCaptureMode,
   resolveSourceInsertLine,
@@ -91,22 +93,27 @@ const setFogCmEffect = StateEffect.define<{
 }>();
 
 function buildFogDecorations(
-  doc: { lines: number; line: (n: number) => { from: number } },
+  doc: { lines: number; line: (n: number) => { from: number }; iterLines: () => Iterable<string> },
   active: boolean,
   revealed: Set<number>,
   focusLine: number | null
 ): DecorationSet {
-  if (!active || (revealed.size === 0 && focusLine === null)) return Decoration.none;
-  const lineNums = new Set<number>(revealed);
+  if (!active) return Decoration.none;
+  const marginLines = collectMarginLineSet(doc.iterLines());
+  const lineNums = new Set<number>([...marginLines, ...revealed]);
   if (focusLine !== null) lineNums.add(focusLine);
   const sorted = Array.from(lineNums)
     .filter((n) => n >= 1 && n <= doc.lines)
     .sort((a, b) => a - b);
+  if (sorted.length === 0) return Decoration.none;
   const builder = new RangeSetBuilder<Decoration>();
   for (const ln of sorted) {
     const classes: string[] = [];
-    if (revealed.has(ln)) classes.push("mr-fog-revealed");
-    if (focusLine === ln) classes.push("mr-fog-focus");
+    const isMarginLine = marginLines.has(ln);
+    if (isMarginLine) classes.push("mr-fog-margin-line");
+    else if (revealed.has(ln)) classes.push("mr-fog-revealed");
+    if (focusLine === ln && !isMarginLine) classes.push("mr-fog-focus");
+    if (classes.length === 0) continue;
     const pos = doc.line(ln).from;
     builder.add(pos, pos, Decoration.line({ class: classes.join(" ") }));
   }
@@ -173,6 +180,7 @@ export interface CaptureContext {
 export default class MarginaliaRecallPlugin extends Plugin {
   settings: MarginaliaSettings = { ...DEFAULT_SETTINGS };
   private fogLeaves = new Set<WorkspaceLeaf>();
+  private focusModalOpen = false;
   private fogRevealedLines = new WeakMap<WorkspaceLeaf, Set<number>>();
   private fogLeafFiles = new WeakMap<WorkspaceLeaf, string>();
   private fogCursorLine = new WeakMap<WorkspaceLeaf, number>();
@@ -1437,6 +1445,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
     }
   }
 
+  isFocusActive(): boolean {
+    return this.focusModalOpen;
+  }
+
   openFocusSession(): void {
     new FocusSessionModal(
       this.app,
@@ -1447,6 +1459,10 @@ export default class MarginaliaRecallPlugin extends Plugin {
       (enabled) => {
         this.settings.focusSound = enabled;
         void this.saveSettings();
+      },
+      (open) => {
+        this.focusModalOpen = open;
+        void this.refreshBookViews(true);
       }
     ).open();
   }
@@ -1459,7 +1475,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
         return selected.length > 0 ? selected : undefined;
       }
       if (mdLeaf.view.getMode() === "preview") {
-        const domSel = window.getSelection();
+        const domSel = mdLeaf.view.containerEl.win?.getSelection() ?? window.getSelection();
         const previewRoot = mdLeaf.view.contentEl.querySelector(".markdown-preview-view");
         const anchorNode = domSel?.anchorNode ?? null;
         if (domSel && !domSel.isCollapsed && previewRoot && anchorNode && previewRoot.contains(anchorNode)) {
@@ -1587,6 +1603,25 @@ export default class MarginaliaRecallPlugin extends Plugin {
       delete this.settings.drafts[filePath];
       this.scheduleSaveSettings();
     }
+  }
+
+  async deleteMarginBlock(file: TFile, block: MarginBlock): Promise<boolean> {
+    const res = await this.replaceFileTextPreservingUndo(file, (latest) => {
+      const removed = removeMarginBlockDetailed(latest, block.index, {
+        expectedCurrent: block.current
+      });
+      return { text: removed.text, changed: removed.replaced };
+    });
+    if (!res.changed) {
+      new Notice("Could not delete: the margin note changed or was already removed.");
+      return false;
+    }
+    this.marginParseCache.delete(file.path);
+    await this.indexSingleFile(file, res.liveRaw);
+    await this.syncLayoutForFile(file);
+    new Notice("Deleted margin note (Undo with Ctrl/Cmd+Z).");
+    await this.refreshBookViews();
+    return true;
   }
 
   getQuizRecallState(): Record<string, QuizRecallState> {
@@ -1961,7 +1996,9 @@ export default class MarginaliaRecallPlugin extends Plugin {
   async insertMarginaliaIntoFile(
     file: TFile,
     calloutMarkdown: string,
-    opts?: string | { sourceSnippet?: string; anchorEndLine?: number; label?: string }
+    opts?:
+      | string
+      | { sourceSnippet?: string; anchorEndLine?: number; label?: string; beforeRefresh?: () => void }
   ): Promise<boolean> {
     const parsedOpts = typeof opts === "string" ? { sourceSnippet: opts } : (opts ?? {});
     const sourceSnippet = parsedOpts.sourceSnippet;
@@ -1978,6 +2015,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
         const docText = editor.getValue();
         if (docText.trim().length === 0) {
           editor.replaceRange(`${calloutMarkdown}\n`, { line: 0, ch: 0 });
+          if (this.fogLeaves.has(mdLeaf)) this.syncLeafFogCm(mdLeaf);
           noticeMsg = `Saved margin${labelText} in note.`;
         } else {
           const { targetLine, anchoredToPassage } = resolveSourceInsertLine(
@@ -1995,6 +2033,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
           const suffix = !hasNextLine || nextLineText.trim().length > 0 ? "\n" : "";
           editor.replaceRange(`${prefix}${calloutMarkdown}${suffix}`, insertPos);
           this.applyAutoLabelEditsToEditor(editor);
+          if (this.fogLeaves.has(mdLeaf)) this.syncLeafFogCm(mdLeaf);
           noticeMsg = anchoredToPassage
             ? `Saved margin${labelText} below focused passage.`
             : `Saved margin${labelText} at cursor.`;
@@ -2027,6 +2066,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
     await this.indexSingleFile(file, liveRaw);
     await this.syncLayoutForFile(file);
     new Notice(noticeMsg);
+    parsedOpts.beforeRefresh?.();
     await this.refreshBookViews();
     if (this.settings.returnFocusAfterSave) {
       this.focusTargetEditor(file);

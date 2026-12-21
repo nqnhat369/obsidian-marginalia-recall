@@ -1,6 +1,7 @@
-import { debounce, ItemView, Platform, setIcon, WorkspaceLeaf } from "obsidian";
+import { debounce, ItemView, Notice, Platform, setIcon, WorkspaceLeaf } from "obsidian";
 import type MarginaliaRecallPlugin from "./main";
 import {
+  computeActiveNoteQuickStats,
   computeBookProgress,
   computeCopyOverlap,
   COPY_THRESHOLD,
@@ -8,6 +9,7 @@ import {
   countWords,
   defaultLocationLabel,
   filterLibraryIndex,
+  formatMarginAnkiClipboard,
   formatMarginCallout,
   formatRollupLabel,
   formatRollupRange,
@@ -16,6 +18,7 @@ import {
   isClusterBoundary,
   normalizeNfc,
   validateMarginDraft,
+  type ActiveNoteQuickStats,
   type BookTree,
   type MarginComposerDraft,
   type MarginSymbol,
@@ -23,7 +26,7 @@ import {
 } from "./core";
 import {
   attachAutoGrow,
-  createKbd,
+  ConfirmModal,
   isImeComposing,
   renderKaplanGuideBox,
   renderSymbolPicker,
@@ -56,6 +59,16 @@ export class BookLibraryView extends ItemView {
   private cancelSearchDebounce: (() => void) | null = null;
   private renderSeq = 0;
   private readonly uid = Math.random().toString(36).slice(2, 7);
+
+  private latestQuickStats: ActiveNoteQuickStats = {
+    totalMargins: 0,
+    questionCount: 0,
+    unsyncedAnkiCount: 0,
+    syncedAnkiCount: 0,
+    syncableAnkiCount: 0
+  };
+  private quizModeBtn: HTMLButtonElement | null = null;
+  private ankiModeBtn: HTMLButtonElement | null = null;
 
   constructor(leaf: WorkspaceLeaf, plugin: MarginaliaRecallPlugin) {
     super(leaf);
@@ -93,8 +106,77 @@ export class BookLibraryView extends ItemView {
     }
     this.cancelSearchDebounce?.();
     this.cancelSearchDebounce = null;
+    this.quizModeBtn = null;
+    this.ankiModeBtn = null;
     this.pendingSource = null;
     this.plugin.clearActivePassage();
+  }
+
+  private updateModeBarUI(stats: ActiveNoteQuickStats): void {
+    this.latestQuickStats = stats;
+    if (this.quizModeBtn) {
+      const labelEl = this.quizModeBtn.querySelector(".mr-action-label");
+      const text = `Quiz · ${stats.questionCount}`;
+      if (labelEl) labelEl.setText(text);
+      const dimmed = stats.questionCount === 0;
+      this.quizModeBtn.toggleClass("is-dimmed", dimmed);
+      const desc = dimmed
+        ? stats.totalMargins > 0
+          ? "No recall questions yet — click to quiz from existing summaries"
+          : "No recall questions yet — add a margin note first"
+        : `Open Pop Quiz (${stats.questionCount} recall ${stats.questionCount === 1 ? "question" : "questions"})`;
+      this.quizModeBtn.setAttr("aria-label", `${text} — ${desc}`);
+      this.quizModeBtn.setAttr("title", desc);
+    }
+
+    if (this.ankiModeBtn) {
+      const labelEl = this.ankiModeBtn.querySelector(".mr-action-label");
+      if (stats.syncableAnkiCount > 0 && stats.unsyncedAnkiCount === 0) {
+        if (labelEl) labelEl.setText("Anki ✓");
+        this.ankiModeBtn.addClass("is-synced");
+        const desc = `All ${stats.syncableAnkiCount} cards synced to Anki`;
+        this.ankiModeBtn.setAttr("aria-label", `Anki synced — ${desc}`);
+        this.ankiModeBtn.setAttr("title", desc);
+      } else if (stats.unsyncedAnkiCount > 0) {
+        const text = `Anki · ${stats.unsyncedAnkiCount}`;
+        if (labelEl) labelEl.setText(text);
+        this.ankiModeBtn.removeClass("is-synced");
+        const desc = `Sync ${stats.unsyncedAnkiCount} unsynced ${stats.unsyncedAnkiCount === 1 ? "card" : "cards"} to Anki`;
+        this.ankiModeBtn.setAttr("aria-label", `${text} — ${desc}`);
+        this.ankiModeBtn.setAttr("title", desc);
+      } else {
+        if (labelEl) labelEl.setText("Anki");
+        this.ankiModeBtn.removeClass("is-synced");
+        const desc = "Preview and sync margin notes from the active note to Anki";
+        this.ankiModeBtn.setAttr("aria-label", `Anki — ${desc}`);
+        this.ankiModeBtn.setAttr("title", desc);
+      }
+    }
+  }
+
+  private handleQuizModeClick(): void {
+    const stats = this.latestQuickStats;
+    if (stats.questionCount === 0) {
+      if (stats.totalMargins > 0) {
+        new ConfirmModal(this.app, {
+          kicker: "Pop Quiz",
+          title: "No recall questions yet",
+          message: `This note has 0 explicit Q prompts, but ${stats.totalMargins} saved ${
+            stats.totalMargins === 1 ? "summary" : "summaries"
+          }. Start a Pop Quiz from your existing summaries instead?`,
+          confirmLabel: "Quiz from summaries",
+          cancelLabel: "Not now",
+          iconName: "help-circle",
+          onConfirm: () => {
+            void this.plugin.openReviewDigestModal("quiz");
+          }
+        }).open();
+        return;
+      }
+      new Notice("Add a margin note first to start a Pop Quiz.");
+      return;
+    }
+    void this.plugin.openReviewDigestModal("quiz");
   }
 
   async setTab(
@@ -121,9 +203,9 @@ export class BookLibraryView extends ItemView {
     this.lastRenderedTab = this.activeTab;
 
     container.empty();
-    container.addClass("mr-sidebar");
+    container.addClass("mr-root", "mr-sidebar");
 
-    // Accessible Segmented Tab Switcher
+    // Compact, left-aligned underline tabs hugging label width
     const tabBar = container.createDiv({ cls: "mr-segmented" });
     tabBar.setAttr("role", "tablist");
     tabBar.setAttr("aria-label", "Marginalia Recall views");
@@ -152,20 +234,25 @@ export class BookLibraryView extends ItemView {
       void this.setTab("library", false);
     });
 
-    // Unified 4-Column Quick Action Dock
+    // Grouped Mode Bar: [Focus] [Fog] | [Quiz · N] [Anki · N / ✓]
     const quickBar = container.createDiv({ cls: "mr-quick-bar" });
-    this.createActionButton(
-      quickBar,
+    const readingGroup = quickBar.createDiv({ cls: "mr-mode-group" });
+    readingGroup.setAttr("role", "group");
+    readingGroup.setAttr("aria-label", "Reading modes");
+
+    const focusBtn = this.createActionButton(
+      readingGroup,
       "eye",
       "Focus",
       "Start Focus Session (60s gaze + physiological sigh)",
       () => this.plugin.openFocusSession()
     );
+    focusBtn.setAttr("aria-pressed", String(this.plugin.isFocusActive()));
 
     const fogBtn = this.createActionButton(
-      quickBar,
+      readingGroup,
       "cloud-fog",
-      this.plugin.isFogActive() ? "Fog On" : "Fog",
+      "Fog",
       "Toggle Fog of War active recall mode",
       () => {
         this.plugin.toggleFogOfWar();
@@ -173,19 +260,24 @@ export class BookLibraryView extends ItemView {
     );
     fogBtn.setAttr("aria-pressed", String(this.plugin.isFogActive()));
 
-    this.createActionButton(
-      quickBar,
+    const divider = quickBar.createSpan({ cls: "mr-mode-divider" });
+    divider.setAttr("aria-hidden", "true");
+
+    const recallGroup = quickBar.createDiv({ cls: "mr-mode-group" });
+    recallGroup.setAttr("role", "group");
+    recallGroup.setAttr("aria-label", "Recall actions");
+
+    this.quizModeBtn = this.createActionButton(
+      recallGroup,
       "help-circle",
-      "Quiz",
+      "Quiz · 0",
       "Open Margin Digest & Surprise Pop Quiz",
-      () => {
-        void this.plugin.openReviewDigestModal("quiz");
-      }
+      () => this.handleQuizModeClick()
     );
 
     if (!Platform.isMobile) {
-      this.createActionButton(
-        quickBar,
+      this.ankiModeBtn = this.createActionButton(
+        recallGroup,
         "upload-cloud",
         "Anki",
         "Preview and sync margin notes from the active note to Anki",
@@ -193,7 +285,11 @@ export class BookLibraryView extends ItemView {
           void this.plugin.syncActiveNoteToAnki();
         }
       );
+    } else {
+      this.ankiModeBtn = null;
     }
+
+    this.updateModeBarUI(this.latestQuickStats);
 
     const panel = container.createDiv({ cls: "mr-tab-panel" });
     panel.setAttr("role", "tabpanel");
@@ -202,6 +298,25 @@ export class BookLibraryView extends ItemView {
       await this.renderMarginPad(panel, seq);
     } else {
       await this.renderLibrary(panel, seq);
+      if (seq === this.renderSeq) {
+        const activeFile = this.plugin.getTargetMarkdownFile();
+        if (activeFile) {
+          const ctx = await this.plugin.getCaptureContextForFile(activeFile);
+          if (seq === this.renderSeq) {
+            this.updateModeBarUI(
+              computeActiveNoteQuickStats(ctx.allBlocks, this.plugin.settings.ankiSelectiveSync)
+            );
+          }
+        } else {
+          this.updateModeBarUI({
+            totalMargins: 0,
+            questionCount: 0,
+            unsyncedAnkiCount: 0,
+            syncedAnkiCount: 0,
+            syncableAnkiCount: 0
+          });
+        }
+      }
     }
 
     if (seq !== this.renderSeq) return;
@@ -256,6 +371,10 @@ export class BookLibraryView extends ItemView {
     const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph, blocks.map((b) => b.title));
     const rollupTitle = formatRollupLabel(rollupSources);
 
+    this.updateModeBarUI(
+      computeActiveNoteQuickStats(blocks, this.plugin.settings.ankiSelectiveSync)
+    );
+
     // Active Note Header
     const noteCard = container.createDiv({ cls: "mr-active-note-card" });
     const noteTop = noteCard.createDiv({ cls: "mr-active-note-top" });
@@ -272,22 +391,73 @@ export class BookLibraryView extends ItemView {
           : `${blocks.length} ${blocks.length === 1 ? "note" : "notes"}`
     });
 
-    // Composer First — Saved Margins Below
+    // Compressed Composer Card (~80–90px shorter): 1 merged top row, no redundant headings
     const composer = container.createDiv({ cls: "mr-composer-card" });
-    const compHead = composer.createDiv({ cls: "mr-composer-head" });
-    compHead.createSpan({ cls: "mr-kicker-text", text: "New margin" });
-    if (strict) compHead.createSpan({ cls: "mr-badge", text: "Strict" });
-    const clearComposerBtn = compHead.createEl("button", {
+    const draft: MarginComposerDraft = savedDraft
+      ? { ...savedDraft }
+      : {
+          cumulative: "",
+          current: "",
+          example: "",
+          reflection: "",
+          question: "",
+          updatedAt: Date.now()
+        };
+
+    const hasDraftContent = Boolean(
+      savedDraft &&
+        (savedDraft.symbol ||
+          savedDraft.title ||
+          savedDraft.cumulative.trim() ||
+          savedDraft.current.trim() ||
+          savedDraft.example.trim() ||
+          savedDraft.reflection.trim() ||
+          savedDraft.question.trim())
+    );
+
+    // Single merged top row: Clay dot · symbol picker · editable P1 · Clear · ?
+    const compTop = composer.createDiv({ cls: "mr-composer-top" });
+    const composerDot = compTop.createSpan({ cls: "mr-composer-dot" });
+    composerDot.setAttr("aria-hidden", "true");
+    composerDot.toggleClass("is-dirty", hasDraftContent);
+
+    let selectedSymbol: MarginSymbol | undefined = draft.symbol;
+    renderSymbolPicker(
+      compTop,
+      draft.symbol,
+      (sym) => {
+        selectedSymbol = sym;
+        draft.symbol = sym;
+        saveDraft();
+      },
+      true
+    );
+
+    const titleInput = compTop.createEl("input", {
+      cls: "mr-input-pill mr-loc-compact is-sidebar-loc",
+      type: "text"
+    });
+    titleInput.id = `mr-pad-loc-${this.uid}`;
+    titleInput.value = normalizeNfc(draft.title || defaultTitle);
+    titleInput.setAttr("aria-label", "Location label");
+    titleInput.setAttr("title", "Paragraph / location label (editable)");
+    titleInput.addEventListener("input", () => {
+      draft.title = titleInput.value;
+      saveDraft();
+    });
+
+    const clearComposerBtn = compTop.createEl("button", {
       cls: "mr-draft-discard mr-clear-btn mr-hidden",
       text: "Clear"
     });
     clearComposerBtn.setAttr("type", "button");
-    clearComposerBtn.setAttr("title", "Clear current draft");
-    const padHelpBtn = compHead.createEl("button", { cls: "mr-help-btn", text: "?" });
+    clearComposerBtn.setAttr("title", "Clear current draft and pinned passage");
+
+    const padHelpBtn = compTop.createEl("button", { cls: "mr-help-btn", text: "?" });
     padHelpBtn.setAttr("type", "button");
     padHelpBtn.setAttr("aria-expanded", "false");
-    padHelpBtn.setAttr("aria-label", "Quick guide: Kaplan method and symbols");
-    padHelpBtn.setAttr("title", "Quick guide: Kaplan method and symbols");
+    padHelpBtn.setAttr("aria-label", "Quick guide, symbols and keyboard shortcuts");
+    padHelpBtn.setAttr("title", "Quick guide, symbols and keyboard shortcuts");
 
     const padGuideBox = renderKaplanGuideBox(composer, true);
     padHelpBtn.addEventListener("click", () => {
@@ -305,24 +475,32 @@ export class BookLibraryView extends ItemView {
       void this.render();
     };
 
-    const hasDraftContent = Boolean(
-      savedDraft &&
-        (savedDraft.symbol ||
-          savedDraft.title ||
-          savedDraft.cumulative.trim() ||
-          savedDraft.current.trim() ||
-          savedDraft.example.trim() ||
-          savedDraft.reflection.trim() ||
-          savedDraft.question.trim())
-    );
-    if (hasDraftContent) {
-      const draftBar = composer.createDiv({ cls: "mr-draft-bar" });
-      draftBar.createSpan({ text: "Draft restored" });
-      const discardBtn = draftBar.createEl("button", { cls: "mr-draft-discard", text: "Discard" });
-      discardBtn.setAttr("type", "button");
-      discardBtn.setAttr("title", "Discard restored draft and reset form");
-      discardBtn.addEventListener("click", resetComposer);
-    }
+    const saveDraft = () => {
+      const customTitle =
+        draft.title?.trim() && draft.title !== defaultTitle ? draft.title : undefined;
+      const hasContent = Boolean(
+        draft.symbol ||
+          customTitle ||
+          draft.cumulative.trim() ||
+          draft.current.trim() ||
+          draft.example.trim() ||
+          draft.reflection.trim() ||
+          draft.question.trim()
+      );
+      composerDot.toggleClass("is-dirty", hasContent);
+      clearComposerBtn.toggleClass("mr-hidden", !hasContent && !usingSelection);
+      if (!hasContent) {
+        this.plugin.clearDraft(file.path);
+        return;
+      }
+      this.plugin.setDraft(file.path, {
+        ...draft,
+        title: customTitle,
+        updatedAt: Date.now()
+      });
+    };
+    clearComposerBtn.toggleClass("mr-hidden", !hasDraftContent && !usingSelection);
+    clearComposerBtn.addEventListener("click", resetComposer);
 
     if (usingSelection) {
       const anchored = this.pendingSource?.anchored ?? typeof this.pendingSource?.startLine === "number";
@@ -380,69 +558,6 @@ export class BookLibraryView extends ItemView {
       previewEl.setAttr("title", "Source paragraph used for anti-copy check");
     }
 
-    const draft: MarginComposerDraft = savedDraft
-      ? { ...savedDraft }
-      : {
-          cumulative: "",
-          current: "",
-          example: "",
-          reflection: "",
-          question: "",
-          updatedAt: Date.now()
-        };
-    const saveDraft = () => {
-      const customTitle =
-        draft.title?.trim() && draft.title !== defaultTitle ? draft.title : undefined;
-      const hasContent = Boolean(
-        draft.symbol ||
-          customTitle ||
-          draft.cumulative.trim() ||
-          draft.current.trim() ||
-          draft.example.trim() ||
-          draft.reflection.trim() ||
-          draft.question.trim()
-      );
-      clearComposerBtn.toggleClass("mr-hidden", hasDraftContent || (!hasContent && !usingSelection));
-      if (!hasContent) {
-        this.plugin.clearDraft(file.path);
-        return;
-      }
-      this.plugin.setDraft(file.path, {
-        ...draft,
-        title: customTitle,
-        updatedAt: Date.now()
-      });
-    };
-    clearComposerBtn.toggleClass("mr-hidden", hasDraftContent || !usingSelection);
-    clearComposerBtn.setAttr("title", "Clear current draft and pinned passage");
-    clearComposerBtn.addEventListener("click", resetComposer);
-
-    // Compact 1-row Symbol Picker + Location Input
-    let selectedSymbol: MarginSymbol | undefined = draft.symbol;
-    const metaRow = composer.createDiv({ cls: "mr-meta-row is-sidebar-meta" });
-    renderSymbolPicker(
-      metaRow,
-      draft.symbol,
-      (sym) => {
-        selectedSymbol = sym;
-        draft.symbol = sym;
-        saveDraft();
-      },
-      true
-    );
-
-    const titleInput = metaRow.createEl("input", {
-      cls: "mr-input-pill mr-loc-compact is-sidebar-loc",
-      type: "text"
-    });
-    titleInput.id = `mr-pad-loc-${this.uid}`;
-    titleInput.value = normalizeNfc(draft.title || defaultTitle);
-    titleInput.setAttr("aria-label", "Location label");
-    titleInput.addEventListener("input", () => {
-      draft.title = titleInput.value;
-      saveDraft();
-    });
-
     const errorMsg = composer.createDiv({ cls: "mr-inline-error mr-hidden" });
     errorMsg.setAttr("role", "alert");
 
@@ -462,25 +577,22 @@ export class BookLibraryView extends ItemView {
       }
     };
 
-    // Primary field: always visible alone by default
+    // Primary Summary textarea: no label above, inline bottom-right 0w counter, Paper White bg
     const curId = `mr-pad-cur-${this.uid}`;
-    const curGroup = composer.createDiv({ cls: "mr-field-flat is-primary-field" });
-    const curRow = curGroup.createDiv({ cls: "mr-field-head" });
-    const curLbl = curRow.createEl("label", {
-      cls: "mr-pad-label is-primary-label",
-      text: "Summary *"
-    });
-    curLbl.setAttr("for", curId);
-    const curCoach = curRow.createSpan({ cls: "mr-word-counter", text: "0w" });
-
-    const curInput = curGroup.createEl("textarea", {
+    const curWrap = composer.createDiv({ cls: "mr-summary-wrap" });
+    const curInput = curWrap.createEl("textarea", {
       cls: "mr-editorial-textarea mr-flat-textarea is-main-input"
     });
     curInput.id = curId;
     curInput.rows = 3;
-    curInput.placeholder = "Summarize the core idea in 1 sentence, in your own words...";
+    curInput.setAttr("aria-label", "Summary in your own words");
+    curInput.placeholder = strict
+      ? "Summary (1 sentence, your own words · Strict mode)..."
+      : "Summarize the core idea in 1 sentence, in your own words...";
     curInput.value = draft.current;
     attachAutoGrow(curInput, 180);
+
+    const curCoach = curWrap.createSpan({ cls: "mr-summary-counter", text: "0w" });
     if (draft.current) updateCoach(curCoach, draft.current, true);
     curInput.addEventListener("input", () => {
       draft.current = curInput.value;
@@ -538,7 +650,7 @@ export class BookLibraryView extends ItemView {
       cumInput = buildRollupField(cumGroup, true);
     }
 
-    // Muted "+ More" disclosure bar for optional fields
+    // Compact "+ Context" disclosure toggle on the left (hint adjacent via proximity)
     const hasOptionalDraft = Boolean(
       (!forceRollup && draft.cumulative.trim()) ||
         draft.example.trim() ||
@@ -549,12 +661,14 @@ export class BookLibraryView extends ItemView {
     const moreToggle = moreWrap.createEl("button", { cls: "mr-more-toggle" });
     moreToggle.setAttr("type", "button");
     moreToggle.setAttr("aria-expanded", String(hasOptionalDraft));
+    const moreHintText = canOfferRollup ? "Rollup · Example · Takeaway · Q" : "Example · Takeaway · Q";
+    moreToggle.setAttr("title", moreHintText);
     const moreLabel = moreToggle.createSpan({
-      text: hasOptionalDraft ? "− More" : "+ More"
+      text: hasOptionalDraft ? "− Context" : "+ Context"
     });
     moreToggle.createSpan({
       cls: "mr-more-hint",
-      text: canOfferRollup ? "Rollup · Example · Takeaway · Anki Q" : "Example · Takeaway · Anki Q"
+      text: moreHintText
     });
 
     const morePanel = moreWrap.createDiv({
@@ -564,7 +678,7 @@ export class BookLibraryView extends ItemView {
       const open = morePanel.hasClass("mr-hidden");
       morePanel.toggleClass("mr-hidden", !open);
       morePanel.toggleClass("is-open", open);
-      moreLabel.setText(open ? "− More" : "+ More");
+      moreLabel.setText(open ? "− Context" : "+ Context");
       moreToggle.setAttr("aria-expanded", String(open));
     });
 
@@ -641,7 +755,7 @@ export class BookLibraryView extends ItemView {
 
     const exInput = createProgressiveField(
       "Example",
-      "Everyday example",
+      "Example",
       `mr-pad-ex-${this.uid}`,
       draft.example,
       "Concrete everyday example to anchor memory.",
@@ -654,7 +768,7 @@ export class BookLibraryView extends ItemView {
 
     const refInput = createProgressiveField(
       "Takeaway",
-      "Personal takeaway",
+      "Takeaway",
       `mr-pad-ref-${this.uid}`,
       draft.reflection,
       "Personal connection, doubt, or lesson learned.",
@@ -666,8 +780,8 @@ export class BookLibraryView extends ItemView {
     });
 
     const qInput = createProgressiveField(
-      "Anki Q",
-      "Recall question",
+      "Q",
+      "Q",
       `mr-pad-q-${this.uid}`,
       draft.question,
       "Front-of-card prompt for Pop Quiz & Anki.",
@@ -684,8 +798,8 @@ export class BookLibraryView extends ItemView {
       saving = busy;
       if (!saveBtn) return;
       saveBtn.disabled = busy;
-      const labelSpan = saveBtn.querySelector("span");
-      if (labelSpan) labelSpan.setText(busy ? "Saving..." : "Save margin");
+      const labelSpan = saveBtn.querySelector(".mr-save-label");
+      if (labelSpan) labelSpan.setText(busy ? "Saving..." : "Save");
     };
 
     const submit = async (forceOverride = false) => {
@@ -738,23 +852,24 @@ export class BookLibraryView extends ItemView {
         const ok = await this.plugin.insertMarginaliaIntoFile(file, callout, {
           sourceSnippet: snippetForAnchor,
           anchorEndLine,
-          label: savedLabel
+          label: savedLabel,
+          beforeRefresh: () => {
+            this.lastSavedKey = savedKey;
+            if (this.lastSavedTimer !== null) window.clearTimeout(this.lastSavedTimer);
+            this.lastSavedTimer = window.setTimeout(() => {
+              this.lastSavedTimer = null;
+              if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
+            }, 1200);
+            this.plugin.clearDraft(file.path);
+            this.pendingSource = null;
+            this.plugin.clearActivePassage();
+            this.focusPending = !this.plugin.settings.returnFocusAfterSave;
+          }
         });
         if (!ok) {
           setSaveBusy(false);
           return;
         }
-        this.lastSavedKey = savedKey;
-        if (this.lastSavedTimer !== null) window.clearTimeout(this.lastSavedTimer);
-        this.lastSavedTimer = window.setTimeout(() => {
-          this.lastSavedTimer = null;
-          if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
-        }, 1200);
-        this.plugin.clearDraft(file.path);
-        this.pendingSource = null;
-        this.plugin.clearActivePassage();
-        this.focusPending = !this.plugin.settings.returnFocusAfterSave;
-        await this.render();
       } catch {
         setSaveBusy(false);
       }
@@ -788,19 +903,16 @@ export class BookLibraryView extends ItemView {
       if (el) el.addEventListener("keydown", onKeyDown);
     });
 
+    // Primary CTA: Carbon Ink fill, label "Save" + borderless muted shortcut
     saveBtn = composer.createEl("button", {
       cls: "mr-btn mr-btn-primary mr-full-btn"
     });
-    saveBtn.createSpan({ text: "Save margin" });
-    createKbd(saveBtn, `${shortcutModLabel()}↵`, "is-on-accent");
+    saveBtn.createSpan({ cls: "mr-save-label", text: "Save" });
+    saveBtn.createSpan({ cls: "mr-cta-shortcut", text: `${shortcutModLabel()} ↵` });
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => {
       void submit(false);
     });
-
-    const padHint = composer.createDiv({ cls: "mr-kbd-hint mr-pad-kbd-hint" });
-    createKbd(padHint, "Esc");
-    padHint.appendText(" back to note");
 
     if (this.focusPending) {
       this.focusPending = false;
@@ -811,11 +923,11 @@ export class BookLibraryView extends ItemView {
       }, 30);
     }
 
-    // Saved Margins Timeline (below composer so input stays immediately focused)
+    // Saved Margins Timeline (4-level typography + hover-reveal Edit/Copy-Anki/Delete)
     if (blocks.length > 0) {
       const savedSection = container.createDiv({ cls: "mr-saved-margins" });
       const savedHead = savedSection.createDiv({ cls: "mr-saved-head" });
-      savedHead.createSpan({ cls: "mr-kicker-text", text: `Saved margins (${blocks.length})` });
+      savedHead.createSpan({ cls: "mr-saved-title", text: `Saved margins (${blocks.length})` });
 
       const timeline = savedSection.createDiv({ cls: "mr-timeline" });
       for (const b of blocks) {
@@ -823,25 +935,23 @@ export class BookLibraryView extends ItemView {
         const item = timeline.createDiv({
           cls: isJustSaved ? "mr-timeline-card is-just-saved" : "mr-timeline-card"
         });
-        item.setAttr("role", "button");
-        item.setAttr("tabindex", "0");
-        item.setAttr("aria-label", `Jump to ${normalizeNfc(b.title)}`);
 
         const head = item.createDiv({ cls: "mr-timeline-head" });
-        const titleWrap = head.createDiv({ cls: "mr-title-with-sym" });
-        if (b.symbol) titleWrap.createSpan({ cls: "mr-sym-badge", text: b.symbol });
-        titleWrap.createSpan({ cls: "mr-timeline-tag", text: normalizeNfc(b.title) });
+        const tagBtn = head.createEl("button", { cls: "mr-timeline-tag-btn" });
+        tagBtn.setAttr("type", "button");
+        tagBtn.setAttr("aria-label", `Jump to ${normalizeNfc(b.title)}`);
+        tagBtn.setAttr("title", `Jump to ${normalizeNfc(b.title)}`);
+        if (b.symbol) tagBtn.createSpan({ cls: "mr-timeline-sym", text: b.symbol });
+        tagBtn.createSpan({ cls: "mr-timeline-tag", text: normalizeNfc(b.title) });
+        tagBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          void this.plugin.jumpToLineInFile(file, b.startLine);
+        });
 
         const rightMeta = head.createDiv({ cls: "mr-item-actions" });
-        if (b.ankiId) {
-          const syncBadge = rightMeta.createSpan({ cls: "mr-anki-chip" });
-          syncBadge.setAttr("title", "Synced to Anki");
-          syncBadge.setAttr("aria-label", "Synced to Anki");
-          const checkIcon = syncBadge.createSpan({ cls: "mr-btn-icon" });
-          checkIcon.setAttr("aria-hidden", "true");
-          setIcon(checkIcon, "check");
-        }
-        const editBtn = rightMeta.createEl("button", {
+        const hoverActions = rightMeta.createDiv({ cls: "mr-timeline-hover-actions" });
+
+        const editBtn = hoverActions.createEl("button", {
           cls: "mr-mini-btn mr-icon-mini-btn mr-timeline-edit-btn"
         });
         editBtn.setAttr("type", "button");
@@ -853,29 +963,82 @@ export class BookLibraryView extends ItemView {
           void this.plugin.openEditMarginaliaModal(file, b);
         });
 
-        if (b.cumulative) {
-          item.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${normalizeNfc(b.cumulative)}` });
-        }
-        item.createDiv({ cls: "mr-timeline-cur", text: normalizeNfc(b.current) });
-        if (b.example) {
-          item.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${normalizeNfc(b.example)}` });
-        }
-        if (b.reflection) {
-          item.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${normalizeNfc(b.reflection)}` });
-        }
-        if (b.question) {
-          item.createDiv({ cls: "mr-timeline-q", text: `Recall question: ${normalizeNfc(b.question)}` });
+        const copyAnkiBtn = hoverActions.createEl("button", {
+          cls: "mr-mini-btn mr-icon-mini-btn mr-timeline-copy-btn"
+        });
+        copyAnkiBtn.setAttr("type", "button");
+        copyAnkiBtn.setAttr("aria-label", "Copy for Anki");
+        copyAnkiBtn.setAttr("title", "Copy formatted card for Anki");
+        setIcon(copyAnkiBtn, "copy");
+        copyAnkiBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const formatted = formatMarginAnkiClipboard(b);
+          void navigator.clipboard?.writeText(formatted).then(
+            () => new Notice("Copied margin note for Anki."),
+            () => new Notice("Could not copy to clipboard.")
+          );
+        });
+
+        const delBtn = hoverActions.createEl("button", {
+          cls: "mr-mini-btn mr-icon-mini-btn is-danger mr-timeline-del-btn"
+        });
+        delBtn.setAttr("type", "button");
+        delBtn.setAttr("aria-label", "Delete margin note");
+        delBtn.setAttr("title", "Delete margin note");
+        setIcon(delBtn, "trash-2");
+        delBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          new ConfirmModal(this.app, {
+            kicker: "Delete margin",
+            title: `Delete ${normalizeNfc(b.title)}?`,
+            message: "This removes the margin callout from your note. You can undo with Ctrl/Cmd+Z.",
+            confirmLabel: "Delete",
+            cancelLabel: "Cancel",
+            danger: true,
+            onConfirm: async () => {
+              await this.plugin.deleteMarginBlock(file, b);
+            }
+          }).open();
+        });
+
+        if (b.ankiId) {
+          const syncBadge = rightMeta.createSpan({ cls: "mr-anki-chip" });
+          syncBadge.setAttr("title", "Synced to Anki");
+          syncBadge.setAttr("aria-label", "Synced to Anki");
+          const checkIcon = syncBadge.createSpan({ cls: "mr-btn-icon" });
+          checkIcon.setAttr("aria-hidden", "true");
+          setIcon(checkIcon, "check");
         }
 
-        const jump = () => void this.plugin.jumpToLineInFile(file, b.startLine);
-        item.addEventListener("click", jump);
-        item.addEventListener("keydown", (ev: KeyboardEvent) => {
-          if (ev.target !== item) return;
-          if (ev.key === "Enter" || ev.key === " ") {
-            ev.preventDefault();
-            jump();
+        // Level 2: Summary (14px, 560, line-height 1.55, Ink, max-width 62ch)
+        item.createDiv({ cls: "mr-timeline-cur", text: normalizeNfc(b.current) });
+
+        // Distinct Soft Stone Cluster Rollup banner (6px radius)
+        if (b.cumulative) {
+          const cumEl = item.createDiv({ cls: "mr-timeline-cum" });
+          cumEl.createSpan({ cls: "mr-rollup-label", text: "Cluster rollup" });
+          cumEl.createSpan({ cls: "mr-rollup-text", text: normalizeNfc(b.cumulative) });
+        }
+
+        // Level 3: Indented Secondary Fields (1.5px Chalk left border)
+        if (b.example || b.reflection || b.question) {
+          const fieldsWrap = item.createDiv({ cls: "mr-timeline-fields" });
+          if (b.example) {
+            const f = fieldsWrap.createDiv({ cls: "mr-timeline-field is-example" });
+            f.createSpan({ cls: "mr-field-k", text: "Example" });
+            f.createSpan({ cls: "mr-field-v", text: normalizeNfc(b.example) });
           }
-        });
+          if (b.reflection) {
+            const f = fieldsWrap.createDiv({ cls: "mr-timeline-field is-takeaway" });
+            f.createSpan({ cls: "mr-field-k", text: "Takeaway" });
+            f.createSpan({ cls: "mr-field-v", text: normalizeNfc(b.reflection) });
+          }
+          if (b.question) {
+            const f = fieldsWrap.createDiv({ cls: "mr-timeline-field is-question" });
+            f.createSpan({ cls: "mr-field-k is-clay", text: "Q" });
+            f.createSpan({ cls: "mr-field-v", text: normalizeNfc(b.question) });
+          }
+        }
       }
     }
   }
@@ -1026,10 +1189,11 @@ export class BookLibraryView extends ItemView {
     const btn = parent.createEl("button", { cls: "mr-action-btn" });
     btn.setAttr("type", "button");
     btn.setAttr("aria-label", ariaLabel);
+    btn.setAttr("title", ariaLabel);
     const iconSpan = btn.createSpan({ cls: "mr-btn-icon" });
     iconSpan.setAttr("aria-hidden", "true");
     setIcon(iconSpan, iconName);
-    btn.createSpan({ text: label });
+    btn.createSpan({ cls: "mr-action-label", text: label });
     btn.addEventListener("click", onClick);
     return btn;
   }
