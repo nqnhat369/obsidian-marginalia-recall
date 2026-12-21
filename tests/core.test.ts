@@ -34,6 +34,9 @@ import {
   getPriorMarginBlocks,
   hasMarginCallout,
   inferChapterNumber,
+  insertMarginIntoMarkdown,
+  iterLinesHasMarginCallout,
+  migrateQuizProgressPath,
   normalizeNfc,
   isLineRangeInMarginBlock,
   normalizeWikiTarget,
@@ -1050,4 +1053,42 @@ test("v4.3.0 helpers: normalizeNfc, formatRollupRange, cumulativeRange, computeM
     assert.ok(diff, `expected diff for ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
     assert.equal(apply(before, diff), after);
   }
+});
+
+test("v4.4.0 safety & perf helpers: insertMarginIntoMarkdown, iterLinesHasMarginCallout, and migrateQuizProgressPath", () => {
+  const callout = "> [!margin] ¶1\n> - **Current:** Core idea.";
+
+  // Empty note: no leading blank lines
+  assert.deepEqual(insertMarginIntoMarkdown("", callout), { text: `${callout}\n`, outcome: "appended" });
+
+  // Anchored snippet inserts cleanly between paragraphs
+  const doc = "First paragraph here.\n\nSecond paragraph here.";
+  const anchored = insertMarginIntoMarkdown(doc, callout, "First paragraph");
+  assert.equal(anchored.outcome, "anchored");
+  assert.equal(anchored.text, `First paragraph here.\n\n${callout}\n\nSecond paragraph here.`);
+
+  // Unmatched snippet falls back to clean append in one atomic pass
+  const fallback = insertMarginIntoMarkdown("Only text.\n\n", callout, "missing text");
+  assert.equal(fallback.outcome, "fallback");
+  assert.equal(fallback.text, `Only text.\n\n${callout}\n`);
+
+  // Lazy line scanner ignores fenced blocks and detects real [!margin] callout
+  assert.equal(iterLinesHasMarginCallout(["```md", "> [!margin] fake", "```", "plain"]), false);
+  assert.equal(iterLinesHasMarginCallout(["intro", "> [!margin] ¶1", "> - **Current:** hi"]), true);
+
+  // Quiz progress path migration on rename & delete
+  const progress: Record<string, { weight: number; clearCount: number; foggyCount: number; lastReviewedAt: number }> = {
+    "Books/Old.md::idea one": { weight: 1.8, clearCount: 0, foggyCount: 1, lastReviewedAt: 100 },
+    "Books/Other.md::idea two": { weight: 0.55, clearCount: 1, foggyCount: 0, lastReviewedAt: 200 },
+    "anki:12345": { weight: 1, clearCount: 1, foggyCount: 0, lastReviewedAt: 300 }
+  };
+  assert.equal(migrateQuizProgressPath(progress, "Books/Old.md", "Books/New.md"), true);
+  assert.equal("Books/Old.md::idea one" in progress, false);
+  assert.equal(progress["Books/New.md::idea one"].foggyCount, 1);
+  assert.equal(progress["Books/Other.md::idea two"].clearCount, 1);
+  assert.equal(progress["anki:12345"].clearCount, 1);
+
+  assert.equal(migrateQuizProgressPath(progress, "Books/New.md", null), true);
+  assert.equal("Books/New.md::idea one" in progress, false);
+  assert.equal(migrateQuizProgressPath(progress, "Books/Missing.md", null), false);
 });

@@ -1,4 +1,4 @@
-import { MarkdownView, Platform, setIcon } from "obsidian";
+import { Component, MarkdownView, Platform, setIcon } from "obsidian";
 import { isLineRangeInMarginBlock } from "./core";
 import type MarginaliaRecallPlugin from "./main";
 
@@ -6,14 +6,19 @@ const MIN_SELECTION_LENGTH = 20;
 const DEBOUNCE_MS = 200;
 const BLOCKED_ANCESTORS = '.callout[data-callout="margin"], .modal, .modal-container, .mr-sidebar';
 
-export class SelectionPopover {
+/**
+ * Managed Obsidian Component: all DOM/window listeners bind via `registerDomEvent`
+ * and are automatically torn down when disabled or when the plugin unloads.
+ */
+export class SelectionPopover extends Component {
   private plugin: MarginaliaRecallPlugin;
-  private active = false;
   private isPointerDown = false;
   private timer: number | null = null;
   private pillEl: HTMLButtonElement | null = null;
+  private listenerChild: Component | null = null;
 
   constructor(plugin: MarginaliaRecallPlugin) {
+    super();
     this.plugin = plugin;
   }
 
@@ -25,34 +30,40 @@ export class SelectionPopover {
     }
   }
 
+  private bindWindowListeners(host: Component, win: Window): void {
+    const doc = win.document;
+    host.registerDomEvent(doc, "selectionchange", () => this.onSelectionChange(win));
+    host.registerDomEvent(doc, "mousedown", (ev) => this.onMouseDown(ev));
+    host.registerDomEvent(win, "mouseup", (ev) => this.onMouseUp(ev, win));
+    host.registerDomEvent(doc, "contextmenu", () => this.onContextMenu(), { capture: true });
+    host.registerDomEvent(doc, "keydown", (ev) => this.onKeyDown(ev), { capture: true });
+    host.registerDomEvent(doc, "scroll", () => this.hide(), { capture: true, passive: true });
+    host.registerDomEvent(win, "blur", () => this.onWindowBlur());
+  }
+
   enable(): void {
-    if (this.active || Platform.isMobile) return;
-    this.active = true;
-    document.addEventListener("selectionchange", this.onSelectionChange);
-    document.addEventListener("mousedown", this.onMouseDown);
-    window.addEventListener("mouseup", this.onMouseUp);
-    document.addEventListener("contextmenu", this.onContextMenu, { capture: true });
-    document.addEventListener("keydown", this.onKeyDown, { capture: true });
-    document.addEventListener("scroll", this.onScroll, { capture: true, passive: true });
-    window.addEventListener("blur", this.onWindowBlur);
+    if (this.listenerChild || Platform.isMobile) return;
+    const child = new Component();
+    this.bindWindowListeners(child, window);
+    child.registerEvent(
+      this.plugin.app.workspace.on("window-open", (_wsWin, win) => {
+        this.bindWindowListeners(child, win);
+      })
+    );
+    this.addChild(child);
+    this.listenerChild = child;
   }
 
   disable(): void {
-    if (this.active) {
-      document.removeEventListener("selectionchange", this.onSelectionChange);
-      document.removeEventListener("mousedown", this.onMouseDown);
-      window.removeEventListener("mouseup", this.onMouseUp);
-      document.removeEventListener("contextmenu", this.onContextMenu, { capture: true });
-      document.removeEventListener("keydown", this.onKeyDown, { capture: true });
-      document.removeEventListener("scroll", this.onScroll, { capture: true });
-      window.removeEventListener("blur", this.onWindowBlur);
-      this.active = false;
+    if (this.listenerChild) {
+      this.removeChild(this.listenerChild);
+      this.listenerChild = null;
     }
     this.isPointerDown = false;
     this.hide();
   }
 
-  destroy(): void {
+  onunload(): void {
     this.disable();
   }
 
@@ -67,7 +78,7 @@ export class SelectionPopover {
     }
   }
 
-  private readonly onMouseDown = (ev: MouseEvent): void => {
+  private onMouseDown(ev: MouseEvent): void {
     const rawTarget = ev.target;
     const target =
       rawTarget instanceof Element
@@ -76,75 +87,63 @@ export class SelectionPopover {
           ? rawTarget.parentElement
           : null;
     if (target?.closest(".mr-selection-pill")) return;
-    if (ev.button === 0) {
-      this.isPointerDown = true;
-    }
+    if (ev.button === 0) this.isPointerDown = true;
     this.hide();
-  };
+  }
 
-  private readonly onMouseUp = (ev: MouseEvent): void => {
+  private onMouseUp(ev: MouseEvent, win: Window): void {
     if (!this.isPointerDown) return;
     this.isPointerDown = false;
-    if (ev.button === 0) {
-      this.scheduleEvaluate();
-    }
-  };
+    if (ev.button === 0) this.scheduleEvaluate(win);
+  }
 
-  private readonly onContextMenu = (): void => {
+  private onContextMenu(): void {
     this.isPointerDown = false;
     this.hide();
-  };
+  }
 
-  private readonly onSelectionChange = (): void => {
+  private onSelectionChange(win: Window): void {
     if (this.isPointerDown) return;
-    this.scheduleEvaluate();
-  };
+    this.scheduleEvaluate(win);
+  }
 
-  private readonly onKeyDown = (ev: KeyboardEvent): void => {
-    if (ev.key === "Escape") {
-      this.hide();
-    }
-  };
+  private onKeyDown(ev: KeyboardEvent): void {
+    if (ev.key === "Escape") this.hide();
+  }
 
-  private readonly onScroll = (): void => {
-    this.hide();
-  };
-
-  private readonly onWindowBlur = (): void => {
+  private onWindowBlur(): void {
     this.isPointerDown = false;
     this.hide();
-  };
+  }
 
-  private scheduleEvaluate(): void {
-    if (this.timer !== null) {
-      window.clearTimeout(this.timer);
-    }
+  private scheduleEvaluate(win: Window): void {
+    if (this.timer !== null) window.clearTimeout(this.timer);
     this.timer = window.setTimeout(() => {
       this.timer = null;
-      this.evaluate();
+      this.evaluate(win);
     }, DEBOUNCE_MS);
   }
 
-  private evaluate(): void {
-    if (!this.active || !this.plugin.settings.selectionPopover || Platform.isMobile) {
+  private evaluate(win: Window): void {
+    if (!this.listenerChild || !this.plugin.settings.selectionPopover || Platform.isMobile) {
       this.hide();
       return;
     }
 
-    // Do not overlap an open Obsidian context menu or active Fog of War recall
-    if (document.querySelector(".menu") || this.plugin.isFogActive()) {
+    const doc = win.document;
+    if (doc.querySelector(".menu") || this.plugin.isFogActive()) {
       this.hide();
       return;
     }
 
     const view = this.plugin.app.workspace.getActiveViewOfType(MarkdownView);
-    if (!view || !view.file) {
+    if (!view || !view.file || view.containerEl.win !== win) {
       this.hide();
       return;
     }
 
     const mode = view.getMode();
-    const domSel = window.getSelection();
+    const domSel = win.getSelection();
     if (!domSel || domSel.rangeCount === 0 || domSel.isCollapsed) {
       this.hide();
       return;
@@ -219,13 +218,13 @@ export class SelectionPopover {
       return;
     }
 
-    this.show(rect, selectedText);
+    this.show(win, rect, selectedText);
   }
 
-  private show(rect: DOMRect, selectedText: string): void {
+  private show(win: Window, rect: DOMRect, selectedText: string): void {
     this.hide();
 
-    const pill = document.body.createEl("button", { cls: "mr-selection-pill" });
+    const pill = win.document.body.createEl("button", { cls: "mr-selection-pill" });
     pill.setAttr("type", "button");
     pill.setAttr("aria-label", "Add marginalia note from selection");
 
@@ -240,9 +239,9 @@ export class SelectionPopover {
     const gap = 6;
     const pad = 8;
 
-    const x = Math.min(Math.max(pad, rect.right - w / 2), Math.max(pad, window.innerWidth - w - pad));
+    const x = Math.min(Math.max(pad, rect.right - w / 2), Math.max(pad, win.innerWidth - w - pad));
     let y = rect.bottom + gap;
-    if (y + h > window.innerHeight - pad) {
+    if (y + h > win.innerHeight - pad) {
       y = Math.max(pad, rect.top - h - gap);
     }
 

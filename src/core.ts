@@ -1310,6 +1310,70 @@ export function computeMinimalLineReplacement(
   return { fromLine: 0, fromCh: 0, toLine: endA + 1, toCh: 0, text: "" };
 }
 
+/**
+ * Pure transformation for atomic `vault.process` marginalia insertion (no Sync/iCloud TOCTOU race).
+ */
+export function insertMarginIntoMarkdown(
+  raw: string,
+  calloutMarkdown: string,
+  sourceSnippet?: string
+): { text: string; outcome: "anchored" | "fallback" | "appended" } {
+  if (sourceSnippet) {
+    const anchorLine = findInsertLineAfterSnippet(raw, sourceSnippet);
+    if (anchorLine !== null) {
+      const lines = raw.split(/\r?\n/);
+      const insertItems = ["", ...calloutMarkdown.split("\n")];
+      if (anchorLine + 1 < lines.length && lines[anchorLine + 1].trim() !== "") {
+        insertItems.push("");
+      }
+      lines.splice(anchorLine + 1, 0, ...insertItems);
+      return { text: lines.join("\n"), outcome: "anchored" };
+    }
+    const base = raw.trim().length === 0 ? "" : `${raw.replace(/\r?\n+$/, "")}\n\n`;
+    return { text: `${base}${calloutMarkdown}\n`, outcome: "fallback" };
+  }
+  if (raw.trim().length === 0) {
+    return { text: `${calloutMarkdown}\n`, outcome: "appended" };
+  }
+  return { text: `${raw.replace(/\r?\n+$/, "")}\n\n${calloutMarkdown}\n`, outcome: "appended" };
+}
+
+/** Scans lines lazily (e.g. CM6 `doc.iterLines()`) and returns true on the first non-fenced `[!margin]` callout. */
+export function iterLinesHasMarginCallout(lines: Iterable<string>): boolean {
+  let inFence: string | null = null;
+  for (const line of lines) {
+    const fenceMatch = line.match(FENCE_RE);
+    if (fenceMatch) {
+      const marker = fenceMatch[1][0];
+      if (!inFence) inFence = marker;
+      else if (inFence === marker) inFence = null;
+      continue;
+    }
+    if (!inFence && MARGIN_HEADER_RE.test(line)) return true;
+  }
+  return false;
+}
+
+/** Updates or removes `quizProgress` keys prefixed with `${oldPath}::` when a note is renamed or deleted. */
+export function migrateQuizProgressPath(
+  progress: Record<string, QuizRecallState>,
+  oldPath: string,
+  newPath: string | null
+): boolean {
+  const prefix = `${oldPath}::`;
+  let changed = false;
+  for (const key of Object.keys(progress)) {
+    if (!key.startsWith(prefix)) continue;
+    const state = progress[key];
+    delete progress[key];
+    if (newPath !== null) {
+      progress[`${newPath}::${key.slice(prefix.length)}`] = state;
+    }
+    changed = true;
+  }
+  return changed;
+}
+
 export interface DigestEntry {
   key: string;
   section: string;

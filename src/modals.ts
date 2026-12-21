@@ -1274,7 +1274,6 @@ export class ReviewDigestModal extends Modal {
   private quizRevealed = false;
   private recallStates: Record<string, QuizRecallState>;
   private onRateQuiz?: (entry: DigestEntry, outcome: "clear" | "foggy") => QuizRecallState | void;
-  private keydownHandler: ((ev: KeyboardEvent) => void) | null = null;
 
   constructor(
     app: App,
@@ -1310,40 +1309,54 @@ export class ReviewDigestModal extends Modal {
     this.advanceQuiz(entry.key);
   }
 
+  private canHandleQuizShortcut(allowButton = false): boolean {
+    if (this.activeTab !== "quiz" || !this.currentQuiz) return false;
+    const active = document.activeElement as HTMLElement | null;
+    if (!active) return true;
+    if (
+      active.tagName === "INPUT" ||
+      active.tagName === "TEXTAREA" ||
+      active.tagName === "SELECT" ||
+      active.isContentEditable
+    ) {
+      return false;
+    }
+    if (!allowButton && active.tagName === "BUTTON" && !active.classList.contains("mr-quiz-reveal-btn")) {
+      return false;
+    }
+    return true;
+  }
+
   onOpen(): void {
     this.modalEl.addClass("mr-modal-shell");
     this.currentQuiz = pickPopQuizItem(this.entries, undefined, Math.random, this.recallStates);
-    this.keydownHandler = (ev: KeyboardEvent) => {
-      if (this.activeTab !== "quiz" || !this.currentQuiz) return;
-      if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      const active = document.activeElement as HTMLElement | null;
-      if (
-        active &&
-        (active.tagName === "INPUT" ||
-          active.tagName === "TEXTAREA" ||
-          active.tagName === "SELECT" ||
-          active.isContentEditable)
-      ) {
-        return;
-      }
-      if (!this.quizRevealed && (ev.key === " " || ev.key === "Enter")) {
-        if (active && active.tagName === "BUTTON" && !active.classList.contains("mr-quiz-reveal-btn")) {
-          return;
-        }
-        ev.preventDefault();
-        this.revealQuizCard();
-      } else if (this.quizRevealed && ev.key === "1") {
-        ev.preventDefault();
-        this.rateAndAdvance(this.currentQuiz, "foggy");
-      } else if (this.quizRevealed && ev.key === "2") {
-        ev.preventDefault();
-        this.rateAndAdvance(this.currentQuiz, "clear");
-      } else if (this.quizRevealed && (ev.key === "ArrowRight" || ev.key.toLowerCase() === "n")) {
-        ev.preventDefault();
-        this.advanceQuiz(this.currentQuiz.key);
-      }
+
+    const onRevealKey = () => {
+      if (this.quizRevealed || !this.canHandleQuizShortcut(false)) return;
+      this.revealQuizCard();
+      return false;
     };
-    document.addEventListener("keydown", this.keydownHandler);
+    this.scope.register([], " ", onRevealKey);
+    this.scope.register([], "Enter", onRevealKey);
+    this.scope.register([], "1", () => {
+      if (!this.quizRevealed || !this.currentQuiz || !this.canHandleQuizShortcut(true)) return;
+      this.rateAndAdvance(this.currentQuiz, "foggy");
+      return false;
+    });
+    this.scope.register([], "2", () => {
+      if (!this.quizRevealed || !this.currentQuiz || !this.canHandleQuizShortcut(true)) return;
+      this.rateAndAdvance(this.currentQuiz, "clear");
+      return false;
+    });
+    const onNextKey = () => {
+      if (!this.quizRevealed || !this.currentQuiz || !this.canHandleQuizShortcut(true)) return;
+      this.advanceQuiz(this.currentQuiz.key);
+      return false;
+    };
+    this.scope.register([], "ArrowRight", onNextKey);
+    this.scope.register([], "n", onNextKey);
+    this.scope.register([], "N", onNextKey);
+
     this.render();
   }
 
@@ -1652,10 +1665,6 @@ export class ReviewDigestModal extends Modal {
   }
 
   onClose(): void {
-    if (this.keydownHandler) {
-      document.removeEventListener("keydown", this.keydownHandler);
-      this.keydownHandler = null;
-    }
     this.contentEl.empty();
   }
 }

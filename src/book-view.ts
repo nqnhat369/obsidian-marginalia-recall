@@ -1,4 +1,4 @@
-import { ItemView, Platform, setIcon, WorkspaceLeaf } from "obsidian";
+import { debounce, ItemView, Platform, setIcon, WorkspaceLeaf } from "obsidian";
 import type MarginaliaRecallPlugin from "./main";
 import {
   computeBookProgress,
@@ -50,6 +50,9 @@ export class BookLibraryView extends ItemView {
   private expandedChapters = new Set<string>();
   private pendingSource: PendingMarginSource | null = null;
   private lastSavedKey: string | null = null;
+  private lastSavedTimer: number | null = null;
+  private focusTimer: number | null = null;
+  private cancelSearchDebounce: (() => void) | null = null;
   private renderSeq = 0;
   private readonly uid = Math.random().toString(36).slice(2, 7);
 
@@ -76,6 +79,21 @@ export class BookLibraryView extends ItemView {
 
   async onOpen(): Promise<void> {
     await this.render();
+  }
+
+  async onClose(): Promise<void> {
+    if (this.lastSavedTimer !== null) {
+      window.clearTimeout(this.lastSavedTimer);
+      this.lastSavedTimer = null;
+    }
+    if (this.focusTimer !== null) {
+      window.clearTimeout(this.focusTimer);
+      this.focusTimer = null;
+    }
+    this.cancelSearchDebounce?.();
+    this.cancelSearchDebounce = null;
+    this.pendingSource = null;
+    this.plugin.clearActivePassage();
   }
 
   async setTab(
@@ -699,7 +717,9 @@ export class BookLibraryView extends ItemView {
       const savedLabel = titleInput.value.trim() || defaultTitle;
       const savedKey = `${file.path}::${nextIndex}`;
       this.lastSavedKey = savedKey;
-      window.setTimeout(() => {
+      if (this.lastSavedTimer !== null) window.clearTimeout(this.lastSavedTimer);
+      this.lastSavedTimer = window.setTimeout(() => {
+        this.lastSavedTimer = null;
         if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
       }, 1200);
       this.plugin.clearDraft(file.path);
@@ -756,7 +776,11 @@ export class BookLibraryView extends ItemView {
 
     if (this.focusPending) {
       this.focusPending = false;
-      window.setTimeout(() => curInput.focus(), 30);
+      if (this.focusTimer !== null) window.clearTimeout(this.focusTimer);
+      this.focusTimer = window.setTimeout(() => {
+        this.focusTimer = null;
+        if (curInput.isConnected) curInput.focus();
+      }, 30);
     }
 
     // Saved Margins Timeline (below composer so input stays immediately focused)
@@ -865,6 +889,9 @@ export class BookLibraryView extends ItemView {
     searchInput.value = this.searchQuery;
 
     const resultsContainer = container.createDiv({ cls: "mr-library-results" });
+    const PAGE_SIZE = 50;
+    let bookLimit = PAGE_SIZE;
+    let standaloneLimit = PAGE_SIZE;
 
     const renderFiltered = () => {
       resultsContainer.empty();
@@ -873,7 +900,7 @@ export class BookLibraryView extends ItemView {
       if (filtered.books.length === 0 && filtered.standalone.length === 0) {
         resultsContainer.createDiv({
           cls: "mr-editorial-sub",
-          text: `No notes matching "${this.searchQuery}".`
+          text: `No notes matching "${normalizeNfc(this.searchQuery)}".`
         });
         return;
       }
@@ -883,8 +910,19 @@ export class BookLibraryView extends ItemView {
           cls: "mr-section-title",
           text: `Bookshelf (${filtered.books.length})`
         });
-        for (const book of filtered.books) {
+        for (const book of filtered.books.slice(0, bookLimit)) {
           this.renderBookCard(resultsContainer, book);
+        }
+        if (filtered.books.length > bookLimit) {
+          const moreBooks = resultsContainer.createEl("button", {
+            cls: "mr-btn mr-btn-ghost mr-full-btn",
+            text: `Show more books (${filtered.books.length - bookLimit} remaining)`
+          });
+          moreBooks.setAttr("type", "button");
+          moreBooks.addEventListener("click", () => {
+            bookLimit += PAGE_SIZE;
+            renderFiltered();
+          });
         }
       }
 
@@ -893,15 +931,34 @@ export class BookLibraryView extends ItemView {
           cls: "mr-section-title",
           text: `Standalone / web / video (${filtered.standalone.length})`
         });
-        for (const note of filtered.standalone) {
+        for (const note of filtered.standalone.slice(0, standaloneLimit)) {
           this.renderNoteRow(resultsContainer, note);
+        }
+        if (filtered.standalone.length > standaloneLimit) {
+          const moreNotes = resultsContainer.createEl("button", {
+            cls: "mr-btn mr-btn-ghost mr-full-btn",
+            text: `Show more notes (${filtered.standalone.length - standaloneLimit} remaining)`
+          });
+          moreNotes.setAttr("type", "button");
+          moreNotes.addEventListener("click", () => {
+            standaloneLimit += PAGE_SIZE;
+            renderFiltered();
+          });
         }
       }
     };
 
+    this.cancelSearchDebounce?.();
+    const debouncedFilter = debounce(() => {
+      bookLimit = PAGE_SIZE;
+      standaloneLimit = PAGE_SIZE;
+      renderFiltered();
+    }, 180, true);
+    this.cancelSearchDebounce = () => debouncedFilter.cancel();
+
     searchInput.addEventListener("input", () => {
       this.searchQuery = searchInput.value;
-      renderFiltered();
+      debouncedFilter();
     });
 
     renderFiltered();
