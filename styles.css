@@ -9,7 +9,7 @@
 /* 1. Design Tokens — Light (Refero Claude) & Dark (Warm Charcoal) */
 body.mr-plugin {
   --mr-font-sans: "Anthropic Sans", var(--font-interface, "Inter", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
-  --mr-font-serif: "Anthropic Serif", "Source Serif 4", Charter, Georgia, Cambria, "Times New Roman", serif;
+  --mr-font-serif: "Anthropic Serif", "Source Serif 4", Cambria, "Times New Roman", "Noto Serif", Georgia, serif;
 
   --mr-canvas: #f8f8f6;
   --mr-card: #ffffff;
