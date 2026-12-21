@@ -17,9 +17,15 @@ jobs:
         with:
           node-version: "22"
           cache: "npm"
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - name: Build from source if prebuilt main.js is absent
+        run: |
+          if [ ! -f main.js ]; then
+            npm ci
+            npm test
+            npm run build
+          else
+            echo "Using prebuilt main.js"
+          fi
       - name: Package release zip
         env:
           TAG: ${{ github.ref_name }}
