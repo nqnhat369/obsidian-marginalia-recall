@@ -27,14 +27,21 @@ import {
 } from "./core";
 
 export function attachAutoGrow(ta: HTMLTextAreaElement, maxPx = 260): void {
-  const resize = () => {
+  let rafId = 0;
+  const measure = () => {
+    rafId = 0;
+    if (!ta.isConnected) return;
     ta.style.height = "auto";
     ta.style.height = `${Math.min(Math.max(ta.scrollHeight, 44), maxPx)}px`;
     ta.style.overflowY = ta.scrollHeight > maxPx ? "auto" : "hidden";
   };
+  const schedule = () => {
+    if (!rafId) rafId = window.requestAnimationFrame(measure);
+  };
   ta.addClass("mr-autogrow");
-  ta.addEventListener("input", resize);
-  window.setTimeout(resize, 0);
+  ta.addEventListener("input", schedule);
+  ta.addEventListener("compositionend", schedule);
+  window.setTimeout(schedule, 0);
 }
 
 export function shortcutModLabel(): string {
@@ -455,8 +462,9 @@ export interface CaptureModalOptions {
   strictKaplan?: boolean;
   sourceParagraph?: string;
   sourceFromSelection?: boolean;
+  existingTitles?: string[];
   initialBlock?: MarginBlock;
-  onSubmitPayload?: (payload: FormatMarginInput) => void;
+  onSubmitPayload?: (payload: FormatMarginInput) => void | boolean | Promise<void | boolean>;
   initialDraft?: MarginComposerDraft;
   onDraftChange?: (draft: MarginComposerDraft | null) => void;
   onClose?: () => void;
@@ -465,7 +473,7 @@ export interface CaptureModalOptions {
 // ─── Strategy 2: Editorial Marginalia Capture Modal ───
 export class AddMarginaliaModal extends Modal {
   private priorBlocks: MarginBlock[];
-  private onSubmit: (calloutMarkdown: string) => void;
+  private onSubmit: (calloutMarkdown: string) => void | boolean | Promise<void | boolean>;
   private options: CaptureModalOptions;
   private savedDraftOnClose = false;
   private wasSubmitted = false;
@@ -473,7 +481,7 @@ export class AddMarginaliaModal extends Modal {
   constructor(
     app: App,
     priorBlocks: MarginBlock[],
-    onSubmit: (calloutMarkdown: string) => void,
+    onSubmit: (calloutMarkdown: string) => void | boolean | Promise<void | boolean>,
     options: CaptureModalOptions = {}
   ) {
     super(app);
@@ -508,7 +516,11 @@ export class AddMarginaliaModal extends Modal {
     const hasExistingRollup = Boolean(initial?.cumulative?.trim() || initialDraft?.cumulative.trim());
     const sourceParagraph = this.options.sourceParagraph ?? "";
     const rollupSources = getRollupSources(this.priorBlocks);
-    const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
+    const defaultTitle = defaultLocationLabel(
+      nextIndex,
+      sourceParagraph,
+      this.options.existingTitles ?? this.priorBlocks.map((b) => b.title)
+    );
     const rollupTitle = formatRollupLabel(rollupSources);
 
     const head = contentEl.createDiv({ cls: "mr-compact-head" });
@@ -544,6 +556,15 @@ export class AddMarginaliaModal extends Modal {
     errorBanner.setAttr("tabindex", "-1");
 
     const draftBarHost = body.createDiv();
+    if (!isEditing && sourceParagraph) {
+      const preview = body.createDiv({ cls: "mr-source-preview mr-source-preview-modal" });
+      preview.createSpan({ cls: "mr-kicker-text", text: "Insert after this passage" });
+      const previewText = preview.createDiv({
+        cls: "mr-source-preview-text",
+        text: normalizeNfc(sourceParagraph)
+      });
+      previewText.setAttr("title", normalizeNfc(sourceParagraph));
+    }
 
     let selectedSymbol: MarginSymbol | undefined = initial?.symbol ?? initialDraft?.symbol;
     const metaRow = body.createDiv({ cls: "mr-meta-row" });
@@ -886,7 +907,11 @@ export class AddMarginaliaModal extends Modal {
       errorBanner.focus();
     };
 
-    const submit = (forceOverride = false) => {
+    let submitting = false;
+    let saveBtn: HTMLButtonElement | null = null;
+    const defaultSaveLabel = isEditing ? "Update margin" : "Save margin";
+    const submit = async (forceOverride = false) => {
+      if (submitting || submitted) return;
       const err = validateMarginDraft({
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
@@ -905,10 +930,11 @@ export class AddMarginaliaModal extends Modal {
         return;
       }
 
-      submitted = true;
-      this.wasSubmitted = true;
-      this.savedDraftOnClose = false;
-      this.options.onDraftChange?.(null);
+      submitting = true;
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.setText("Saving...");
+      }
 
       const payload: FormatMarginInput = {
         index: nextIndex,
@@ -922,17 +948,41 @@ export class AddMarginaliaModal extends Modal {
         question: qInput.value,
         ankiId: initial?.ankiId
       };
-      this.options.onSubmitPayload?.(payload);
-      this.onSubmit(formatMarginCallout(payload));
-      this.close();
+      try {
+        const res = this.options.onSubmitPayload
+          ? await this.options.onSubmitPayload(payload)
+          : await this.onSubmit(formatMarginCallout(payload));
+        if (res === false) {
+          submitting = false;
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.setText(defaultSaveLabel);
+          }
+          return;
+        }
+        submitted = true;
+        this.wasSubmitted = true;
+        this.savedDraftOnClose = false;
+        this.options.onDraftChange?.(null);
+        this.close();
+      } catch {
+        submitting = false;
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.setText(defaultSaveLabel);
+        }
+        new Notice("Could not save the margin note. Your draft is still open — try again.");
+      }
     };
-    submitFn = submit;
+    submitFn = (force) => {
+      void submit(force);
+    };
 
     const bindShortcut = (el: HTMLElement) => {
       el.addEventListener("keydown", (ev: KeyboardEvent) => {
         if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
           ev.preventDefault();
-          submit(ev.shiftKey);
+          void submit(ev.shiftKey);
         }
       });
     };
@@ -955,12 +1005,14 @@ export class AddMarginaliaModal extends Modal {
     cancelBtn.setAttr("type", "button");
     cancelBtn.addEventListener("click", () => this.close());
 
-    const saveBtn = actions.createEl("button", {
+    saveBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: isEditing ? "Update margin" : "Save margin"
+      text: defaultSaveLabel
     });
     saveBtn.setAttr("type", "button");
-    saveBtn.addEventListener("click", () => submit(false));
+    saveBtn.addEventListener("click", () => {
+      void submit(false);
+    });
 
     window.setTimeout(() => curInput.focus(), 30);
   }
@@ -979,14 +1031,15 @@ export class CondenseLevelModal extends Modal {
   private heading: string;
   private items: Array<{ label: string; text: string }>;
   private initialSummary: string;
-  private onSave: (summary: string) => void;
+  private onSave: (summary: string) => void | boolean | Promise<void | boolean>;
+  private submitting = false;
 
   constructor(
     app: App,
     heading: string,
     items: Array<{ label: string; text: string }>,
     initialSummary: string,
-    onSave: (summary: string) => void
+    onSave: (summary: string) => void | boolean | Promise<void | boolean>
   ) {
     super(app);
     this.heading = heading;
@@ -1000,6 +1053,7 @@ export class CondenseLevelModal extends Modal {
     modalEl.addClass("mr-modal-shell");
     contentEl.empty();
     contentEl.addClass("mr-modal");
+    this.submitting = false;
 
     createModalHeader(
       contentEl,
@@ -1052,21 +1106,46 @@ export class CondenseLevelModal extends Modal {
       if (w > 0) errorBanner.addClass("mr-hidden");
     });
 
-    const submit = () => {
-      if (!ta.value.trim()) {
+    let saveBtn: HTMLButtonElement | null = null;
+    const submit = async () => {
+      if (this.submitting) return;
+      const trimmed = ta.value.trim();
+      if (!trimmed) {
         errorBanner.setText("Please write a summary sentence before saving.");
         errorBanner.removeClass("mr-hidden");
         errorBanner.focus();
         return;
       }
-      this.onSave(ta.value.trim());
-      this.close();
+      this.submitting = true;
+      if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.setText("Saving...");
+      }
+      try {
+        const res = await this.onSave(trimmed);
+        if (res === false) {
+          this.submitting = false;
+          if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.setText("Save summary");
+          }
+          return;
+        }
+        this.close();
+      } catch {
+        this.submitting = false;
+        if (saveBtn) {
+          saveBtn.disabled = false;
+          saveBtn.setText("Save summary");
+        }
+        new Notice("Could not save the summary. Your text is still here — try again.");
+      }
     };
 
     ta.addEventListener("keydown", (ev: KeyboardEvent) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
         ev.preventDefault();
-        submit();
+        void submit();
       }
     });
 
@@ -1079,9 +1158,11 @@ export class CondenseLevelModal extends Modal {
     cancelBtn.setAttr("type", "button");
     cancelBtn.addEventListener("click", () => this.close());
 
-    const saveBtn = actions.createEl("button", { cls: "mr-btn mr-btn-primary", text: "Save summary" });
+    saveBtn = actions.createEl("button", { cls: "mr-btn mr-btn-primary", text: "Save summary" });
     saveBtn.setAttr("type", "button");
-    saveBtn.addEventListener("click", submit);
+    saveBtn.addEventListener("click", () => {
+      void submit();
+    });
 
     window.setTimeout(() => ta.focus(), 30);
   }
@@ -1102,15 +1183,16 @@ export class ChapterGateModal extends Modal {
   private bookTitle: string;
   private targetChapter: number;
   private priorChapters: ChapterGroup[];
-  private onUnlock: () => void;
+  private onUnlock: () => void | boolean | Promise<void | boolean>;
   private options: ChapterGateOptions;
+  private submitting = false;
 
   constructor(
     app: App,
     bookTitle: string,
     targetChapter: number,
     priorChapters: ChapterGroup[],
-    onUnlock: () => void,
+    onUnlock: () => void | boolean | Promise<void | boolean>,
     options: ChapterGateOptions = {}
   ) {
     super(app);
@@ -1126,6 +1208,7 @@ export class ChapterGateModal extends Modal {
     modalEl.addClass("mr-modal-shell", "is-gate-modal");
     contentEl.empty();
     contentEl.addClass("mr-modal");
+    this.submitting = false;
 
     createModalHeader(
       contentEl,
@@ -1230,9 +1313,10 @@ export class ChapterGateModal extends Modal {
     });
     revealBtn.setAttr("type", "button");
 
+    const unlockLabel = `Unlock Chapter ${this.targetChapter}`;
     const unlockBtn = actions.createEl("button", {
       cls: "mr-btn mr-btn-primary",
-      text: `Unlock Chapter ${this.targetChapter}`
+      text: unlockLabel
     });
     unlockBtn.setAttr("type", "button");
 
@@ -1242,14 +1326,32 @@ export class ChapterGateModal extends Modal {
     });
 
     unlockBtn.addEventListener("click", () => {
+      if (this.submitting) return;
       if (!ta.value.trim() && verifySection.hasClass("mr-hidden")) {
         verifySection.removeClass("mr-hidden");
         statusHint.removeClass("mr-hidden");
         revealBtn.disabled = true;
         return;
       }
-      this.onUnlock();
-      this.close();
+      this.submitting = true;
+      unlockBtn.disabled = true;
+      unlockBtn.setText("Unlocking...");
+      void Promise.resolve(this.onUnlock())
+        .then((res) => {
+          if (res === false) {
+            this.submitting = false;
+            unlockBtn.disabled = false;
+            unlockBtn.setText(unlockLabel);
+            return;
+          }
+          this.close();
+        })
+        .catch(() => {
+          this.submitting = false;
+          unlockBtn.disabled = false;
+          unlockBtn.setText(unlockLabel);
+          new Notice("Could not unlock the chapter. Your recall notes are still open — try again.");
+        });
     });
 
     window.setTimeout(() => ta.focus(), 30);
@@ -1348,7 +1450,7 @@ export class ReviewDigestModal extends Modal {
       return false;
     });
     const onNextKey = () => {
-      if (!this.quizRevealed || !this.currentQuiz || !this.canHandleQuizShortcut(true)) return;
+      if (!this.currentQuiz || !this.canHandleQuizShortcut(true)) return;
       this.advanceQuiz(this.currentQuiz.key);
       return false;
     };
@@ -1574,6 +1676,15 @@ export class ReviewDigestModal extends Modal {
       this.onJump(item.notePath, item.block.startLine);
     });
 
+    const skipBtn = actions.createEl("button", {
+      cls: "mr-btn mr-btn-ghost mr-quiz-skip-btn"
+    });
+    skipBtn.createSpan({ text: "Skip" });
+    createKbd(skipBtn, "→");
+    skipBtn.setAttr("type", "button");
+    skipBtn.setAttr("title", "Skip this question without rating it");
+    skipBtn.addEventListener("click", () => this.advanceQuiz(item.key));
+
     if (!this.quizRevealed) {
       const revealBtn = actions.createEl("button", {
         cls: "mr-btn mr-btn-primary mr-quiz-reveal-btn"
@@ -1588,19 +1699,15 @@ export class ReviewDigestModal extends Modal {
       foggyBtn.createSpan({ text: "Still foggy" });
       createKbd(foggyBtn, "1");
       foggyBtn.setAttr("type", "button");
+      foggyBtn.setAttr("title", "Record foggy recall and move to the next question");
       foggyBtn.addEventListener("click", () => this.rateAndAdvance(item, "foggy"));
 
       const clearBtn = ratingGroup.createEl("button", { cls: "mr-btn mr-btn-clear" });
       clearBtn.createSpan({ text: "Clear recall" });
       createKbd(clearBtn, "2");
       clearBtn.setAttr("type", "button");
+      clearBtn.setAttr("title", "Record clear recall and move to the next question");
       clearBtn.addEventListener("click", () => this.rateAndAdvance(item, "clear"));
-
-      const nextBtn = actions.createEl("button", { cls: "mr-btn mr-btn-secondary" });
-      nextBtn.createSpan({ text: "Next" });
-      createKbd(nextBtn, "→");
-      nextBtn.setAttr("type", "button");
-      nextBtn.addEventListener("click", () => this.advanceQuiz(item.key));
     }
   }
 

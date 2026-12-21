@@ -2270,7 +2270,1995 @@ body.mr-plugin.theme-dark {
   margin-bottom: 0;
 }
 
-/* 12. Narrow Sidebar, Long Vietnamese Wrapping & Icon-Only Mini Button Safeguards */
+/* ==========================================================================
+   Uploaded v4.0.4 Visual Priority Bridge — Flat Editorial Primitives
+   ========================================================================== */
+.mr-sidebar .mr-segmented,
+.mr-modal .mr-segmented {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mr-sidebar button.mr-seg-btn,
+.mr-modal button.mr-seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  height: auto;
+  margin-bottom: -1px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.mr-sidebar button.mr-seg-btn:hover,
+.mr-modal button.mr-seg-btn:hover,
+.mr-sidebar button.mr-seg-btn[aria-selected="true"],
+.mr-modal button.mr-seg-btn[aria-selected="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.mr-sidebar .mr-active-note-card {
+  display: flex;
+  flex-direction: column;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mr-modal .mr-digest-item {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Prevent double left bar when uploaded active-passage box-shadow hairline is active */
+body.mr-plugin .cm-line.mr-active-passage::before,
+body.mr-plugin .markdown-preview-view .mr-active-passage::before {
+  display: none;
+}
+
+/* Harmonize v4.4+ progressive composer & Fog focus with uploaded v4.0.4 tokens */
+body.mr-plugin .mr-more-toggle {
+  color: var(--mr-muted);
+}
+
+body.mr-plugin .mr-more-toggle:hover {
+  color: var(--mr-ink);
+  background: var(--mr-surface-hover);
+}
+
+body.mr-plugin .mr-rollup-sources {
+  border-color: var(--mr-rule);
+  background: var(--mr-surface);
+}
+
+body.mr-plugin .mr-fog-of-war .cm-line.mr-fog-focus {
+  outline: 1.5px solid var(--mr-clay);
+  outline-offset: 1px;
+  border-radius: 4px;
+}
+
+/* ==========================================================================
+   v4.0.2 — Refero Claude Refinement (built on the v4.0.0 baseline)
+   Bone (f8f8f6) canvas · Paper (ffffff) cards · Soft Stone (efeeeb) nested
+   Carbon Ink (121212) · Graphite (373734) · Ashen (7b7974) · Clay (d97757)
+   Anthropic Serif 400 headings · Anthropic Sans 400–580 utility
+   8px controls · 16px cards · 24px dialogs · flat paper, hairline borders
+   ========================================================================== */
+
+/* 1. Tokens — exact Refero Claude palette, flat paper & restrained shadows */
+body.mr-plugin {
+  --mr-font-sans: "Anthropic Sans", "Inter", "IBM Plex Sans", "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  --mr-font-serif: "Anthropic Serif", "Source Serif 4", Charter, Cambria,
+    "Palatino Linotype", "Times New Roman", Georgia, serif;
+
+  --mr-canvas: #f8f8f6;
+  --mr-card: #ffffff;
+  --mr-field: #ffffff;
+  --mr-field-soft: #efeeeb;
+  --mr-surface: #efeeeb;
+  --mr-surface-hover: rgba(18, 18, 18, 0.045);
+  --mr-ink: #121212;
+  --mr-ink-soft: #373734;
+  --mr-muted: #7b7974;
+  --mr-subtle: #9c9a92;
+  --mr-pebble: #9c9a92;
+  --mr-mist: #b7b7b5;
+  --mr-chalk: #e7e6e1;
+  --mr-clay: #d97757;
+  --mr-clay-strong: #b25a3a;
+  --mr-clay-soft: #f6ebe5;
+  --mr-clay-border: #e8c7b9;
+
+  --mr-bg: #ffffff;
+  --mr-paper: #ffffff;
+  --mr-border: #e7e6e1;
+  --mr-border-hover: #b7b7b5;
+  --mr-rule: #e7e6e1;
+  --mr-hairline: #e7e6e1;
+  --mr-ink-tint: rgba(18, 18, 18, 0.055);
+  --mr-ink-border: #b7b7b5;
+
+  --mr-cta-bg: #121212;
+  --mr-cta-hover: #2d2c29;
+  --mr-cta-fg: #f8f8f6;
+  --mr-cta-kbd-bg: rgba(248, 248, 246, 0.14);
+  --mr-cta-kbd-border: rgba(248, 248, 246, 0.28);
+
+  --mr-accent: #121212;
+  --mr-accent-hover: #2d2c29;
+  --mr-accent-fg: #f8f8f6;
+  --mr-accent-text: #121212;
+  --mr-accent-tint: rgba(18, 18, 18, 0.055);
+  --mr-accent-border: #b7b7b5;
+
+  --mr-warn: #8a5a1c;
+  --mr-warn-tint: #f6efe3;
+  --mr-warn-border: #e0cfb4;
+  --mr-success: #356b52;
+  --mr-success-tint: #edf3ef;
+  --mr-success-border: #c5dbc9;
+  --mr-danger: #a3402f;
+  --mr-danger-tint: #f9ece8;
+  --mr-danger-border: #e8c5bb;
+
+  --mr-radius-sm: 8px;
+  --mr-radius-md: 8px;
+  --mr-radius-lg: 16px;
+  --mr-radius-3xl: 24px;
+  --mr-radius-pill: 999px;
+
+  --mr-duration: 180ms;
+  --mr-ease: cubic-bezier(0.2, 0, 0, 1);
+  --mr-shadow-sm: 0 1px 2px rgba(18, 18, 18, 0.025);
+  --mr-shadow-card: 0 4px 20px rgba(0, 0, 0, 0.04);
+  --mr-shadow-md: 0 4px 24px rgba(0, 0, 0, 0.08);
+  --mr-shadow-hud: 0 4px 20px rgba(0, 0, 0, 0.06);
+
+  --mr-text-caption: 11px;
+  --mr-text-body: 14px;
+  --mr-text-heading-sm: 24px;
+  --mr-text-heading: 30px;
+}
+
+body.mr-plugin.theme-dark {
+  --mr-canvas: #1b1a18;
+  --mr-card: #242320;
+  --mr-field: #242320;
+  --mr-field-soft: #1f1e1c;
+  --mr-surface: #1f1e1c;
+  --mr-surface-hover: rgba(248, 246, 242, 0.07);
+  --mr-ink: #f2efe8;
+  --mr-ink-soft: #c9c5bb;
+  --mr-muted: #98948a;
+  --mr-subtle: #7f7b74;
+  --mr-pebble: #7f7b74;
+  --mr-mist: #57534c;
+  --mr-chalk: #35332f;
+  --mr-clay: #e08c6e;
+  --mr-clay-strong: #eda184;
+  --mr-clay-soft: rgba(224, 140, 110, 0.14);
+  --mr-clay-border: rgba(224, 140, 110, 0.36);
+
+  --mr-bg: #242320;
+  --mr-paper: #242320;
+  --mr-border: #3a3834;
+  --mr-border-hover: #57534c;
+  --mr-rule: #35332f;
+  --mr-hairline: #35332f;
+  --mr-ink-tint: rgba(248, 246, 242, 0.08);
+  --mr-ink-border: #55524b;
+
+  --mr-cta-bg: #f2efe8;
+  --mr-cta-hover: #ffffff;
+  --mr-cta-fg: #1c1b19;
+  --mr-cta-kbd-bg: rgba(28, 27, 25, 0.08);
+  --mr-cta-kbd-border: rgba(28, 27, 25, 0.22);
+
+  --mr-accent: #f2efe8;
+  --mr-accent-hover: #ffffff;
+  --mr-accent-fg: #1c1b19;
+  --mr-accent-text: #f2efe8;
+  --mr-accent-tint: rgba(248, 246, 242, 0.08);
+  --mr-accent-border: #55524b;
+
+  --mr-warn: #e2b777;
+  --mr-warn-tint: rgba(226, 183, 119, 0.12);
+  --mr-warn-border: rgba(226, 183, 119, 0.34);
+  --mr-success: #8fc7a8;
+  --mr-success-tint: rgba(143, 199, 168, 0.12);
+  --mr-success-border: rgba(143, 199, 168, 0.34);
+  --mr-danger: #f0907b;
+  --mr-danger-tint: rgba(240, 144, 123, 0.12);
+  --mr-danger-border: rgba(240, 144, 123, 0.36);
+
+  --mr-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --mr-shadow-card: 0 4px 20px rgba(0, 0, 0, 0.35);
+  --mr-shadow-md: 0 4px 24px rgba(0, 0, 0, 0.45);
+  --mr-shadow-hud: 0 4px 20px rgba(0, 0, 0, 0.4);
+}
+
+/* Scope warm text tokens to plugin surfaces only */
+.mr-sidebar,
+.modal.mr-modal-shell,
+.mr-fog-hud,
+.mr-settings-tab,
+.callout[data-callout="margin"] {
+  --text-normal: var(--mr-ink);
+  --text-muted: var(--mr-muted);
+  --text-faint: color-mix(in srgb, var(--mr-subtle) 78%, transparent);
+  --text-accent: var(--mr-ink);
+  --text-on-accent: var(--mr-cta-fg);
+}
+
+/* 2. Editoral typography — Anthropic Serif 400, Anthropic Sans 400–580 */
+.mr-active-note-title,
+.mr-sidebar .mr-composer-head .mr-kicker-text,
+.mr-sidebar .mr-saved-head .mr-kicker-text,
+.mr-modal .mr-editorial-title,
+.mr-compact-title,
+.mr-empty-card strong,
+.mr-quiz-prompt,
+.mr-focus-timer,
+.mr-guide-head,
+.mr-settings-tab .setting-item-heading .setting-item-name,
+.mr-sidebar button.mr-book-title-btn {
+  font-family: var(--mr-font-serif);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.mr-active-note-title {
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--mr-ink);
+}
+
+.mr-sidebar .mr-composer-head .mr-kicker-text,
+.mr-sidebar .mr-saved-head .mr-kicker-text {
+  font-size: 19px;
+  line-height: 1.3;
+  color: var(--mr-ink);
+}
+
+.mr-modal .mr-editorial-title {
+  font-size: 26px;
+  line-height: 1.2;
+  color: var(--mr-ink);
+}
+
+.mr-compact-title {
+  font-size: 24px;
+  line-height: 1.2;
+  color: var(--mr-ink);
+}
+
+.mr-empty-card strong {
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--mr-ink);
+}
+
+.mr-quiz-prompt {
+  max-width: 52ch;
+  font-size: 26px;
+  line-height: 1.33;
+  color: var(--mr-ink);
+  text-wrap: pretty;
+}
+
+.mr-focus-timer {
+  font-size: 32px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-ink);
+}
+
+.mr-guide-head {
+  font-size: 19px;
+  line-height: 1.3;
+  margin-bottom: 10px;
+  color: var(--mr-ink);
+}
+
+.mr-settings-tab .setting-item-heading .setting-item-name {
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-book-title-btn {
+  gap: 8px;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--mr-ink);
+}
+
+/* Quiet labels — no shouty uppercase, no tracked captions */
+.mr-kicker-text,
+.mr-context-tag,
+.mr-gate-recall-box .mr-field-label,
+.mr-gate-saved-box .mr-field-label,
+.mr-timeline-tag,
+.mr-section-title,
+.mr-guide-head {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.mr-sidebar .mr-timeline-tag,
+.mr-modal .mr-digest-item .mr-timeline-tag {
+  font-size: 0.88em;
+  font-weight: 580;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mr-ink);
+}
+
+.mr-context-tag {
+  font-size: 0.8em;
+  font-weight: 580;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mr-ink-soft);
+}
+
+.mr-modal .mr-gate-recall-box .mr-field-label,
+.mr-modal .mr-gate-saved-box .mr-field-label,
+.mr-gate-recall-box .mr-field-label,
+.mr-gate-saved-box .mr-field-label {
+  font-size: 0.82em;
+  font-weight: 580;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mr-ink-soft);
+}
+
+/* 3. Sidebar — parchment canvas, paper composer card, quiet rows */
+.workspace-leaf-content:has(.mr-sidebar) {
+  background-color: var(--mr-canvas);
+}
+
+.mr-sidebar {
+  padding: 14px 18px 28px;
+  gap: 12px;
+  background: var(--mr-canvas);
+  color: var(--mr-ink);
+}
+
+.mr-sidebar .mr-segmented,
+.mr-modal .mr-segmented {
+  gap: 24px;
+  border-bottom: 1px solid var(--mr-rule);
+}
+
+.mr-sidebar button.mr-seg-btn,
+.mr-modal button.mr-seg-btn {
+  min-height: 38px;
+  padding: 4px 2px 11px;
+  font-size: 0.94em;
+  font-weight: 550;
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar button.mr-seg-btn:hover,
+.mr-modal button.mr-seg-btn:hover {
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-seg-btn[aria-selected="true"],
+.mr-modal button.mr-seg-btn[aria-selected="true"] {
+  color: var(--mr-ink);
+  font-weight: 580;
+  border-bottom-color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-action-btn {
+  min-height: 32px;
+  border-radius: 8px;
+  font-weight: 550;
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar button.mr-action-btn:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-action-btn[aria-pressed="true"] {
+  background: var(--mr-ink-tint);
+  border-color: transparent;
+  color: var(--mr-ink);
+  font-weight: 580;
+}
+
+.mr-sidebar .mr-active-note-card {
+  gap: 8px;
+  padding: 6px 0 14px;
+  border-bottom: 1px solid var(--mr-rule);
+}
+
+.mr-sidebar .mr-active-note-top {
+  gap: 8px;
+}
+
+.mr-sidebar .mr-note-icon {
+  color: var(--mr-clay);
+}
+
+.mr-sidebar .mr-note-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mr-sidebar .mr-note-meta {
+  font-size: 0.78em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-muted);
+}
+
+/* Composer: Paper card on parchment, inset Soft Stone fields */
+.mr-sidebar .mr-composer-card {
+  gap: 12px;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: var(--mr-card);
+  box-shadow: none;
+  transition: border-color var(--mr-duration) var(--mr-ease),
+    box-shadow var(--mr-duration) var(--mr-ease);
+}
+
+.mr-sidebar .mr-composer-card:focus-within {
+  border-color: var(--mr-mist);
+  box-shadow: var(--mr-shadow-card);
+}
+
+.mr-sidebar .mr-composer-head {
+  gap: 10px;
+  min-height: 28px;
+}
+
+.mr-sidebar .mr-composer-head .mr-kicker-text::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mr-clay);
+  flex-shrink: 0;
+}
+
+.mr-sidebar button.mr-help-btn,
+.mr-modal button.mr-help-btn {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  color: var(--mr-muted);
+  font-size: 0.84em;
+  font-weight: 550;
+}
+
+.mr-sidebar button.mr-help-btn:hover,
+.mr-sidebar button.mr-help-btn[aria-expanded="true"],
+.mr-modal button.mr-help-btn:hover,
+.mr-modal button.mr-help-btn[aria-expanded="true"] {
+  border-color: transparent;
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-sidebar .mr-editorial-textarea.mr-flat-textarea,
+.mr-modal .mr-editorial-textarea,
+.mr-modal .mr-autogrow {
+  padding: 11px 13px;
+  border: 1px solid var(--mr-mist);
+  border-radius: 8px;
+  background: var(--mr-field-soft);
+  color: var(--mr-ink);
+  font-family: var(--mr-font-sans);
+  font-size: 0.9375em;
+  line-height: 1.5;
+}
+
+.mr-sidebar .mr-editorial-textarea.mr-flat-textarea.is-main-input {
+  min-height: 96px;
+  padding: 12px 13px;
+  font-size: 0.95em;
+}
+
+.mr-modal .mr-editorial-textarea,
+.mr-modal .mr-autogrow {
+  padding: 12px 14px;
+  background: var(--mr-field);
+}
+
+.mr-editorial-textarea.mr-flat-textarea:hover,
+.mr-modal .mr-editorial-textarea:hover,
+.mr-modal .mr-autogrow:hover {
+  border-color: var(--mr-pebble);
+}
+
+.mr-editorial-textarea.mr-flat-textarea:focus,
+.mr-sidebar .mr-editorial-textarea.mr-flat-textarea:focus,
+.mr-modal .mr-editorial-textarea:focus,
+.mr-modal .mr-autogrow:focus {
+  outline: none;
+  border-color: var(--mr-ink);
+  background: var(--mr-card);
+  box-shadow: 0 0 0 3px var(--mr-ink-tint);
+}
+
+.mr-editorial-textarea::placeholder,
+.mr-search-input::placeholder {
+  color: var(--mr-muted);
+  opacity: 0.78;
+}
+
+.mr-pad-label.is-primary-label,
+.mr-field-label.is-primary-label {
+  font-size: 0.88em;
+  font-weight: 580;
+  letter-spacing: 0;
+  color: var(--mr-ink);
+}
+
+.mr-pad-label.is-secondary-label,
+.mr-field-label.is-secondary-label {
+  font-size: 0.83em;
+  font-weight: 580;
+  letter-spacing: 0;
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar .mr-field-hint,
+.mr-modal .mr-field-hint {
+  font-size: 0.8em;
+  line-height: 1.5;
+  color: var(--mr-muted);
+}
+
+.mr-word-counter {
+  font-size: 0.75em;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-muted);
+  opacity: 0.9;
+}
+
+/* Source preview & pinned passage card */
+.mr-sidebar .mr-source-preview {
+  padding: 4px 0 4px 12px;
+  border-left: 2px solid var(--mr-clay-border);
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.83em;
+  line-height: 1.55;
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar .mr-passage-card {
+  gap: 8px;
+  padding: 14px 14px 12px 16px;
+  border: 1px solid var(--mr-rule);
+  border-left: 2px solid var(--mr-clay);
+  border-radius: 0 16px 16px 0;
+  background: var(--mr-card);
+}
+
+.mr-sidebar .mr-passage-card.is-unanchored {
+  border-color: var(--mr-warn-border);
+  border-left-color: var(--mr-warn);
+  background: var(--mr-warn-tint);
+}
+
+.mr-sidebar .mr-passage-head .mr-kicker-icon {
+  color: var(--mr-clay);
+}
+
+.mr-sidebar .mr-passage-head .mr-kicker-text {
+  font-size: 0.8em;
+  font-weight: 580;
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar .mr-passage-card.is-unanchored .mr-passage-head .mr-kicker-text {
+  color: var(--mr-warn);
+}
+
+.mr-sidebar .mr-passage-quote {
+  font-size: 0.92em;
+  line-height: 1.55;
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-passage-jump,
+.mr-modal button.mr-passage-jump {
+  color: var(--mr-ink);
+  font-size: 0.8em;
+  font-weight: 580;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Meta row: quiet symbol chips + unboxed location input */
+.mr-symbol-bar.is-segmented {
+  gap: 2px;
+}
+
+.mr-sidebar button.mr-symbol-chip,
+.mr-modal button.mr-symbol-chip,
+.mr-sidebar .mr-symbol-bar.is-segmented button.mr-symbol-chip {
+  min-height: 28px;
+  height: auto;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-muted);
+  font-size: 0.84em;
+  font-weight: 550;
+}
+
+.mr-sidebar button.mr-symbol-chip:hover,
+.mr-modal button.mr-symbol-chip:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-symbol-chip[aria-pressed="true"],
+.mr-modal button.mr-symbol-chip[aria-pressed="true"],
+.mr-symbol-bar.is-segmented button.mr-symbol-chip[aria-pressed="true"],
+.mr-modal .mr-symbol-bar.is-filter button.mr-symbol-chip[aria-pressed="true"] {
+  background: var(--mr-ink);
+  border-color: var(--mr-ink);
+  color: var(--mr-cta-fg);
+  font-weight: 580;
+  box-shadow: none;
+}
+
+.mr-sidebar button.mr-symbol-chip[aria-pressed="true"]:hover,
+.mr-modal button.mr-symbol-chip[aria-pressed="true"]:hover,
+.mr-symbol-bar.is-segmented button.mr-symbol-chip[aria-pressed="true"]:hover,
+.mr-modal .mr-symbol-bar.is-filter button.mr-symbol-chip[aria-pressed="true"]:hover {
+  background: var(--mr-ink);
+  border-color: var(--mr-ink);
+  color: var(--mr-cta-fg);
+}
+
+.mr-sidebar button.mr-symbol-chip[aria-pressed="true"] .mr-symbol-glyph,
+.mr-modal button.mr-symbol-chip[aria-pressed="true"] .mr-symbol-glyph,
+.mr-symbol-bar.is-segmented button.mr-symbol-chip[aria-pressed="true"] .mr-symbol-glyph {
+  color: var(--mr-cta-fg);
+}
+
+.mr-symbol-glyph {
+  font-weight: 580;
+  font-size: 1em;
+}
+
+.mr-modal .mr-symbol-bar.is-filter button.mr-symbol-chip {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+}
+
+.mr-input-pill.mr-loc-compact,
+.mr-input-pill.mr-loc-compact.is-sidebar-loc {
+  height: 30px;
+  padding: 0 6px;
+  border: none;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--mr-muted);
+  font-size: 0.84em;
+  font-weight: 550;
+}
+
+.mr-input-pill.mr-loc-compact:hover,
+.mr-input-pill.mr-loc-compact:focus {
+  border-bottom-color: var(--mr-border-hover);
+  background: transparent;
+  color: var(--mr-ink);
+}
+
+.mr-input-pill.mr-loc-compact:focus {
+  border-bottom-color: var(--mr-ink);
+  box-shadow: none;
+}
+
+/* Progressive "+ context" controls */
+.mr-sidebar button.mr-extra-pill,
+.mr-modal button.mr-extra-pill {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: var(--mr-card);
+  color: var(--mr-ink-soft);
+  font-size: 0.8em;
+  font-weight: 550;
+}
+
+.mr-sidebar button.mr-extra-pill:hover,
+.mr-modal button.mr-extra-pill:hover {
+  border-color: var(--mr-border-hover);
+  background: var(--mr-card);
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-extra-pill[aria-pressed="true"],
+.mr-modal button.mr-extra-pill[aria-pressed="true"] {
+  border-color: var(--mr-ink);
+  background: var(--mr-ink-tint);
+  color: var(--mr-ink);
+  font-weight: 580;
+}
+
+.mr-more-context {
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--mr-rule);
+}
+
+.mr-more-context-summary {
+  font-size: 0.84em;
+  font-weight: 580;
+  color: var(--mr-ink-soft);
+}
+
+.mr-more-context-summary:hover {
+  color: var(--mr-ink);
+}
+
+.mr-more-context[open] > .mr-more-context-summary {
+  color: var(--mr-ink);
+}
+
+.mr-more-context[open] > .mr-more-context-summary::before {
+  color: var(--mr-clay);
+}
+
+.mr-draft-bar {
+  padding: 8px 10px;
+  border: 1px solid var(--mr-clay-border);
+  border-radius: 8px;
+  background: var(--mr-clay-soft);
+  color: var(--mr-ink-soft);
+  font-size: 0.8em;
+  font-weight: 580;
+}
+
+.mr-sidebar button.mr-draft-discard,
+.mr-modal button.mr-draft-discard {
+  color: var(--mr-ink);
+  font-weight: 580;
+}
+
+.mr-sidebar button.mr-override-btn,
+.mr-modal button.mr-override-btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mr-danger-border);
+  background: transparent;
+  color: var(--mr-danger);
+  font-size: 0.82em;
+  font-weight: 580;
+}
+
+/* Saved margins timeline */
+.mr-sidebar .mr-saved-head {
+  padding: 10px 0 4px;
+}
+
+.mr-sidebar .mr-timeline {
+  gap: 4px;
+  padding-right: 0;
+}
+
+.mr-sidebar .mr-timeline::before {
+  left: 3.5px;
+  top: 18px;
+  bottom: 18px;
+  width: 1px;
+  background: var(--mr-rule);
+}
+
+.mr-sidebar .mr-timeline-card {
+  gap: 6px;
+  padding: 12px 12px 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  background: transparent;
+  transition: background-color var(--mr-duration) var(--mr-ease),
+    border-color var(--mr-duration) var(--mr-ease),
+    box-shadow var(--mr-duration) var(--mr-ease);
+}
+
+.mr-sidebar .mr-timeline-card:hover,
+.mr-sidebar .mr-timeline-card:focus-within {
+  background: var(--mr-card);
+  border-color: var(--mr-rule);
+  box-shadow: var(--mr-shadow-card);
+}
+
+.mr-sidebar .mr-timeline-card::before {
+  left: -13px;
+  top: 16px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid var(--mr-mist);
+  background: var(--mr-canvas);
+}
+
+.mr-sidebar .mr-timeline-card:hover::before,
+.mr-sidebar .mr-timeline-card:focus-within::before {
+  border-color: var(--mr-ink);
+  background: var(--mr-ink);
+}
+
+.mr-sidebar .mr-sym-badge {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 8px;
+  background: var(--mr-surface);
+  color: var(--mr-ink-soft);
+  font-size: 0.75em;
+  font-weight: 580;
+}
+
+.mr-sidebar .mr-timeline-cum {
+  font-size: 0.88em;
+  line-height: 1.55;
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar .mr-timeline-cur {
+  font-size: 0.94em;
+  line-height: 1.55;
+  color: var(--mr-ink);
+}
+
+.mr-sidebar .mr-timeline-ref,
+.mr-sidebar .mr-timeline-card .mr-digest-example {
+  font-size: 0.87em;
+  line-height: 1.54;
+  color: var(--mr-muted);
+}
+
+.mr-sidebar .mr-timeline-card .mr-digest-example {
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar .mr-timeline-q {
+  font-size: 0.87em;
+  line-height: 1.54;
+  color: var(--mr-ink-soft);
+}
+
+.mr-sidebar button.mr-mini-btn,
+.mr-modal button.mr-mini-btn {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--mr-muted);
+  font-size: 0.8em;
+  font-weight: 550;
+}
+
+.mr-sidebar button.mr-mini-btn:hover,
+.mr-modal button.mr-mini-btn:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-timeline-edit-btn:hover {
+  background: var(--mr-canvas);
+  border-color: var(--mr-rule);
+  color: var(--mr-ink);
+}
+
+/* Empty state */
+.mr-empty-card {
+  gap: 10px;
+  padding: 40px 24px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: transparent;
+}
+
+.theme-dark .mr-empty-card {
+  border-color: var(--mr-rule);
+}
+
+.mr-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 16px;
+  background: var(--mr-clay-soft);
+  color: var(--mr-clay-strong);
+}
+
+.mr-empty-icon svg {
+  width: 19px;
+  height: 19px;
+}
+
+.mr-empty-card .mr-editorial-sub {
+  max-width: 36ch;
+  margin-top: 0;
+  font-size: 0.89em;
+  line-height: 1.55;
+  color: var(--mr-muted);
+}
+
+/* 4. Library — search, paper book cards, flat hairline rows */
+.mr-search-input {
+  height: 40px;
+  padding: 0 12px 0 34px !important;
+  border: 1px solid var(--mr-mist);
+  border-radius: 8px;
+  background: var(--mr-card);
+  color: var(--mr-ink);
+  font-size: 0.9em;
+  box-shadow: none;
+}
+
+.mr-sidebar input.mr-search-input,
+.theme-dark .mr-sidebar input.mr-search-input {
+  border-color: var(--mr-mist);
+  background: var(--mr-card);
+  color: var(--mr-ink);
+}
+
+.mr-search-input:focus {
+  outline: none;
+  border-color: var(--mr-ink);
+  background: var(--mr-card);
+  box-shadow: 0 0 0 3px var(--mr-ink-tint);
+}
+
+.mr-sidebar input.mr-search-input:focus {
+  border-color: var(--mr-ink);
+  background: var(--mr-card);
+}
+
+.mr-search-icon {
+  left: 11px;
+  color: var(--mr-muted);
+}
+
+.mr-search-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mr-section-title {
+  margin: 16px 0 8px;
+  font-size: 0.79em;
+  font-weight: 580;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mr-muted);
+}
+
+.mr-search-wrap + .mr-library-results .mr-section-title:first-child {
+  margin-top: 8px;
+}
+
+.mr-book-card {
+  gap: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: var(--mr-card);
+  box-shadow: none;
+  transition: box-shadow var(--mr-duration) var(--mr-ease),
+    border-color var(--mr-duration) var(--mr-ease);
+}
+
+.mr-book-card:hover {
+  border-color: var(--mr-mist);
+  box-shadow: var(--mr-shadow-card);
+}
+
+.mr-sidebar button.mr-book-title-btn svg {
+  width: 16px;
+  height: 16px;
+  color: var(--mr-clay);
+}
+
+.mr-book-stats {
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  color: var(--mr-muted);
+}
+
+.mr-progress-track {
+  height: 4px;
+  border-radius: var(--mr-radius-pill);
+  background: var(--mr-rule);
+}
+
+.mr-progress-fill {
+  border-radius: var(--mr-radius-pill);
+  background: var(--mr-ink);
+}
+
+.mr-book-thesis {
+  padding: 4px 0 4px 12px;
+  border-left: 2px solid var(--mr-rule);
+  font-size: 0.88em;
+  font-style: normal;
+  line-height: 1.55;
+  color: var(--mr-ink-soft);
+}
+
+.mr-chapter-item {
+  padding: 10px 2px;
+  border-top: 1px solid var(--mr-rule);
+}
+
+.mr-sidebar button.mr-chapter-toggle {
+  min-height: 30px;
+  color: var(--mr-ink-soft);
+  font-size: 0.9em;
+}
+
+.mr-sidebar button.mr-chapter-toggle:hover {
+  color: var(--mr-ink);
+}
+
+.mr-chapter-label {
+  font-weight: 580;
+}
+
+.mr-chapter-count {
+  font-size: 0.88em;
+  font-weight: 550;
+  color: var(--mr-muted);
+}
+
+.mr-chapter-summary {
+  font-size: 0.86em;
+  line-height: 1.55;
+  color: var(--mr-muted);
+}
+
+.mr-sidebar button.mr-part-btn {
+  min-height: 32px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: var(--mr-ink-soft);
+  font-size: 0.88em;
+  font-weight: 550;
+}
+
+.mr-sidebar button.mr-part-btn:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-part-meta {
+  font-size: 0.88em;
+  color: var(--mr-muted);
+}
+
+.mr-standalone-card {
+  gap: 4px;
+  padding: 12px 8px;
+  margin: 0 -8px;
+  border: none;
+  border-bottom: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: transparent;
+}
+
+.mr-standalone-card:hover {
+  background: var(--mr-surface-hover);
+}
+
+.mr-sidebar button.mr-standalone-btn {
+  color: var(--mr-ink);
+}
+
+.mr-standalone-title {
+  font-size: 0.92em;
+  font-weight: 580;
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-standalone-btn:hover .mr-standalone-title {
+  color: var(--mr-ink);
+}
+
+.mr-badge {
+  padding: 2px 8px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-muted);
+  font-size: 0.76em;
+  font-weight: 580;
+}
+
+/* 5. Settings tab — editoral guide and quiet rows */
+.mr-settings-tab,
+.vertical-tab-content-container:has(.mr-settings-tab) {
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink);
+}
+
+.mr-settings-tab .mr-settings-guide {
+  margin: 0 0 10px;
+  padding: 16px 0 8px;
+  border-bottom: none;
+}
+
+.mr-guide-box {
+  border-top-color: var(--mr-rule);
+  border-bottom-color: var(--mr-rule);
+}
+
+.mr-guide-item {
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom-color: var(--mr-rule);
+}
+
+.mr-guide-lead {
+  font-size: 0.84em;
+  font-weight: 580;
+  color: var(--mr-ink);
+}
+
+.mr-guide-desc {
+  font-size: 0.84em;
+  line-height: 1.55;
+  color: var(--mr-muted);
+}
+
+.mr-settings-tab .setting-item,
+.mr-settings-tab .setting-item.setting-item-heading {
+  border-top-color: var(--mr-rule);
+}
+
+.mr-settings-tab .setting-item-name {
+  font-size: 0.92em;
+  font-weight: 580;
+  color: var(--mr-ink);
+}
+
+.mr-settings-tab .setting-item-description {
+  font-size: 0.84em;
+  line-height: 1.55;
+  color: var(--mr-muted);
+}
+
+.mr-settings-advanced {
+  margin-top: 24px;
+  border-top-color: var(--mr-rule);
+}
+
+.mr-settings-advanced-summary {
+  padding: 16px 0;
+  font-size: 0.9em;
+  font-weight: 580;
+  color: var(--mr-ink-soft);
+}
+
+.mr-settings-advanced[open] .mr-settings-advanced-summary {
+  border-bottom-color: var(--mr-rule);
+  color: var(--mr-ink);
+}
+
+.mr-settings-tab .setting-item input[type="text"],
+.mr-settings-tab .setting-item input[type="number"] {
+  border: 1px solid var(--mr-mist);
+  border-radius: 8px;
+  background: var(--mr-card);
+  color: var(--mr-ink);
+  box-shadow: none;
+}
+
+.mr-settings-tab .setting-item input[type="text"]:focus,
+.mr-settings-tab .setting-item input[type="number"]:focus {
+  outline: none;
+  border-color: var(--mr-ink);
+  box-shadow: 0 0 0 3px var(--mr-ink-tint);
+}
+
+.mr-settings-tab .setting-item select.dropdown {
+  border: 1px solid var(--mr-mist);
+  border-radius: 8px;
+  background-color: var(--mr-card);
+  color: var(--mr-ink);
+  box-shadow: none;
+}
+
+.mr-settings-tab .setting-item button:not(.clickable-icon) {
+  height: auto;
+  min-height: 34px;
+  padding: 7px 16px;
+  border: 1px solid var(--mr-cta-bg);
+  border-radius: 8px;
+  background: var(--mr-cta-bg);
+  color: var(--mr-cta-fg);
+  font-family: var(--mr-font-sans);
+  font-size: 0.88em;
+  font-weight: 550;
+  box-shadow: none;
+}
+
+.mr-settings-tab .setting-item button:not(.clickable-icon):hover {
+  background: var(--mr-cta-hover);
+  border-color: var(--mr-cta-hover);
+  color: var(--mr-cta-fg);
+}
+
+/* 6. Modal shell — Bone parchment canvas, 24px dialogs, 32px padding */
+.modal.mr-modal-shell {
+  width: min(640px, 94vw);
+  padding: 32px 32px 28px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 24px;
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink);
+  box-shadow: var(--mr-shadow-md);
+}
+
+.modal.mr-modal-shell.is-capture-modal {
+  width: min(640px, 94vw);
+  max-height: min(800px, 88vh);
+  padding: 0;
+  border-radius: 24px;
+  box-shadow: var(--mr-shadow-md);
+}
+
+.modal.mr-modal-shell .modal-header-button {
+  top: 18px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-muted);
+  box-shadow: none;
+}
+
+.modal.mr-modal-shell .modal-header-button:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-modal {
+  gap: 18px;
+}
+
+.mr-modal .mr-editorial-header {
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--mr-rule);
+}
+
+.mr-modal .mr-kicker-row {
+  gap: 8px;
+  margin-bottom: 10px;
+  color: var(--mr-muted);
+}
+
+.mr-modal .mr-kicker-icon {
+  color: var(--mr-clay);
+}
+
+.mr-modal .mr-kicker-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mr-modal .mr-kicker-row .mr-kicker-text {
+  font-size: 0.8em;
+  font-weight: 580;
+  letter-spacing: 0;
+  color: var(--mr-muted);
+}
+
+.mr-modal .mr-editorial-sub {
+  max-width: 60ch;
+  margin-top: 8px;
+  font-size: 0.92em;
+  line-height: 1.55;
+  color: var(--mr-muted);
+}
+
+/* Compact capture header */
+.mr-compact-head {
+  gap: 12px;
+  padding: 20px 64px 18px 32px;
+  border-bottom: 1px solid var(--mr-rule);
+}
+
+.mr-compact-head-left {
+  gap: 12px;
+}
+
+.mr-compact-mark {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: var(--mr-clay-soft);
+  color: var(--mr-clay-strong);
+}
+
+.mr-compact-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mr-source-pill {
+  padding: 3px 10px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-muted);
+  font-size: 0.76em;
+  font-weight: 580;
+}
+
+.mr-capture-body {
+  gap: 18px;
+  padding: 24px 32px 28px;
+}
+
+.mr-capture-body > div:empty {
+  display: none;
+}
+
+.mr-modal-footer.mr-sticky-footer {
+  padding: 16px 32px;
+  border-top: 1px solid var(--mr-rule);
+  background: var(--mr-canvas);
+}
+
+.mr-modal .mr-modal-footer {
+  gap: 12px;
+  border-top-color: var(--mr-rule);
+}
+
+.mr-modal .mr-modal-footer .mr-kbd-hint {
+  gap: 6px;
+  font-size: 0.8em;
+  color: var(--mr-muted);
+}
+
+.mr-modal .mr-error-summary {
+  padding: 10px 13px;
+  border-left: 3px solid var(--mr-danger);
+  border-radius: 0 8px 8px 0;
+  background: var(--mr-danger-tint);
+  font-size: 0.85em;
+  font-weight: 580;
+}
+
+/* Keycaps */
+.mr-kbd {
+  min-height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--mr-rule);
+  border-bottom-width: 1px;
+  border-radius: 6px;
+  background: var(--mr-card);
+  font-family: var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 0.76em;
+  font-weight: 550;
+  opacity: 0.92;
+}
+
+.mr-kbd.is-on-accent {
+  background: var(--mr-cta-kbd-bg);
+  border-color: var(--mr-cta-kbd-border);
+  color: var(--mr-cta-fg);
+  opacity: 1;
+}
+
+/* Buttons — 15px sans, 8px radius, 8px/20px padding, ink fill */
+.mr-modal button.mr-btn,
+.mr-sidebar button.mr-btn {
+  min-height: 40px;
+  padding: 8px 20px;
+  border-radius: 8px;
+  font-family: var(--mr-font-sans);
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.2;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.mr-modal button.mr-btn:active,
+.mr-sidebar button.mr-btn:active {
+  transform: scale(0.985);
+}
+
+.mr-modal button.mr-btn.mr-btn-primary,
+.mr-sidebar button.mr-btn.mr-btn-primary {
+  background: var(--mr-cta-bg) !important;
+  background-color: var(--mr-cta-bg) !important;
+  color: var(--mr-cta-fg) !important;
+  border: 1px solid var(--mr-cta-bg) !important;
+  box-shadow: none !important;
+}
+
+.mr-modal button.mr-btn.mr-btn-primary:hover,
+.mr-sidebar button.mr-btn.mr-btn-primary:hover {
+  background: var(--mr-cta-hover) !important;
+  background-color: var(--mr-cta-hover) !important;
+  border-color: var(--mr-cta-hover) !important;
+  color: var(--mr-cta-fg) !important;
+}
+
+.mr-modal button.mr-btn.mr-btn-primary:active,
+.mr-sidebar button.mr-btn.mr-btn-primary:active {
+  background: var(--mr-cta-bg) !important;
+  box-shadow: none !important;
+}
+
+.mr-modal button.mr-btn.mr-btn-secondary,
+.mr-sidebar button.mr-btn.mr-btn-secondary {
+  background: transparent;
+  background-color: transparent;
+  color: var(--mr-ink);
+  border: 1px solid var(--mr-mist);
+}
+
+.mr-modal button.mr-btn.mr-btn-secondary:hover,
+.mr-sidebar button.mr-btn.mr-btn-secondary:hover {
+  background: var(--mr-surface-hover);
+  border-color: var(--mr-ink-border);
+  color: var(--mr-ink);
+}
+
+.mr-modal button.mr-btn.mr-btn-ghost,
+.mr-sidebar button.mr-btn.mr-btn-ghost {
+  background: transparent;
+  background-color: transparent;
+  color: var(--mr-muted);
+  border: 1px solid transparent;
+}
+
+.mr-modal button.mr-btn.mr-btn-ghost:hover,
+.mr-sidebar button.mr-btn.mr-btn-ghost:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-sidebar button.mr-btn.mr-full-btn {
+  min-height: 44px;
+  padding: 10px 24px;
+  font-size: 15px;
+}
+
+/* Capture context: merge block, drawers, field cards */
+.mr-merge-box {
+  gap: 6px;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid var(--mr-rule);
+  border-left: 2px solid var(--mr-clay);
+  border-radius: 0 16px 16px 0;
+  background: var(--mr-field-soft);
+}
+
+.mr-merge-row {
+  grid-template-columns: minmax(28px, auto) 1fr;
+  gap: 10px;
+  font-size: 0.88em;
+}
+
+.mr-merge-row .mr-context-text {
+  font-size: 1em;
+  line-height: 1.55;
+  color: var(--mr-ink);
+}
+
+.mr-context-drawer {
+  padding: 10px 12px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: transparent;
+}
+
+.mr-context-summary {
+  font-size: 0.86em;
+  font-weight: 580;
+  color: var(--mr-ink-soft);
+}
+
+.mr-context-summary:hover {
+  color: var(--mr-ink);
+}
+
+.mr-rollup-list {
+  padding: 14px 16px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: transparent;
+}
+
+.mr-field-card {
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: var(--mr-card);
+}
+
+.mr-field-card.is-primary-card {
+  border-color: var(--mr-rule);
+  background: var(--mr-card);
+}
+
+.mr-field-card:focus-within {
+  border-color: var(--mr-ink);
+}
+
+.mr-modal .mr-field-card .mr-field-label {
+  font-size: 0.87em;
+  font-weight: 580;
+  color: var(--mr-ink);
+}
+
+/* Chapter gate */
+.mr-verify-panel {
+  padding: 20px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: var(--mr-card);
+}
+
+.mr-gate-recall-text {
+  padding: 12px 14px;
+  border: 1px solid var(--mr-mist);
+  border-radius: 8px;
+  background: var(--mr-field-soft);
+  color: var(--mr-ink);
+  font-size: 0.92em;
+  line-height: 1.6;
+}
+
+.mr-gate-saved-box .mr-context-text {
+  color: var(--mr-ink-soft);
+  font-size: 0.92em;
+  line-height: 1.58;
+}
+
+/* 7. Margin digest & Pop quiz */
+.mr-digest-toolbar {
+  gap: 10px;
+}
+
+.mr-modal .mr-digest-toolbar .mr-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.84em;
+}
+
+.mr-digest-list {
+  max-height: 440px;
+  padding-right: 2px;
+}
+
+.mr-digest-item {
+  gap: 8px;
+  padding: 16px 2px;
+  border-bottom: 1px solid var(--mr-rule);
+}
+
+.mr-modal .mr-digest-item .mr-timeline-cur {
+  font-size: 0.95em;
+  line-height: 1.6;
+  color: var(--mr-ink);
+}
+
+.mr-modal .mr-digest-item .mr-mini-btn {
+  font-size: 0.82em;
+  font-weight: 580;
+  color: var(--mr-ink-soft);
+}
+
+.mr-modal .mr-digest-item .mr-mini-btn:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-modal .mr-digest-item .mr-digest-example,
+.mr-modal .mr-digest-item .mr-timeline-cum,
+.mr-modal .mr-digest-item .mr-timeline-ref,
+.mr-modal .mr-digest-item .mr-timeline-q {
+  font-size: 0.88em;
+  line-height: 1.55;
+  color: var(--mr-ink-soft);
+}
+
+.mr-quiz-card {
+  gap: 18px;
+  padding: 32px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: var(--mr-card);
+  box-shadow: none;
+}
+
+.mr-quiz-status {
+  padding: 3px 10px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-muted);
+  font-size: 0.76em;
+  font-weight: 580;
+}
+
+.mr-quiz-answer {
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--mr-rule);
+}
+
+.mr-quiz-answer .mr-timeline-cur {
+  font-size: 1em;
+  line-height: 1.62;
+  color: var(--mr-ink);
+}
+
+.mr-quiz-answer .mr-digest-example {
+  padding-left: 12px;
+  border-left: 2px solid var(--mr-rule);
+  font-size: 0.9em;
+  line-height: 1.55;
+  color: var(--mr-ink-soft);
+}
+
+.mr-modal button.mr-btn.mr-btn-foggy,
+.mr-modal button.mr-btn.mr-btn-clear {
+  min-height: 40px;
+  padding: 8px 20px;
+  border-radius: 8px;
+  font-size: 15px;
+  font-weight: 550;
+  box-shadow: none;
+}
+
+/* 8. Focus session — paper studio, serif timer, flat clay halo */
+.mr-focus-studio {
+  gap: 18px;
+  padding: 36px 24px 28px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: var(--mr-card);
+  box-shadow: none;
+}
+
+.mr-ring-track {
+  stroke: var(--mr-rule);
+  stroke-width: 2.25;
+}
+
+.mr-ring-progress {
+  stroke: var(--mr-ink);
+  stroke-width: 3.25;
+}
+
+.mr-breath-halo {
+  background: var(--mr-clay-soft);
+  border: 1px solid var(--mr-clay-border);
+}
+
+.mr-focus-dot {
+  background: var(--mr-ink);
+  box-shadow: 0 0 0 4px var(--mr-clay-soft);
+}
+
+.mr-focus-dot.is-gazing {
+  background: var(--mr-clay);
+  box-shadow: 0 0 0 5px var(--mr-clay-soft);
+}
+
+.mr-focus-phase {
+  max-width: 40ch;
+  margin: 6px auto 0;
+  font-size: 0.92em;
+  line-height: 1.55;
+  color: var(--mr-muted);
+}
+
+.mr-modal button.mr-focus-sound-btn {
+  top: 14px;
+  right: 14px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-ink-soft);
+  font-size: 0.78em;
+  font-weight: 550;
+}
+
+.mr-modal button.mr-focus-sound-btn:hover {
+  background: var(--mr-surface-hover);
+  border-color: var(--mr-border-hover);
+  color: var(--mr-ink);
+}
+
+.mr-modal button.mr-focus-sound-btn[aria-pressed="true"] {
+  border-color: var(--mr-ink-border);
+  background: var(--mr-ink-tint);
+  color: var(--mr-ink);
+}
+
+.mr-sigh-pill {
+  padding: 3px 10px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-muted);
+  font-size: 0.78em;
+  font-weight: 550;
+}
+
+.mr-modal .mr-focus-studio + .mr-modal-actions {
+  margin-top: 4px;
+}
+
+/* 9. Fog HUD & selection popover — flat ink CTA */
+.mr-fog-hud {
+  padding: 6px 8px 6px 14px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--mr-canvas) 94%, transparent);
+  box-shadow: var(--mr-shadow-hud);
+}
+
+.mr-fog-hud-status {
+  gap: 8px;
+  padding-right: 10px;
+  margin-right: 4px;
+  border-right: 1px solid var(--mr-rule);
+  color: var(--mr-ink);
+  font-size: 0.84em;
+  font-weight: 580;
+}
+
+.mr-fog-hud button.mr-hud-btn {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mr-ink-soft);
+  font-size: 0.84em;
+  font-weight: 550;
+}
+
+.mr-fog-hud button.mr-hud-btn:hover {
+  background: var(--mr-surface-hover);
+  color: var(--mr-ink);
+}
+
+.mr-fog-hud button.mr-hud-btn.is-exit {
+  border-color: var(--mr-cta-bg);
+  border-radius: 8px;
+  background: var(--mr-cta-bg);
+  color: var(--mr-cta-fg);
+  font-weight: 550;
+}
+
+.mr-fog-hud button.mr-hud-btn.is-exit:hover {
+  background: var(--mr-cta-hover);
+  border-color: var(--mr-cta-hover);
+  opacity: 1;
+}
+
+body > button.mr-selection-pill {
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--mr-cta-bg);
+  background-color: var(--mr-cta-bg);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
+  color: var(--mr-cta-fg);
+  font-family: var(--mr-font-sans);
+  font-size: 0.88em;
+  font-weight: 550;
+  letter-spacing: 0;
+}
+
+body > button.mr-selection-pill:hover {
+  background: var(--mr-cta-hover);
+  background-color: var(--mr-cta-hover);
+  border-color: transparent;
+}
+
+/* 10. Margin callout & active passage — warm paper, clay hairline */
+.callout[data-callout="margin"] {
+  --callout-color: 217, 119, 87;
+  padding: 10px 14px 11px 14px;
+  border-left: 2px solid var(--mr-clay);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--mr-clay) 6%, transparent);
+  font-size: 0.92em;
+}
+
+.theme-dark .callout[data-callout="margin"] {
+  --callout-color: 224, 140, 110;
+}
+
+.callout[data-callout="margin"] .callout-title {
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 0.82em;
+  font-weight: 580;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--mr-ink-soft);
+}
+
+.callout[data-callout="margin"] .callout-title-inner {
+  font-weight: 580;
+}
+
+.callout[data-callout="margin"] .callout-content {
+  color: var(--mr-ink);
+}
+
+.callout[data-callout="margin"] .callout-content li strong {
+  font-weight: 580;
+  color: var(--mr-ink);
+}
+
+@container (min-width: 820px) {
+  .mr-has-margins .markdown-preview-view.is-readable-line-width .callout[data-callout="margin"] {
+    padding: 3px 8px 5px 12px;
+    border-left-color: var(--mr-clay);
+    border-radius: 0 8px 8px 0;
+    background: transparent;
+  }
+
+  .mr-has-margins .markdown-preview-view.is-readable-line-width .callout[data-callout="margin"]:hover {
+    border-left-color: var(--mr-clay);
+    border-radius: 0 8px 8px 0;
+    background: color-mix(in srgb, var(--mr-clay) 6%, transparent);
+  }
+}
+
+.markdown-preview-view .mr-active-passage,
+.markdown-source-view.mod-cm6 .cm-line.mr-active-passage {
+  background: color-mix(in srgb, var(--mr-clay) 8%, transparent);
+  box-shadow: inset 2px 0 0 var(--mr-clay);
+  border-radius: 0 8px 8px 0;
+}
+
+/* 11. Narrow viewports — keep generous padding from crushing the content */
+@media (max-width: 520px) {
+  .modal.mr-modal-shell {
+    padding: 22px 18px 20px;
+  }
+
+  .mr-compact-head {
+    padding: 16px 56px 15px 20px;
+  }
+
+  .mr-capture-body {
+    padding: 18px 20px 22px;
+  }
+
+  .mr-modal-footer.mr-sticky-footer {
+    padding: 14px 20px;
+  }
+
+  .mr-quiz-card {
+    padding: 24px 20px;
+  }
+
+  .mr-sidebar {
+    padding: 12px 14px 24px;
+  }
+
+  .mr-modal .mr-editorial-title,
+  .mr-quiz-prompt {
+    font-size: 24px;
+  }
+}
+/* ==========================================================================
+   v4.0.4 — Scoped layout hardening & NFC-safe text flow
+   Every rule below is rooted in body.mr-plugin + a plugin-owned surface so
+   Obsidian themes cannot override sidebar/modal geometry. Display text wraps
+   instead of clipping (Vietnamese NFC syllables stay intact on one line).
+   ========================================================================== */
+
+/* 1. Border-box + inherited safe wrapping on every plugin surface */
+body.mr-plugin .mr-sidebar,
+body.mr-plugin .mr-sidebar *,
+body.mr-plugin .modal.mr-modal-shell,
+body.mr-plugin .modal.mr-modal-shell *,
+body.mr-plugin .mr-fog-hud,
+body.mr-plugin .mr-fog-hud *,
+body.mr-plugin .mr-settings-tab,
+body.mr-plugin .mr-settings-tab *,
+body.mr-plugin button.mr-selection-pill {
+  box-sizing: border-box;
+}
+
+body.mr-plugin .mr-sidebar,
+body.mr-plugin .modal.mr-modal-shell .mr-modal {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+
+/* 2. Sidebar shell — survive theme padding/width overrides at narrow widths */
+body.mr-plugin .workspace-leaf-content:has(.mr-sidebar) {
+  background-color: var(--mr-canvas);
+}
+
+body.mr-plugin .mr-sidebar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 14px 18px 28px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--mr-canvas);
+  color: var(--mr-ink);
+}
+
+/* 3. Sidebar rows: flex + centered + gap, never clipped by long Vietnamese names */
+body.mr-plugin .mr-sidebar .mr-active-note-top,
+body.mr-plugin .mr-sidebar .mr-composer-head,
+body.mr-plugin .mr-sidebar .mr-timeline-head,
+body.mr-plugin .mr-sidebar .mr-book-title-row,
+body.mr-plugin .mr-sidebar .mr-book-card-actions,
+body.mr-plugin .mr-sidebar .mr-chapter-header,
+body.mr-plugin .mr-sidebar .mr-item-actions,
+body.mr-plugin .mr-sidebar .mr-passage-head,
+body.mr-plugin .mr-sidebar .mr-passage-actions,
+body.mr-plugin .mr-sidebar .mr-saved-head,
+body.mr-plugin .mr-sidebar button.mr-book-title-btn,
+body.mr-plugin .mr-sidebar button.mr-part-btn,
+body.mr-plugin .mr-sidebar button.mr-standalone-btn,
+body.mr-plugin .mr-sidebar button.mr-seg-btn,
+body.mr-plugin .mr-sidebar .mr-book-stats,
+body.mr-plugin .mr-modal .mr-kicker-row,
+body.mr-plugin .mr-modal .mr-compact-head,
+body.mr-plugin .mr-modal .mr-compact-head-left,
+body.mr-plugin .mr-modal .mr-modal-footer,
+body.mr-plugin .mr-modal .mr-modal-actions {
+  align-items: center;
+  min-width: 0;
+}
+
 body.mr-plugin .mr-sidebar .mr-active-note-top,
 body.mr-plugin .mr-sidebar .mr-composer-head,
 body.mr-plugin .mr-sidebar .mr-timeline-head,
@@ -2278,32 +4266,153 @@ body.mr-plugin .mr-sidebar .mr-book-title-row,
 body.mr-plugin .mr-sidebar .mr-chapter-header,
 body.mr-plugin .mr-sidebar .mr-passage-head,
 body.mr-plugin .mr-sidebar .mr-saved-head,
-body.mr-plugin .mr-sidebar .mr-title-with-sym,
-body.mr-plugin .mr-modal .mr-compact-head,
-body.mr-plugin .mr-modal .mr-compact-head-left,
-body.mr-plugin .mr-modal .mr-modal-footer,
-body.mr-plugin .mr-modal .mr-modal-actions {
-  min-width: 0;
+body.mr-plugin .mr-sidebar .mr-book-stats {
+  gap: 8px;
 }
 
 body.mr-plugin .mr-sidebar .mr-active-note-title,
 body.mr-plugin .mr-sidebar .mr-part-name,
 body.mr-plugin .mr-sidebar .mr-standalone-title,
-body.mr-plugin .mr-sidebar .mr-book-title-btn,
+body.mr-plugin .mr-sidebar button.mr-book-title-btn,
 body.mr-plugin .mr-sidebar .mr-book-title-btn span:not(.mr-btn-icon),
 body.mr-plugin .mr-sidebar .mr-timeline-tag,
-body.mr-plugin .mr-sidebar .mr-chapter-label,
+body.mr-plugin .mr-sidebar .mr-chapter-label {
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body.mr-plugin .mr-sidebar .mr-part-name,
+body.mr-plugin .mr-sidebar .mr-standalone-title {
+  flex: 1 1 auto;
+}
+
+body.mr-plugin .mr-sidebar .mr-title-with-sym {
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+body.mr-plugin .mr-sidebar .mr-book-title-btn {
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+body.mr-plugin .mr-sidebar .mr-book-card-actions,
+body.mr-plugin .mr-sidebar .mr-item-actions {
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+body.mr-plugin .mr-sidebar .mr-book-stats {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px 10px;
+}
+
 body.mr-plugin .mr-sidebar .mr-timeline-cum,
 body.mr-plugin .mr-sidebar .mr-timeline-cur,
 body.mr-plugin .mr-sidebar .mr-timeline-ref,
 body.mr-plugin .mr-sidebar .mr-timeline-q,
 body.mr-plugin .mr-sidebar .mr-digest-example,
+body.mr-plugin .mr-sidebar .mr-source-preview,
 body.mr-plugin .mr-sidebar .mr-passage-quote,
 body.mr-plugin .mr-sidebar .mr-book-thesis,
 body.mr-plugin .mr-sidebar .mr-chapter-summary,
-body.mr-plugin .mr-sidebar button.mr-seg-btn,
+body.mr-plugin .mr-sidebar .mr-guide-lead,
+body.mr-plugin .mr-sidebar .mr-guide-desc,
+body.mr-plugin .mr-sidebar .mr-search-input,
+body.mr-plugin .mr-sidebar .mr-standalone-card {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+body.mr-plugin .mr-sidebar .mr-timeline-card {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+body.mr-plugin .mr-sidebar .mr-segmented {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  width: 100%;
+}
+
+body.mr-plugin .mr-sidebar button.mr-seg-btn {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* 4. Modals — fluid width, capped by viewport; scroll internally on short screens */
+body.mr-plugin .modal.mr-modal-shell {
+  width: 100%;
+  max-width: min(640px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 32px 32px 28px;
+  border: 1px solid var(--mr-rule);
+  border-radius: 24px;
+  background-color: var(--mr-canvas);
+  color: var(--mr-ink);
+}
+
+body.mr-plugin .modal.mr-modal-shell.mr-focus-shell {
+  max-width: min(480px, calc(100vw - 24px));
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-gate-modal {
+  max-width: min(760px, calc(100vw - 24px));
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-capture-modal {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: min(640px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 0;
+  overflow: hidden;
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-capture-modal .modal-content.mr-capture-modal {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-capture-modal .mr-compact-head,
+body.mr-plugin .modal.mr-modal-shell.is-capture-modal .mr-modal-footer.mr-sticky-footer {
+  flex-shrink: 0;
+}
+
+body.mr-plugin .modal.mr-modal-shell.is-capture-modal .mr-capture-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+body.mr-plugin .modal.mr-modal-shell .mr-modal-footer,
+body.mr-plugin .modal.mr-modal-shell .mr-modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 body.mr-plugin .modal.mr-modal-shell .mr-editorial-title,
 body.mr-plugin .modal.mr-modal-shell .mr-compact-title,
+body.mr-plugin .modal.mr-modal-shell .mr-editorial-sub,
 body.mr-plugin .modal.mr-modal-shell .mr-quiz-prompt,
 body.mr-plugin .modal.mr-modal-shell .mr-context-tag,
 body.mr-plugin .modal.mr-modal-shell .mr-context-text,
@@ -2315,33 +4424,6 @@ body.mr-plugin .modal.mr-modal-shell .mr-digest-example {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  word-break: normal;
-}
-
-body.mr-plugin .mr-sidebar .mr-book-stats,
-body.mr-plugin .mr-sidebar .mr-title-with-sym,
-body.mr-plugin .modal.mr-modal-shell .mr-modal-footer,
-body.mr-plugin .modal.mr-modal-shell .mr-modal-actions {
-  flex-wrap: wrap;
-}
-
-body.mr-plugin .mr-sidebar button.mr-icon-mini-btn,
-body.mr-plugin .mr-modal button.mr-icon-mini-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
-  padding: 0;
-}
-
-body.mr-plugin .mr-sidebar button.mr-icon-mini-btn svg,
-body.mr-plugin .mr-modal button.mr-icon-mini-btn svg {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
 }
 
 @media (max-width: 520px) {
@@ -2361,6 +4443,65 @@ body.mr-plugin .mr-modal button.mr-icon-mini-btn svg {
   body.mr-plugin .mr-sidebar {
     padding: 12px 14px 24px;
   }
+}
+
+/* 5. Icon-only mini buttons — keep the 14px glyph centered (v4 button padding must not crush it) */
+body.mr-plugin .mr-sidebar button.mr-icon-mini-btn,
+body.mr-plugin .mr-modal button.mr-icon-mini-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+body.mr-plugin .mr-sidebar button.mr-icon-mini-btn svg,
+body.mr-plugin .mr-modal button.mr-icon-mini-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+/* v4.0.4 — Rollup preview clarity, insert-position preview, and quiz skip action */
+body.mr-plugin .mr-badge.is-temporary {
+  opacity: 0.72;
+  border-style: dashed;
+}
+
+body.mr-plugin .mr-temp-summary-note {
+  margin: 0 0 4px;
+  padding: 5px 8px;
+  border-left: 2px dashed var(--mr-ink-border);
+  border-radius: 0 var(--mr-radius-sm) var(--mr-radius-sm) 0;
+  background: var(--mr-surface);
+  font-size: 0.74em;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+body.mr-plugin .modal.mr-modal-shell .mr-source-preview-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--mr-ink-border);
+  border-radius: 0 var(--mr-radius-md) var(--mr-radius-md) 0;
+  background: var(--mr-surface);
+}
+
+body.mr-plugin .modal.mr-modal-shell .mr-source-preview-modal .mr-source-preview-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 0.84em;
+  line-height: 1.45;
+  color: var(--text-normal);
+  overflow-wrap: anywhere;
 }
 
 /* 13. Reduced Motion — respect OS accessibility setting */

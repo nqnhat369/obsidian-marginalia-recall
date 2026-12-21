@@ -141,6 +141,8 @@ export interface NoteDescriptor {
 export interface ChapterGroup {
   chapter: number;
   summary?: string;
+  summarySource?: "chapter" | "part" | "margins";
+  hasChapterSummary?: boolean;
   hasExplicitSummary?: boolean;
   parts: NoteDescriptor[];
 }
@@ -190,6 +192,18 @@ export function normalizeWikiTarget(raw: unknown): string | undefined {
 
 export function normalizeNfc(text: string): string {
   return text.normalize("NFC");
+}
+
+/** Canonical case- and NFC-insensitive book key shared across library grouping, chapter gate, and settings. */
+export function normalizeBookKey(raw: unknown): string | undefined {
+  const target = normalizeWikiTarget(raw);
+  if (!target) return undefined;
+  return target.normalize("NFC").trim().toLowerCase();
+}
+
+/** Preserves Windows CRLF when a note uses CRLF line endings. */
+export function detectEol(text: string): "\r\n" | "\n" {
+  return text.includes("\r\n") ? "\r\n" : "\n";
 }
 
 export function displayTitleFromBookKey(bookKey: string): string {
@@ -439,7 +453,7 @@ function writeAnkiIdToBlock(markdown: string, target: MarginBlock, ankiId: numbe
   }
 
   lines.splice(target.startLine, target.endLine - target.startLine + 1, ...updatedSlice);
-  return lines.join("\n");
+  return lines.join(detectEol(markdown));
 }
 
 export function updateMarginBlockAnkiId(
@@ -467,18 +481,40 @@ export function applyAnkiIdUpdates(
   markdown: string,
   updates: AnkiIdUpdate[]
 ): { text: string; skipped: AnkiIdUpdate[] } {
-  let text = markdown;
+  if (updates.length === 0) return { text: markdown, skipped: [] };
+  const blocks = parseMarginBlocks(markdown);
   const skipped: AnkiIdUpdate[] = [];
+  const matched: Array<{ target: MarginBlock; ankiId: number }> = [];
+  const seenStarts = new Set<number>();
+
   for (const update of updates) {
-    const blocks = parseMarginBlocks(text);
     const target = resolveAnkiTargetBlock(blocks, update);
-    if (!target) {
+    if (!target || seenStarts.has(target.startLine)) {
       skipped.push(update);
       continue;
     }
-    text = writeAnkiIdToBlock(text, target, update.ankiId);
+    seenStarts.add(target.startLine);
+    matched.push({ target, ankiId: update.ankiId });
   }
-  return { text, skipped };
+
+  if (matched.length === 0) return { text: markdown, skipped };
+
+  const lines = markdown.split(/\r?\n/);
+  const ordered = [...matched].sort((a, b) => b.target.startLine - a.target.startLine);
+  for (const { target, ankiId } of ordered) {
+    const slice = lines.slice(target.startLine, target.endLine + 1);
+    let replaced = false;
+    const updatedSlice = slice.map((line) => {
+      if (ANKI_ID_RE.test(line)) {
+        replaced = true;
+        return line.replace(ANKI_ID_RE, `%%anki:${ankiId}%%`);
+      }
+      return line;
+    });
+    if (!replaced) updatedSlice.push(`> %%anki:${ankiId}%%`);
+    lines.splice(target.startLine, target.endLine - target.startLine + 1, ...updatedSlice);
+  }
+  return { text: lines.join(detectEol(markdown)), skipped };
 }
 
 export function detectPaperBookNote(markdown: string, margins: MarginBlock[]): boolean {
@@ -525,17 +561,19 @@ export function buildLibraryIndex(notes: NoteDescriptor[]): LibraryIndex {
   const potentialRoots = new Map<string, NoteDescriptor>();
 
   for (const note of notes) {
-    potentialRoots.set(note.basename.toLowerCase(), note);
-    potentialRoots.set(note.path.replace(/\.md$/i, "").toLowerCase(), note);
+    potentialRoots.set(normalizeNfc(note.basename).trim().toLowerCase(), note);
+    potentialRoots.set(normalizeNfc(note.path.replace(/\.md$/i, "")).trim().toLowerCase(), note);
   }
 
   const standalone: NoteDescriptor[] = [];
 
   for (const note of notes) {
-    if (note.book) {
-      const key = note.book.toLowerCase();
+    const key = normalizeBookKey(note.book);
+    if (key) {
       const entry = bookMap.get(key) ?? { items: [], unassigned: [] };
-      if (!note.chapter && (note.basename.toLowerCase() === key || note.path.replace(/\.md$/i, "").toLowerCase() === key)) {
+      const baseNorm = normalizeNfc(note.basename).trim().toLowerCase();
+      const pathNorm = normalizeNfc(note.path.replace(/\.md$/i, "")).trim().toLowerCase();
+      if (!note.chapter && (baseNorm === key || pathNorm === key)) {
         entry.root = note;
       } else if (!note.chapter) {
         entry.unassigned.push(note);
@@ -578,9 +616,18 @@ export function buildLibraryIndex(notes: NoteDescriptor[]): LibraryIndex {
         const explicitChapterSummary = parts.find((p) => p.chapterSummary)?.chapterSummary;
         const explicitPartSummary = parts.find((p) => p.summary)?.summary;
         const fallbackSummary = parts.length > 0 ? latestCondensedSentence(parts[parts.length - 1].margins) : undefined;
+        const summarySource = explicitChapterSummary
+          ? "chapter"
+          : explicitPartSummary
+            ? "part"
+            : fallbackSummary
+              ? "margins"
+              : undefined;
         return {
           chapter,
           summary: explicitChapterSummary || explicitPartSummary || fallbackSummary || undefined,
+          summarySource,
+          hasChapterSummary: Boolean(explicitChapterSummary),
           hasExplicitSummary: Boolean(explicitChapterSummary || explicitPartSummary),
           parts
         };
@@ -591,7 +638,7 @@ export function buildLibraryIndex(notes: NoteDescriptor[]): LibraryIndex {
     const firstBookRaw = entry.items[0]?.book ?? entry.unassigned[0]?.book ?? entry.root?.basename ?? key;
     books.push({
       bookKey: key,
-      bookTitle: entry.root?.basename ?? displayTitleFromBookKey(firstBookRaw),
+      bookTitle: entry.root?.basename ? normalizeNfc(entry.root.basename) : displayTitleFromBookKey(firstBookRaw),
       rootNotePath: entry.root?.path,
       summary: entry.root?.summary,
       chapters,
@@ -756,9 +803,11 @@ export function computeBookProgress(book: BookTree): BookProgress {
 
   for (const ch of book.chapters) {
     const hasSummary =
-      ch.hasExplicitSummary !== undefined
-        ? ch.hasExplicitSummary
-        : Boolean(ch.summary && ch.summary.trim().length > 0);
+      ch.hasChapterSummary !== undefined
+        ? ch.hasChapterSummary || (ch.parts.length <= 1 && Boolean(ch.hasExplicitSummary))
+        : ch.hasExplicitSummary !== undefined
+          ? ch.hasExplicitSummary
+          : Boolean(ch.summary && ch.summary.trim().length > 0);
     if (hasSummary) summarizedChapters++;
     for (const p of ch.parts) {
       totalNotes += p.margins.length;
@@ -1196,7 +1245,7 @@ export function replaceMarginBlockDetailed(
 
   const lines = markdown.split(/\r?\n/);
   lines.splice(target.startLine, target.endLine - target.startLine + 1, ...formatted.split("\n"));
-  return { text: lines.join("\n"), replaced: true };
+  return { text: lines.join(detectEol(markdown)), replaced: true };
 }
 
 /**
@@ -1326,24 +1375,27 @@ export function insertMarginIntoMarkdown(
   calloutMarkdown: string,
   sourceSnippet?: string
 ): { text: string; outcome: "anchored" | "fallback" | "appended" } {
+  const eol = detectEol(raw);
+  const calloutLines = calloutMarkdown.split(/\r?\n/);
+  const calloutJoined = calloutLines.join(eol);
   if (sourceSnippet) {
     const anchorLine = findInsertLineAfterSnippet(raw, sourceSnippet);
     if (anchorLine !== null) {
       const lines = raw.split(/\r?\n/);
-      const insertItems = ["", ...calloutMarkdown.split("\n")];
+      const insertItems = ["", ...calloutLines];
       if (anchorLine + 1 < lines.length && lines[anchorLine + 1].trim() !== "") {
         insertItems.push("");
       }
       lines.splice(anchorLine + 1, 0, ...insertItems);
-      return { text: lines.join("\n"), outcome: "anchored" };
+      return { text: lines.join(eol), outcome: "anchored" };
     }
-    const base = raw.trim().length === 0 ? "" : `${raw.replace(/\r?\n+$/, "")}\n\n`;
-    return { text: `${base}${calloutMarkdown}\n`, outcome: "fallback" };
+    const base = raw.trim().length === 0 ? "" : `${raw.replace(/\r?\n+$/, "")}${eol}${eol}`;
+    return { text: `${base}${calloutJoined}${eol}`, outcome: "fallback" };
   }
   if (raw.trim().length === 0) {
-    return { text: `${calloutMarkdown}\n`, outcome: "appended" };
+    return { text: `${calloutJoined}${eol}`, outcome: "appended" };
   }
-  return { text: `${raw.replace(/\r?\n+$/, "")}\n\n${calloutMarkdown}\n`, outcome: "appended" };
+  return { text: `${raw.replace(/\r?\n+$/, "")}${eol}${eol}${calloutJoined}${eol}`, outcome: "appended" };
 }
 
 /**
@@ -1550,8 +1602,81 @@ export function extractTimestamp(paragraph: string): string | undefined {
   return all.length > 0 ? all[all.length - 1][1] : undefined;
 }
 
-export function defaultLocationLabel(index: number, sourceParagraph: string): string {
-  return extractTimestamp(sourceParagraph) ?? `¶${index}`;
+const AUTO_LABEL_RE = /^(¶|P|M|Paragraph\s+)(\d+)$/i;
+const HEADER_AUTO_LABEL_RE =
+  /^((?:(?:★|\?|!|→|->|e\.g\.|eg\.|VD(?=[:\s]|$):?)\s*)?)((¶|P|M|Paragraph\s+)(\d+))(?=\s|$)/i;
+
+function preferredAutoPrefix(existingTitles: readonly string[] = []): string {
+  let hasParagraph = false;
+  let hasP = false;
+  let hasM = false;
+  let hasPilcrow = false;
+  for (const title of existingTitles) {
+    const m = title.trim().match(AUTO_LABEL_RE);
+    if (!m) continue;
+    const prefix = m[1];
+    if (prefix === "P" || prefix.toLowerCase() === "p") hasP = true;
+    else if (prefix === "¶") hasPilcrow = true;
+    else if (prefix === "M" || prefix.toLowerCase() === "m") hasM = true;
+    else hasParagraph = true;
+  }
+  if (hasP) return "P";
+  if (hasPilcrow) return "¶";
+  if (hasM) return "M";
+  if (hasParagraph) return "Paragraph ";
+  return "¶";
+}
+
+export function defaultLocationLabel(
+  index: number,
+  sourceParagraph: string,
+  existingTitles: readonly string[] = []
+): string {
+  const ts = extractTimestamp(sourceParagraph);
+  if (ts && !existingTitles.some((t) => t.trim() === ts)) return ts;
+  return `${preferredAutoPrefix(existingTitles)}${index}`;
+}
+
+export interface AutoLabelEdit {
+  line: number;
+  from: string;
+  to: string;
+}
+
+/**
+ * Computes header line edits to keep sequential auto-generated labels (¶N, PN, MN, Paragraph N)
+ * aligned with 1-based block order after inserting a margin block mid-note. Custom titles are untouched.
+ */
+export function computeAutoLabelEdits(markdown: string): AutoLabelEdit[] {
+  const blocks = parseMarginBlocks(markdown);
+  if (blocks.length === 0) return [];
+  const lines = markdown.split(/\r?\n/);
+  const edits: AutoLabelEdit[] = [];
+  for (const block of blocks) {
+    const orig = lines[block.startLine] ?? "";
+    const hdr = orig.match(/^(\s*>\s*\[!margin\][+-]?\s*)(.*)$/i);
+    if (!hdr) continue;
+    const rest = hdr[2];
+    const m = rest.match(HEADER_AUTO_LABEL_RE);
+    if (!m) continue;
+    const symPart = m[1];
+    const oldLabel = m[2];
+    const newLabel = `${m[3]}${block.index}`;
+    if (newLabel === oldLabel) continue;
+    const next = `${hdr[1]}${symPart}${newLabel}${rest.slice(m[0].length)}`;
+    if (next !== orig) edits.push({ line: block.startLine, from: orig, to: next });
+  }
+  return edits;
+}
+
+export function applyAutoLabelEditsToMarkdown(markdown: string): string {
+  const edits = computeAutoLabelEdits(markdown);
+  if (edits.length === 0) return markdown;
+  const lines = markdown.split(/\r?\n/);
+  for (const e of edits) {
+    if (e.line >= 0 && e.line < lines.length) lines[e.line] = e.to;
+  }
+  return lines.join(detectEol(markdown));
 }
 
 export const COPY_THRESHOLD = 0.6;

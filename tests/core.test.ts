@@ -2,11 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyAnkiIdUpdates,
+  applyAutoLabelEditsToMarkdown,
   buildAnkiCard,
   buildAnkiTags,
   buildDeckName,
   buildLibraryIndex,
   computeAnkiSyncTag,
+  computeAutoLabelEdits,
   computeBookProgress,
   computeMinimalLineReplacement,
   computeCopyOverlap,
@@ -14,6 +16,7 @@ import {
   countWords,
   DEFAULT_SETTINGS,
   defaultLocationLabel,
+  detectEol,
   detectPaperBookNote,
   extractPrecedingParagraph,
   extractTimestamp,
@@ -38,6 +41,7 @@ import {
   insertMarginIntoMarkdown,
   iterLinesHasMarginCallout,
   migrateQuizProgressPath,
+  normalizeBookKey,
   normalizeNfc,
   isLineRangeInMarginBlock,
   normalizeWikiTarget,
@@ -1149,4 +1153,65 @@ test("v4.4.1 polish: parseMarginBlocks NFC + NFD edit match, resolveSourceInsert
   assert.equal(formatRollupLabel(skipped), "Rollup (¶1–¶4)");
   assert.equal(formatRollupRange(skipped), "1–4");
 });
+
+test("v4.5.0 helpers: CRLF preservation, O(N) applyAnkiIdUpdates, normalizeBookKey, chapter summarySource, and auto-label renumbering", () => {
+  // 1. detectEol & CRLF preservation across applyAnkiIdUpdates, replaceMarginBlockDetailed, insertMarginIntoMarkdown
+  assert.equal(detectEol("a\r\nb"), "\r\n");
+  assert.equal(detectEol("a\nb"), "\n");
+  const crlfDoc = "Para one.\r\n\r\n> [!margin] ¶1\r\n> - **Current:** First.\r\n\r\n> [!margin] ¶2\r\n> - **Current:** Second.\r\n";
+  const synced = applyAnkiIdUpdates(crlfDoc, [
+    { index: 1, ankiId: 1001, expectedCurrent: "First." },
+    { index: 2, ankiId: 1002, expectedCurrent: "Second." }
+  ]);
+  assert.equal(synced.skipped.length, 0);
+  assert.ok(synced.text.includes("\r\n> %%anki:1001%%\r\n"));
+  assert.ok(synced.text.includes("\r\n> %%anki:1002%%\r\n"));
+  assert.equal(synced.text.replace(/\r\n/g, "").includes("\n"), false);
+
+  const inserted = insertMarginIntoMarkdown(crlfDoc, "> [!margin] ¶3\n> - **Current:** Third.", "Para one.");
+  assert.equal(inserted.outcome, "anchored");
+  assert.equal(inserted.text.replace(/\r\n/g, "").includes("\n"), false);
+
+  // 2. normalizeBookKey unifies NFC/NFD, wiki links, and case into one book in Library
+  const nfcBook = "Đọc sách sâu".normalize("NFC");
+  const nfdBook = "[[Đọc Sách Sâu]]".normalize("NFD");
+  assert.equal(normalizeBookKey(nfcBook), normalizeBookKey(nfdBook));
+  const lib = buildLibraryIndex([
+    { path: "c1-p1.md", basename: "Ch1 P1", book: nfcBook, chapter: 1, part: 1, summary: "Part 1 only", isPaperBook: false, margins: [] },
+    { path: "c1-p2.md", basename: "Ch1 P2", book: nfdBook, chapter: 1, part: 2, isPaperBook: false, margins: [] }
+  ]);
+  assert.equal(lib.books.length, 1);
+  assert.equal(lib.books[0].chapters[0].parts.length, 2);
+  assert.equal(lib.books[0].chapters[0].summarySource, "part");
+  assert.equal(lib.books[0].chapters[0].hasChapterSummary, false);
+  // Multi-part chapter with only Part 1 summary (no chapterSummary) is preview only and not counted in progress
+  assert.equal(computeBookProgress(lib.books[0]).summarizedChapters, 0);
+
+  // 3. defaultLocationLabel keeps existing prefix style and avoids duplicate timestamp
+  assert.equal(defaultLocationLabel(3, "No stamp", ["P1", "P2"]), "P3");
+  assert.equal(defaultLocationLabel(2, "(03:15) Intro", ["03:15"]), "¶2");
+
+  // 4. computeAutoLabelEdits & applyAutoLabelEditsToMarkdown renumber sequential auto-labels while leaving custom titles untouched
+  const midDoc = [
+    "> [!margin] ★ P1",
+    "> - **Current:** One.",
+    "",
+    "> [!margin] P2",
+    "> - **Current:** Inserted mid-note.",
+    "",
+    "> [!margin] ! P2",
+    "> - **Current:** Was two, now three.",
+    "",
+    "> [!margin] Custom Heading",
+    "> - **Current:** Stays custom."
+  ].join("\r\n");
+  const edits = computeAutoLabelEdits(midDoc);
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].to, "> [!margin] ! P3");
+  const renumbered = applyAutoLabelEditsToMarkdown(midDoc);
+  assert.ok(renumbered.includes("> [!margin] ! P3\r\n"));
+  assert.ok(renumbered.includes("> [!margin] Custom Heading\r\n"));
+  assert.equal(renumbered.replace(/\r\n/g, "").includes("\n"), false);
+});
+
 

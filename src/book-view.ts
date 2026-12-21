@@ -252,7 +252,7 @@ export class BookLibraryView extends ItemView {
     const sourceParagraph = ctx.sourceParagraph;
     const rollupSources = getRollupSources(priorBlocks);
     const syncedCount = blocks.filter((b) => Boolean(b.ankiId)).length;
-    const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph);
+    const defaultTitle = defaultLocationLabel(nextIndex, sourceParagraph, blocks.map((b) => b.title));
     const rollupTitle = formatRollupLabel(rollupSources);
 
     // Active Note Header
@@ -672,7 +672,18 @@ export class BookLibraryView extends ItemView {
       saveDraft();
     });
 
+    let saving = false;
+    let saveBtn: HTMLButtonElement | null = null;
+    const setSaveBusy = (busy: boolean) => {
+      saving = busy;
+      if (!saveBtn) return;
+      saveBtn.disabled = busy;
+      const labelSpan = saveBtn.querySelector("span");
+      if (labelSpan) labelSpan.setText(busy ? "Saving..." : "Save margin");
+    };
+
     const submit = async (forceOverride = false) => {
+      if (saving) return;
       const err = validateMarginDraft({
         cumulative: cumInput?.value ?? "",
         current: curInput.value,
@@ -715,21 +726,32 @@ export class BookLibraryView extends ItemView {
         usingSelection && this.pendingSource?.anchored ? this.pendingSource.endLine : undefined;
       const savedLabel = titleInput.value.trim() || defaultTitle;
       const savedKey = `${file.path}::${nextIndex}`;
-      this.lastSavedKey = savedKey;
-      if (this.lastSavedTimer !== null) window.clearTimeout(this.lastSavedTimer);
-      this.lastSavedTimer = window.setTimeout(() => {
-        this.lastSavedTimer = null;
-        if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
-      }, 1200);
-      this.plugin.clearDraft(file.path);
-      this.pendingSource = null;
-      this.plugin.clearActivePassage();
-      this.focusPending = !this.plugin.settings.returnFocusAfterSave;
-      await this.plugin.insertMarginaliaIntoFile(file, callout, {
-        sourceSnippet: snippetForAnchor,
-        anchorEndLine,
-        label: savedLabel
-      });
+
+      setSaveBusy(true);
+      try {
+        const ok = await this.plugin.insertMarginaliaIntoFile(file, callout, {
+          sourceSnippet: snippetForAnchor,
+          anchorEndLine,
+          label: savedLabel
+        });
+        if (!ok) {
+          setSaveBusy(false);
+          return;
+        }
+        this.lastSavedKey = savedKey;
+        if (this.lastSavedTimer !== null) window.clearTimeout(this.lastSavedTimer);
+        this.lastSavedTimer = window.setTimeout(() => {
+          this.lastSavedTimer = null;
+          if (this.lastSavedKey === savedKey) this.lastSavedKey = null;
+        }, 1200);
+        this.plugin.clearDraft(file.path);
+        this.pendingSource = null;
+        this.plugin.clearActivePassage();
+        this.focusPending = !this.plugin.settings.returnFocusAfterSave;
+        await this.render();
+      } catch {
+        setSaveBusy(false);
+      }
     };
 
     const onKeyDown = (ev: KeyboardEvent) => {
@@ -759,7 +781,7 @@ export class BookLibraryView extends ItemView {
       if (el) el.addEventListener("keydown", onKeyDown);
     });
 
-    const saveBtn = composer.createEl("button", {
+    saveBtn = composer.createEl("button", {
       cls: "mr-btn mr-btn-primary mr-full-btn"
     });
     saveBtn.createSpan({ text: "Save margin" });
@@ -1133,6 +1155,13 @@ export class BookLibraryView extends ItemView {
       if (ch.parts.some((p) => p.isPaperBook)) {
         toggleBtn.createSpan({ cls: "mr-badge", text: "Paper" });
       }
+      if (ch.summary && !ch.hasChapterSummary) {
+        toggleBtn.createSpan({
+          cls: "mr-badge is-temporary",
+          text: "Preview",
+          title: "Showing preview summary — click Rollup to save a chapter summary"
+        });
+      }
 
       const condenseChBtn = chHeader.createEl("button", {
         cls: "mr-mini-btn",
@@ -1144,6 +1173,13 @@ export class BookLibraryView extends ItemView {
 
       const body = chItem.createDiv({ cls: `mr-chapter-body${isExpanded ? "" : " mr-hidden"}` });
       if (ch.summary) {
+        if (!ch.hasChapterSummary) {
+          const sourceLabel = ch.summarySource === "part" ? "note/part summary" : "margin summary";
+          body.createEl("p", {
+            cls: "mr-temp-summary-note",
+            text: `Preview only (from ${sourceLabel}) — click Rollup to save a chapter summary.`
+          });
+        }
         body.createEl("p", { cls: "mr-chapter-summary", text: ch.summary });
       }
 
