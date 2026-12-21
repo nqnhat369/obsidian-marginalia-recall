@@ -11,17 +11,43 @@ export class MarginaliaSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
+  private openHotkeysTab(): void {
+    const settingApi = (this.app as unknown as {
+      setting?: {
+        open?: () => void;
+        openTabById?: (id: string) => void;
+        activeTab?: { searchComponent?: { setValue?: (v: string) => void }; updateHotkeyVisibility?: () => void };
+      };
+    }).setting;
+    if (settingApi?.openTabById) {
+      settingApi.openTabById("hotkeys");
+      window.setTimeout(() => {
+        settingApi.activeTab?.searchComponent?.setValue?.("Marginalia Recall");
+        settingApi.activeTab?.updateHotkeyVisibility?.();
+      }, 60);
+    } else {
+      new Notice("Open Settings → Hotkeys and search for 'Marginalia Recall'.");
+    }
+  }
+
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
     containerEl.addClass("mr-settings-tab");
 
-    renderKaplanGuideBox(containerEl, false).addClass("mr-settings-guide");
+    const guideDetails = containerEl.createEl("details", { cls: "mr-settings-advanced mr-settings-guide-wrap" });
+    guideDetails.createEl("summary", {
+      cls: "mr-settings-advanced-summary",
+      text: "Quick guide: Kaplan method & symbols"
+    });
+    renderKaplanGuideBox(guideDetails.createDiv({ cls: "mr-settings-advanced-body" }), false).addClass(
+      "mr-settings-guide"
+    );
 
     new Setting(containerEl).setName("Margin capture").setHeading();
     new Setting(containerEl)
       .setName("Capture mode for margin notes")
-      .setDesc("Auto opens the Margin Pad sidebar on desktop so the text stays visible, and the popup on mobile. Pick Popup or Sidebar to lock one flow.")
+      .setDesc("Auto opens the Margin Pad sidebar on desktop so the text stays visible, and the popup on mobile.")
       .addDropdown((dd) =>
         dd
           .addOption("auto", "Auto (desktop: sidebar, mobile: popup)")
@@ -35,6 +61,38 @@ export class MarginaliaSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
+      .setName("Keyboard shortcuts")
+      .setDesc("Assign a hotkey to 'Add margin note' or 'Toggle Fog of War' for zero-mouse capture.")
+      .addButton((btn) =>
+        btn.setButtonText("Configure hotkeys").onClick(() => {
+          this.openHotkeysTab();
+        })
+      );
+
+    if (!Platform.isMobile) {
+      new Setting(containerEl)
+        .setName("Selection popover")
+        .setDesc("Show a small '+ Add margin' pill beside selected text (20+ chars) in both Editor and Reading view.")
+        .addToggle((tg) =>
+          tg.setValue(this.plugin.settings.selectionPopover).onChange(async (v) => {
+            this.plugin.settings.selectionPopover = v;
+            await this.plugin.saveSettings();
+            this.plugin.refreshSelectionPopover();
+          })
+        );
+
+      new Setting(containerEl)
+        .setName("Return focus to editor after saving")
+        .setDesc("Automatically return cursor focus to your note after saving in Margin Pad. Press Esc anytime to return manually.")
+        .addToggle((tg) =>
+          tg.setValue(this.plugin.settings.returnFocusAfterSave).onChange(async (v) => {
+            this.plugin.settings.returnFocusAfterSave = v;
+            await this.plugin.saveSettings();
+          })
+        );
+    }
+
+    new Setting(containerEl)
       .setName("Strict Kaplan mode")
       .setDesc("By default, Rollup is optional under '+ More' and multi-sentence or copied text shows a soft warning. Strict mode enforces 1 sentence, <60% copied text, and cluster rollups on P3, P5, …")
       .addToggle((tg) =>
@@ -45,49 +103,49 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    if (!Platform.isMobile) {
-      new Setting(containerEl)
-        .setName("Selection popover")
-        .setDesc("Show a small '+ Add margin' button beside selected text (20+ characters) in the editor and Reading view. Desktop only.")
-        .addToggle((tg) =>
-          tg.setValue(this.plugin.settings.selectionPopover).onChange(async (v) => {
-            this.plugin.settings.selectionPopover = v;
-            await this.plugin.saveSettings();
-            this.plugin.refreshSelectionPopover();
-          })
-        );
-    }
+    new Setting(containerEl)
+      .setName("Show Fog of War ribbon icon")
+      .setDesc("Keep the left ribbon minimal with one icon by default; enable to add a dedicated Fog of War toggle icon.")
+      .addToggle((tg) =>
+        tg.setValue(this.plugin.settings.showFogRibbonIcon).onChange(async (v) => {
+          this.plugin.settings.showFogRibbonIcon = v;
+          await this.plugin.saveSettings();
+          this.plugin.syncFogRibbonIcon();
+        })
+      );
 
     new Setting(containerEl).setName("Focus session").setHeading();
     new Setting(containerEl)
       .setName("Gaze duration (seconds)")
-      .setDesc("Seconds to hold a fixed-point gaze before reading. Default: 60.")
-      .addText((t) =>
-        t.setValue(String(this.plugin.settings.gazeSeconds)).onChange(async (v) => {
-          const n = Number.parseInt(v, 10);
-          if (Number.isFinite(n) && n >= 5) {
-            this.plugin.settings.gazeSeconds = n;
+      .setDesc(`Hold a fixed-point gaze before reading (currently ${this.plugin.settings.gazeSeconds}s).`)
+      .addSlider((sl) =>
+        sl
+          .setLimits(10, 180, 5)
+          .setValue(Math.min(180, Math.max(10, this.plugin.settings.gazeSeconds)))
+          .setDynamicTooltip()
+          .onChange(async (v) => {
+            this.plugin.settings.gazeSeconds = v;
             await this.plugin.saveSettings();
-          }
-        })
+          })
       );
 
     new Setting(containerEl)
       .setName("Physiological sigh cycles")
-      .setDesc("Rounds of physiological sighs in a focus session. Default: 3.")
-      .addText((t) =>
-        t.setValue(String(this.plugin.settings.sighCount)).onChange(async (v) => {
-          const n = Number.parseInt(v, 10);
-          if (Number.isFinite(n) && n >= 1 && n <= 10) {
-            this.plugin.settings.sighCount = n;
+      .setDesc(`Rounds of physiological sighs in a focus session (currently ${this.plugin.settings.sighCount}).`)
+      .addSlider((sl) =>
+        sl
+          .setLimits(1, 10, 1)
+          .setValue(Math.min(10, Math.max(1, this.plugin.settings.sighCount)))
+          .setDynamicTooltip()
+          .onChange(async (v) => {
+            this.plugin.settings.sighCount = v;
             await this.plugin.saveSettings();
-          }
-        })
+          })
       );
 
     new Setting(containerEl)
       .setName("Focus session chimes")
-      .setDesc("Play soft chimes when the gaze timer ends and on each sigh phase, so you can keep your eyes focused or closed.")
+      .setDesc("Play soft chimes when the gaze timer ends and on each sigh phase.")
       .addToggle((tg) =>
         tg.setValue(this.plugin.settings.focusSound).onChange(async (v) => {
           this.plugin.settings.focusSound = v;
@@ -120,10 +178,16 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         );
     }
 
-    new Setting(containerEl).setName("Anki sync (AnkiConnect)").setHeading();
-    new Setting(containerEl)
+    const ankiDetails = containerEl.createEl("details", { cls: "mr-settings-advanced" });
+    ankiDetails.createEl("summary", {
+      cls: "mr-settings-advanced-summary",
+      text: "Anki sync (AnkiConnect)"
+    });
+    const ankiBody = ankiDetails.createDiv({ cls: "mr-settings-advanced-body" });
+
+    new Setting(ankiBody)
       .setName("AnkiConnect URL")
-      .setDesc("Keep Anki open with the AnkiConnect add-on installed (code 2055492159).")
+      .setDesc("Keep Anki Desktop open with the AnkiConnect add-on installed (code 2055492159).")
       .addText((t) =>
         t.setValue(this.plugin.settings.ankiConnectUrl).onChange(async (v) => {
           this.plugin.settings.ankiConnectUrl = v.trim() || "http://127.0.0.1:8765";
@@ -141,7 +205,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl)
+    new Setting(ankiBody)
       .setName("Selective Anki sync")
       .setDesc("Sync only margin notes with a recall question or a key symbol (★, !, →), plus notes already in Anki.")
       .addToggle((tg) =>
@@ -151,7 +215,7 @@ export class MarginaliaSettingTab extends PluginSettingTab {
         })
       );
 
-    new Setting(containerEl)
+    new Setting(ankiBody)
       .setName("Root Anki deck")
       .setDesc("Builds decks as Root::Book Title::Chapter N.")
       .addText((t) =>

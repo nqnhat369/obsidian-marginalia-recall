@@ -1,11 +1,13 @@
-import { RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
+import { EditorState, RangeSetBuilder, StateEffect, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import { debounce, MarkdownView, Notice, Platform, Plugin, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { syncCardToAnki } from "./anki";
 import { BOOK_VIEW_TYPE, BookLibraryView, type PendingMarginSource, type SidebarTab } from "./book-view";
 import {
   applyAnkiIdUpdates,
+  buildDeckName,
   buildLibraryIndex,
+  computeMinimalLineReplacement,
   DEFAULT_SETTINGS,
   detectPaperBookNote,
   displayTitleFromBookKey,
@@ -20,6 +22,7 @@ import {
   hasMarginCallout,
   inferChapterNumber,
   latestCondensedSentence,
+  normalizeNfc,
   normalizeWikiTarget,
   parseMarginBlocks,
   parsePositiveInt,
@@ -27,6 +30,7 @@ import {
   replaceMarginBlockDetailed,
   resolveCaptureMode,
   shouldSyncToAnki,
+  stripInlineMarkdown,
   updateQuizRecallState,
   type AnkiIdUpdate,
   type BookTree,
@@ -42,9 +46,11 @@ import {
 } from "./core";
 import {
   AddMarginaliaModal,
+  AnkiSyncPreviewModal,
   ChapterGateModal,
   CondenseLevelModal,
   FocusSessionModal,
+  MarkBookChapterModal,
   ReviewDigestModal
 } from "./modals";
 import { SelectionPopover } from "./selection-popover";
@@ -64,6 +70,18 @@ interface ActivePassageState {
 }
 
 const setActivePassageEffect = StateEffect.define<ActivePassageRange | null>();
+const setFogReadOnlyEffect = StateEffect.define<boolean>();
+
+const fogReadOnlyField = StateField.define<boolean>({
+  create: () => false,
+  update(val, tr) {
+    for (const eff of tr.effects) {
+      if (eff.is(setFogReadOnlyEffect)) return eff.value;
+    }
+    return val;
+  },
+  provide: (f) => EditorState.readOnly.from(f)
+});
 
 const activePassageField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -106,6 +124,8 @@ export default class MarginaliaRecallPlugin extends Plugin {
   private fogRevealedLines = new WeakMap<WorkspaceLeaf, Set<number>>();
   private fogObservers = new WeakMap<WorkspaceLeaf, MutationObserver>();
   private fogLeafFiles = new WeakMap<WorkspaceLeaf, string>();
+  private fogCursorLine = new WeakMap<WorkspaceLeaf, number>();
+  private fogRibbonEl: HTMLElement | null = null;
   private lastMarkdownFile: TFile | null = null;
   private lastMarkdownLeaf: WorkspaceLeaf | null = null;
   private fogHudEl: HTMLElement | null = null;
@@ -130,39 +150,39 @@ export default class MarginaliaRecallPlugin extends Plugin {
   }, 600, true);
 
   async onload(): Promise<void> {
+    document.body.classList.add("mr-plugin");
     await this.loadSettings();
 
-    this.registerEditorExtension(activePassageField);
+    this.registerEditorExtension([activePassageField, fogReadOnlyField]);
     this.registerView(BOOK_VIEW_TYPE, (leaf) => new BookLibraryView(leaf, this));
 
-    this.addRibbonIcon("book-open-check", "Marginalia Recall: Open library & margin pad", () => {
+    this.addRibbonIcon("book-open-check", "Marginalia Recall: Open margin pad & library", () => {
       void this.activateBookView();
     });
 
-    this.addRibbonIcon("cloud-fog", "Marginalia Recall: Toggle Fog of War (active recall)", () => {
+    this.fogRibbonEl = this.addRibbonIcon("cloud-fog", "Marginalia Recall: Toggle Fog of War", () => {
       this.toggleFogOfWar();
     });
+    this.syncFogRibbonIcon();
 
-    // Command 1: Focus Session (Strategy 1)
+    // Command IDs preserved for existing user hotkeys; names follow Obsidian verb conventions
     this.addCommand({
       id: "start-focus-session",
-      name: "1. Start focus session (60s gaze & physiological sigh)",
+      name: "Start focus session",
       callback: () => this.openFocusSession()
     });
 
-    // Command 2: Add progressive marginalia (Strategy 2 — respects popup / sidebar / auto setting)
     this.addCommand({
       id: "add-progressive-marginalia",
-      name: "2. Add progressive marginalia note [!margin]",
+      name: "Add margin note",
       callback: () => {
         void this.triggerAddMarginalia();
       }
     });
 
-    // Command 2a: Open Margin Pad directly in right sidebar
     this.addCommand({
       id: "open-margin-pad",
-      name: "2a. Open margin pad in right sidebar",
+      name: "Open margin pad",
       callback: () => {
         const file = this.getTargetMarkdownFile();
         if (!file) {
@@ -175,10 +195,9 @@ export default class MarginaliaRecallPlugin extends Plugin {
       }
     });
 
-    // Command 3: Condense current file into frontmatter summary
     this.addCommand({
       id: "condense-current-note",
-      name: "2b. Condense current note into one summary sentence",
+      name: "Condense current note into summary",
       checkCallback: (checking) => {
         const file = this.getTargetMarkdownFile();
         if (!file) return false;
@@ -187,44 +206,39 @@ export default class MarginaliaRecallPlugin extends Plugin {
       }
     });
 
-    // Command 4: Fog of War toggle (Strategy 3)
     this.addCommand({
       id: "toggle-fog-of-war",
-      name: "3. Toggle Fog of War (blur source text for active recall)",
+      name: "Toggle Fog of War",
       callback: () => this.toggleFogOfWar()
     });
 
-    // Command 5: Open Book View sidebar
     this.addCommand({
       id: "open-book-view",
-      name: "3b. Open book library sidebar",
+      name: "Open book library",
       callback: () => {
         void this.activateBookView("library", false);
       }
     });
 
-    // Command 5b: Margin-Only Digest & Pop Quiz (Kaplan 2-hour review)
     this.addCommand({
       id: "open-review-digest",
-      name: "3c. Open margin digest & pop quiz (Kaplan rapid review)",
+      name: "Open margin digest and pop quiz",
       callback: () => {
         void this.openReviewDigestModal("digest");
       }
     });
 
-    // Command 6: Sync active note to Anki (Strategy 4)
     this.addCommand({
       id: "sync-active-note-to-anki",
-      name: "4. Sync active note's [!margin] notes to Anki",
+      name: "Sync active note to Anki",
       callback: () => {
         void this.syncActiveNoteToAnki();
       }
     });
 
-    // Command 7: Auto-tag active note as book chapter (sets book/chapter/part frontmatter)
     this.addCommand({
       id: "mark-as-book-chapter",
-      name: "5. Mark active note as book chapter (auto frontmatter)",
+      name: "Mark active note as book chapter",
       checkCallback: (checking) => {
         const file = this.getTargetMarkdownFile();
         if (!file) return false;
@@ -368,6 +382,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
     this.registerDomEvent(document, "keydown", (ev: KeyboardEvent) => {
       if (this.fogLeaves.size === 0 || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.altKey) return;
       const active = document.activeElement as HTMLElement | null;
+      const inFogCm = Boolean(active?.isContentEditable && active.closest(".mr-fog-of-war .cm-content"));
       if (
         active &&
         (active.tagName === "INPUT" ||
@@ -375,20 +390,83 @@ export default class MarginaliaRecallPlugin extends Plugin {
           active.tagName === "SELECT" ||
           active.tagName === "BUTTON" ||
           active.tagName === "A" ||
-          active.isContentEditable ||
+          (active.isContentEditable && !inFogCm) ||
           active.closest('.modal, .mr-sidebar, [role="button"]'))
       ) {
         return;
       }
 
       const fogLeaf = this.getActiveFogLeaf();
-      if (!fogLeaf || !(fogLeaf.view instanceof MarkdownView) || fogLeaf.view.getMode() !== "preview") return;
+      if (!fogLeaf || !(fogLeaf.view instanceof MarkdownView)) return;
+
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        this.toggleFogOfWar(fogLeaf);
+        return;
+      }
+
+      const key = ev.key.toLowerCase();
+      if (fogLeaf.view.getMode() === "source") {
+        const cmNodes = Array.from(
+          fogLeaf.view.containerEl.querySelectorAll<HTMLElement>(
+            ".markdown-source-view.mod-cm6 .cm-line:not(.cm-callout *)"
+          )
+        ).filter((el) => (el.textContent ?? "").trim().length > 0);
+        if (cmNodes.length === 0) return;
+
+        const curLine = this.fogCursorLine.get(fogLeaf);
+        const curIdx =
+          curLine !== undefined
+            ? cmNodes.findIndex((el) => this.getCmLineNumber(fogLeaf.view as MarkdownView, el) === curLine)
+            : -1;
+
+        if (key === "j" || key === "k") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const nextIdx =
+            key === "j"
+              ? curIdx < 0
+                ? 0
+                : Math.min(cmNodes.length - 1, curIdx + 1)
+              : curIdx <= 0
+                ? 0
+                : curIdx - 1;
+          const target = cmNodes[nextIdx];
+          if (target) {
+            fogLeaf.view.containerEl.querySelectorAll(".mr-fog-focus").forEach((n) => n.classList.remove("mr-fog-focus"));
+            target.classList.add("mr-fog-focus");
+            target.scrollIntoView({ block: "center", behavior: "smooth" });
+            const ln = this.getCmLineNumber(fogLeaf.view, target);
+            if (ln !== null) this.fogCursorLine.set(fogLeaf, ln);
+          }
+        } else if (ev.key === " " || ev.key === "Enter") {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const target =
+            (curIdx >= 0 ? cmNodes[curIdx] : null) ??
+            cmNodes.find((n) => !n.classList.contains("mr-fog-revealed") && n.getBoundingClientRect().bottom > 0) ??
+            cmNodes.find((n) => !n.classList.contains("mr-fog-revealed"));
+          if (target) {
+            const revealed = target.classList.toggle("mr-fog-revealed");
+            const ln = this.getCmLineNumber(fogLeaf.view, target);
+            const set = this.fogRevealedLines.get(fogLeaf);
+            if (ln !== null && set) {
+              if (revealed) set.add(ln);
+              else set.delete(ln);
+              this.fogCursorLine.set(fogLeaf, ln);
+            }
+            target.scrollIntoView({ block: "center", behavior: "smooth" });
+            this.updateFogHud();
+          }
+        }
+        return;
+      }
+
       const nodes = Array.from(
         fogLeaf.view.containerEl.querySelectorAll<HTMLElement>(".markdown-preview-view .mr-fog-target")
       );
       if (nodes.length === 0) return;
 
-      const key = ev.key.toLowerCase();
       if (key === "j" || key === "k") {
         ev.preventDefault();
         const curIdx = active ? nodes.indexOf(active) : -1;
@@ -406,7 +484,6 @@ export default class MarginaliaRecallPlugin extends Plugin {
           nextNode.scrollIntoView({ block: "center", behavior: "smooth" });
         }
       } else if ((ev.key === " " || ev.key === "Enter") && active && !nodes.includes(active)) {
-        // Prefer the first unrevealed block currently at or below viewport top so scrolling down never jumps up
         const inViewHidden = nodes.find(
           (n) => !n.classList.contains("mr-fog-revealed") && n.getBoundingClientRect().bottom > 0
         );
@@ -421,19 +498,42 @@ export default class MarginaliaRecallPlugin extends Plugin {
       }
     });
 
-    // Editor context menu: Add [!margin] note (uses selection snapshot as sourceParagraph if present)
+    // Editor context menu: Add margin note
     this.registerEvent(
       this.app.workspace.on("editor-menu", (menu, editor, info) => {
         if (!(info instanceof MarkdownView) || !info.file) return;
         const selected = editor.getSelection().trim();
         menu.addItem((item) =>
           item
-            .setTitle("Add [!margin] note")
+            .setTitle("Add margin note")
             .setIcon("feather")
             .onClick(() => {
               this.lastMarkdownLeaf = info.leaf;
               this.lastMarkdownFile = info.file;
               void this.triggerAddMarginalia(selected || undefined);
+            })
+        );
+      })
+    );
+
+    // File Explorer context menu (P2-2)
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file) => {
+        if (!(file instanceof TFile) || file.extension !== "md") return;
+        menu.addItem((item) =>
+          item
+            .setTitle("Mark as book chapter")
+            .setIcon("book-marked")
+            .onClick(() => {
+              void this.markNoteAsBookChapter(file);
+            })
+        );
+        menu.addItem((item) =>
+          item
+            .setTitle("Open margin digest")
+            .setIcon("scroll-text")
+            .onClick(() => {
+              void this.openReviewDigestModal("digest", undefined, file);
             })
         );
       })
@@ -510,6 +610,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
         for (const fogLeaf of this.fogLeaves) {
           if (fogLeaf.view instanceof MarkdownView) {
             if (fogLeaf.view.getMode() === "source") {
+              this.setLeafFogReadOnly(fogLeaf, true);
               this.reapplyCmFogForLeaf(fogLeaf);
             } else {
               fogLeaf.view.containerEl
@@ -592,11 +693,14 @@ export default class MarginaliaRecallPlugin extends Plugin {
   }
 
   onunload(): void {
+    document.body.classList.remove("mr-plugin");
     this.clearActivePassage();
     for (const leaf of this.fogLeaves) {
+      this.setLeafFogReadOnly(leaf, false);
       this.detachCmFogObserver(leaf);
     }
     this.fogLeaves.clear();
+    document.querySelectorAll(".mr-fog-focus").forEach((el) => el.classList.remove("mr-fog-focus"));
     document.querySelectorAll(".mr-fog-of-war").forEach((el) => el.classList.remove("mr-fog-of-war"));
     document.querySelectorAll(".mr-has-margins").forEach((el) => el.classList.remove("mr-has-margins"));
     document.querySelectorAll(".mr-fog-target[tabindex]").forEach((el) => el.removeAttribute("tabindex"));
@@ -614,6 +718,55 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
   refreshSelectionPopover(): void {
     this.selectionPopover?.refresh();
+  }
+
+  syncFogRibbonIcon(): void {
+    this.fogRibbonEl?.toggleClass("mr-hidden", !this.settings.showFogRibbonIcon);
+  }
+
+  private setLeafFogReadOnly(leaf: WorkspaceLeaf, active: boolean): void {
+    if (leaf.view instanceof MarkdownView) {
+      this.getEditorCmView(leaf.view)?.dispatch({ effects: setFogReadOnlyEffect.of(active) });
+    }
+  }
+
+  focusTargetEditor(file?: TFile | null): void {
+    const targetFile = file ?? this.getTargetMarkdownFile();
+    const leaf = targetFile ? this.findMarkdownLeaf(targetFile) : this.getTargetMarkdownLeaf();
+    if (!leaf) return;
+    this.app.workspace.setActiveLeaf(leaf, { focus: true });
+    if (leaf.view instanceof MarkdownView && leaf.view.getMode() === "source") {
+      leaf.view.editor.focus();
+    }
+  }
+
+  private async replaceFileTextPreservingUndo(
+    file: TFile,
+    transform: (raw: string) => { text: string; changed: boolean }
+  ): Promise<{ changed: boolean; liveRaw?: string }> {
+    const mdLeaf = this.findMarkdownLeaf(file);
+    if (mdLeaf && mdLeaf.view instanceof MarkdownView && mdLeaf.view.getMode() === "source") {
+      const editor = mdLeaf.view.editor;
+      const before = editor.getValue();
+      const res = transform(before);
+      if (!res.changed || res.text === before) return { changed: false };
+      const diff = computeMinimalLineReplacement(before, res.text);
+      if (diff) {
+        editor.replaceRange(
+          diff.text,
+          { line: diff.fromLine, ch: diff.fromCh },
+          { line: diff.toLine, ch: diff.toCh }
+        );
+      }
+      return { changed: true, liveRaw: editor.getValue() };
+    }
+    let didChange = false;
+    await this.app.vault.process(file, (raw) => {
+      const res = transform(raw);
+      didChange = res.changed;
+      return res.changed ? res.text : raw;
+    });
+    return { changed: didChange };
   }
 
   getActivePassagePath(): string | null {
@@ -706,13 +859,13 @@ export default class MarginaliaRecallPlugin extends Plugin {
   }
 
   private normalizePassageText(raw: string): string {
-    return raw.replace(/[*_~`]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+    return stripInlineMarkdown(raw);
   }
 
   private passageTextMatches(blockText: string, needle: string): boolean {
     const hay = this.normalizePassageText(blockText);
     if (!hay || !needle) return false;
-    return hay === needle || (hay.includes(needle) && needle.length >= 4) || (needle.includes(hay) && hay.length >= 4);
+    return hay === needle || (hay.includes(needle) && needle.length >= 8) || (needle.includes(hay) && hay.length >= 8);
   }
 
   private applyActivePassageHighlight(): void {
@@ -780,7 +933,8 @@ export default class MarginaliaRecallPlugin extends Plugin {
           text,
           startLine: ctx.passageStartLine ?? undefined,
           endLine: ctx.passageEndLine ?? undefined,
-          anchored: ctx.passageAnchored
+          anchored: ctx.passageAnchored,
+          fromSelection: Boolean(selectionText?.trim())
         }
       : null;
     await this.activateBookView("margin", true, pending);
@@ -986,22 +1140,26 @@ export default class MarginaliaRecallPlugin extends Plugin {
       this.fogLeafFiles.set(leaf, view.file?.path ?? "");
       view.containerEl.addClass("mr-fog-of-war");
       view.containerEl.querySelectorAll(".mr-fog-target").forEach((el) => el.setAttribute("tabindex", "0"));
+      this.setLeafFogReadOnly(leaf, true);
       this.attachCmFogObserver(leaf);
     } else {
       this.fogLeaves.delete(leaf);
       this.detachCmFogObserver(leaf);
+      this.setLeafFogReadOnly(leaf, false);
       this.fogRevealedLines.delete(leaf);
       this.fogLeafFiles.delete(leaf);
+      this.fogCursorLine.delete(leaf);
       view.containerEl.removeClass("mr-fog-of-war");
       view.containerEl.querySelectorAll(".mr-fog-target").forEach((el) => el.removeAttribute("tabindex"));
       view.containerEl.querySelectorAll(".mr-fog-revealed").forEach((el) => el.classList.remove("mr-fog-revealed"));
+      view.containerEl.querySelectorAll(".mr-fog-focus").forEach((el) => el.classList.remove("mr-fog-focus"));
     }
 
     this.syncFogHud();
     new Notice(
       enabling
-        ? "Fog of War active on this pane: speak ideas aloud from [!margin] clues, click blurred blocks to verify."
-        : "Fog of War exited for this pane."
+        ? "Fog of War active (read-only): use j/k & Space or click blocks to reveal. Esc to exit."
+        : "Fog of War exited."
     );
     void this.refreshBookViews();
   }
@@ -1350,11 +1508,15 @@ export default class MarginaliaRecallPlugin extends Plugin {
     } else {
       this.clearActivePassage();
     }
+    const anchorEndLine = ctx.passageAnchored && ctx.passageEndLine !== null ? ctx.passageEndLine : undefined;
     new AddMarginaliaModal(
       this.app,
       ctx.priorBlocks,
       (calloutMarkdown) => {
-        void this.insertMarginaliaIntoFile(file, calloutMarkdown, snapshot);
+        void this.insertMarginaliaIntoFile(file, calloutMarkdown, {
+          sourceSnippet: snapshot,
+          anchorEndLine
+        });
       },
       {
         strictKaplan: this.settings.strictKaplanMode,
@@ -1394,15 +1556,13 @@ export default class MarginaliaRecallPlugin extends Plugin {
         initialBlock: liveBlock,
         onSubmitPayload: (updatedPayload: FormatMarginInput) => {
           void (async () => {
-            let didReplace = false;
-            await this.app.vault.process(file, (latest) => {
+            const editRes = await this.replaceFileTextPreservingUndo(file, (latest) => {
               const res = replaceMarginBlockDetailed(latest, liveBlock.index, updatedPayload, {
                 expectedCurrent: liveBlock.current
               });
-              didReplace = res.replaced;
-              return res.text;
+              return { text: res.text, changed: res.replaced };
             });
-            if (!didReplace) {
+            if (!editRes.changed) {
               const fallbackCallout = formatMarginCallout({
                 ...updatedPayload,
                 index: liveBlock.index,
@@ -1423,9 +1583,9 @@ export default class MarginaliaRecallPlugin extends Plugin {
               return;
             }
             this.marginParseCache.delete(file.path);
-            await this.indexSingleFile(file);
+            await this.indexSingleFile(file, editRes.liveRaw);
             await this.syncLayoutForFile(file);
-            new Notice("Updated [!margin] note.");
+            new Notice("Updated margin note.");
             await this.refreshBookViews();
           })();
         }
@@ -1435,18 +1595,19 @@ export default class MarginaliaRecallPlugin extends Plugin {
 
   async openReviewDigestModal(
     initialTab: "digest" | "quiz" = "digest",
-    specificBook?: BookTree
+    specificBook?: BookTree,
+    specificFile?: TFile
   ): Promise<void> {
     const entries: DigestEntry[] = [];
-    let titleText = "Library Review";
+    let titleText = "All library notes";
 
     if (specificBook) {
-      titleText = specificBook.bookTitle;
+      titleText = normalizeNfc(specificBook.bookTitle);
       for (const note of specificBook.unassigned ?? []) {
         for (const b of note.margins) {
           entries.push({
             key: `${note.path}:${b.index}`,
-            section: `Intro / Unassigned — ${note.basename}`,
+            section: normalizeNfc(`Intro / Unassigned — ${note.basename}`),
             notePath: note.path,
             block: b
           });
@@ -1457,7 +1618,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
           for (const b of part.margins) {
             entries.push({
               key: `${part.path}:${b.index}`,
-              section: `Chapter ${ch.chapter} — ${part.basename}`,
+              section: normalizeNfc(`Chapter ${ch.chapter} — ${part.basename}`),
               notePath: part.path,
               block: b
             });
@@ -1465,16 +1626,16 @@ export default class MarginaliaRecallPlugin extends Plugin {
         }
       }
     } else {
-      const activeFile = this.getTargetMarkdownFile();
+      const activeFile = specificFile ?? this.getTargetMarkdownFile();
       if (activeFile) {
         const raw = await this.app.vault.cachedRead(activeFile);
         const blocks = parseMarginBlocks(raw);
-        if (blocks.length > 0) {
-          titleText = activeFile.basename;
+        if (blocks.length > 0 || specificFile) {
+          titleText = normalizeNfc(activeFile.basename);
           for (const b of blocks) {
             entries.push({
               key: `${activeFile.path}:${b.index}`,
-              section: activeFile.basename,
+              section: normalizeNfc(activeFile.basename),
               notePath: activeFile.path,
               block: b
             });
@@ -1482,15 +1643,15 @@ export default class MarginaliaRecallPlugin extends Plugin {
         }
       }
 
-      // Fall back to full library if active note has no [!margin] notes
-      if (entries.length === 0) {
+      if (!specificFile && entries.length === 0) {
+        titleText = "All library notes";
         const lib = await this.scanLibrary();
         for (const book of lib.books) {
           for (const note of book.unassigned ?? []) {
             for (const b of note.margins) {
               entries.push({
                 key: `${note.path}:${b.index}`,
-                section: `${book.bookTitle} • Intro`,
+                section: normalizeNfc(`${book.bookTitle} • Intro`),
                 notePath: note.path,
                 block: b
               });
@@ -1501,7 +1662,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
               for (const b of part.margins) {
                 entries.push({
                   key: `${part.path}:${b.index}`,
-                  section: `${book.bookTitle} • Ch. ${ch.chapter}`,
+                  section: normalizeNfc(`${book.bookTitle} • Ch. ${ch.chapter}`),
                   notePath: part.path,
                   block: b
                 });
@@ -1513,7 +1674,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
           for (const b of note.margins) {
             entries.push({
               key: `${note.path}:${b.index}`,
-              section: note.basename,
+              section: normalizeNfc(note.basename),
               notePath: note.path,
               block: b
             });
@@ -1547,25 +1708,53 @@ export default class MarginaliaRecallPlugin extends Plugin {
   async insertMarginaliaIntoFile(
     file: TFile,
     calloutMarkdown: string,
-    sourceSnippet?: string
+    opts?: string | { sourceSnippet?: string; anchorEndLine?: number; label?: string }
   ): Promise<void> {
+    const parsedOpts = typeof opts === "string" ? { sourceSnippet: opts } : (opts ?? {});
+    const sourceSnippet = parsedOpts.sourceSnippet;
+    const anchorEndLine = parsedOpts.anchorEndLine;
+    const labelText = parsedOpts.label?.trim() ? ` ${normalizeNfc(parsedOpts.label.trim())}` : "";
+
     this.clearActivePassage();
     const mdLeaf = this.findMarkdownLeaf(file);
-    let showedFallbackNotice = false;
+    let noticeMsg = `Saved margin${labelText}.`;
     let liveRaw: string | undefined;
 
     if (mdLeaf && mdLeaf.view instanceof MarkdownView && mdLeaf.view.getMode() === "source") {
       const editor = mdLeaf.view.editor;
       const docText = editor.getValue();
-      const cursorLine = this.getEffectiveCursorLine(mdLeaf.view);
-      const safeLine = findSafeInsertLine(docText, cursorLine);
-      const lineText = editor.getLine(safeLine);
-      const hasNextLine = safeLine + 1 < editor.lineCount();
-      const nextLineText = hasNextLine ? editor.getLine(safeLine + 1) : "";
-      const insertPos = { line: safeLine, ch: lineText.length };
-      const prefix = lineText.trim().length > 0 ? "\n\n" : "\n";
-      const suffix = !hasNextLine || nextLineText.trim().length > 0 ? "\n" : "";
-      editor.replaceRange(`${prefix}${calloutMarkdown}${suffix}`, insertPos);
+      if (docText.trim().length === 0) {
+        editor.replaceRange(`${calloutMarkdown}\n`, { line: 0, ch: 0 });
+        noticeMsg = `Saved margin${labelText} in note.`;
+      } else {
+        let targetLine: number;
+        let anchoredToPassage = false;
+        if (typeof anchorEndLine === "number" && anchorEndLine >= 0 && anchorEndLine < editor.lineCount()) {
+          targetLine = anchorEndLine;
+          anchoredToPassage = true;
+        } else if (sourceSnippet) {
+          const snippetLine = findInsertLineAfterSnippet(docText, sourceSnippet);
+          if (snippetLine !== null) {
+            targetLine = snippetLine;
+            anchoredToPassage = true;
+          } else {
+            targetLine = this.getEffectiveCursorLine(mdLeaf.view);
+          }
+        } else {
+          targetLine = this.getEffectiveCursorLine(mdLeaf.view);
+        }
+        const safeLine = findSafeInsertLine(docText, targetLine);
+        const lineText = editor.getLine(safeLine);
+        const hasNextLine = safeLine + 1 < editor.lineCount();
+        const nextLineText = hasNextLine ? editor.getLine(safeLine + 1) : "";
+        const insertPos = { line: safeLine, ch: lineText.length };
+        const prefix = lineText.trim().length > 0 ? "\n\n" : "\n";
+        const suffix = !hasNextLine || nextLineText.trim().length > 0 ? "\n" : "";
+        editor.replaceRange(`${prefix}${calloutMarkdown}${suffix}`, insertPos);
+        noticeMsg = anchoredToPassage
+          ? `Saved margin${labelText} below focused passage.`
+          : `Saved margin${labelText} at cursor.`;
+      }
       liveRaw = editor.getValue();
     } else if (sourceSnippet) {
       let anchored = false;
@@ -1581,21 +1770,26 @@ export default class MarginaliaRecallPlugin extends Plugin {
         lines.splice(anchorLine + 1, 0, ...insertItems);
         return lines.join("\n");
       });
-      if (!anchored) {
+      if (anchored) {
+        noticeMsg = `Saved margin${labelText} below selected passage.`;
+      } else {
         await this.app.vault.append(file, `\n\n${calloutMarkdown}\n`);
-        showedFallbackNotice = true;
-        new Notice("Could not uniquely locate selected passage — appended [!margin] note at end of file.");
+        noticeMsg = `Could not locate passage — appended margin${labelText} at end of note.`;
       }
     } else {
-      await this.app.vault.append(file, `\n\n${calloutMarkdown}\n`);
+      const raw = await this.app.vault.cachedRead(file);
+      const prefix = raw.trim().length === 0 ? "" : "\n\n";
+      await this.app.vault.append(file, `${prefix}${calloutMarkdown}\n`);
+      noticeMsg = `Saved margin${labelText} at end of note.`;
     }
     this.marginParseCache.delete(file.path);
     await this.indexSingleFile(file, liveRaw);
     await this.syncLayoutForFile(file);
-    if (!showedFallbackNotice) {
-      new Notice("Inserted [!margin] note.");
-    }
+    new Notice(noticeMsg);
     await this.refreshBookViews();
+    if (this.settings.returnFocusAfterSave) {
+      this.focusTargetEditor(file);
+    }
   }
 
   async jumpToLineInFile(file: TFile, line: number): Promise<void> {
@@ -2011,16 +2205,24 @@ export default class MarginaliaRecallPlugin extends Plugin {
         ? Math.max(1, ...existingParts) + 1
         : undefined;
 
-    await this.app.fileManager.processFrontMatter(file, (fm) => {
-      fm[this.settings.bookField] = `[[${bookName}]]`;
-      fm[this.settings.chapterField] = chapter;
-      if (nextPart !== undefined) fm[this.settings.partField] = nextPart;
-    });
-
-    await this.indexSingleFile(file);
-    const partSuffix = nextPart !== undefined ? `, Part ${nextPart}` : "";
-    new Notice(`Tagged as "${bookName}" — Chapter ${chapter}${partSuffix}.`);
-    await this.refreshBookViews();
+    new MarkBookChapterModal(
+      this.app,
+      { book: bookName, chapter, part: nextPart, atVaultRoot: !parentName },
+      (confirmed) => {
+        void (async () => {
+          await this.app.fileManager.processFrontMatter(file, (fm) => {
+            fm[this.settings.bookField] = `[[${confirmed.book}]]`;
+            fm[this.settings.chapterField] = confirmed.chapter;
+            if (confirmed.part !== undefined) fm[this.settings.partField] = confirmed.part;
+            else delete fm[this.settings.partField];
+          });
+          await this.indexSingleFile(file);
+          const partSuffix = confirmed.part !== undefined ? `, Part ${confirmed.part}` : "";
+          new Notice(`Tagged as "${normalizeNfc(confirmed.book)}" — Chapter ${confirmed.chapter}${partSuffix}.`);
+          await this.refreshBookViews();
+        })();
+      }
+    ).open();
   }
 
   async syncActiveNoteToAnki(): Promise<void> {
@@ -2028,48 +2230,69 @@ export default class MarginaliaRecallPlugin extends Plugin {
       new Notice("AnkiConnect requires Anki Desktop (localhost). Use Margin Digest or Pop Quiz on Mobile.");
       return;
     }
-
     if (this.isSyncingAnki) {
       new Notice("Anki sync is already in progress.");
       return;
     }
 
+    const file = this.getTargetMarkdownFile();
+    if (!file) {
+      new Notice("Open a Markdown note containing margin notes before syncing to Anki.");
+      return;
+    }
+
+    const initialContent = await this.readLiveMarkdown(file);
+    const margins = parseMarginBlocks(initialContent);
+    if (margins.length === 0) {
+      new Notice("No margin notes found in this note to sync.");
+      return;
+    }
+
+    const selective = this.settings.ankiSelectiveSync;
+    const toSync = margins.filter((b) => shouldSyncToAnki(b, selective));
+    const skippedCount = margins.filter((b) => Boolean(b.current)).length - toSync.length;
+    if (toSync.length === 0) {
+      new Notice(
+        "Selective Anki sync: no margin notes have a Recall question or ★ / ! / → symbol. Tag a note or disable Selective sync in Settings."
+      );
+      return;
+    }
+
+    const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    const rawBook = normalizeWikiTarget(fm?.[this.settings.bookField]);
+    const bookTitle = rawBook ? displayTitleFromBookKey(rawBook) : undefined;
+    const chapter = parsePositiveInt(fm?.[this.settings.chapterField]);
+    const deckName = buildDeckName(this.settings.ankiDeckPrefix, bookTitle, chapter);
+
+    new AnkiSyncPreviewModal(
+      this.app,
+      {
+        noteTitle: file.basename,
+        deckName,
+        toCreate: toSync.filter((b) => !b.ankiId),
+        toUpdate: toSync.filter((b) => Boolean(b.ankiId)),
+        skippedCount
+      },
+      () => {
+        void this.executeAnkiSync(file, toSync, skippedCount, bookTitle, chapter);
+      }
+    ).open();
+  }
+
+  private async executeAnkiSync(
+    file: TFile,
+    toSync: MarginBlock[],
+    skippedCount: number,
+    bookTitle?: string,
+    chapter?: number
+  ): Promise<void> {
+    if (this.isSyncingAnki) return;
     this.isSyncingAnki = true;
-    let targetFile: TFile | null = null;
     let createdCount = 0;
     let updatedCount = 0;
     const idUpdates: AnkiIdUpdate[] = [];
 
     try {
-      const file = this.getTargetMarkdownFile();
-      if (!file) {
-        new Notice("Open a Markdown note containing [!margin] notes before syncing to Anki.");
-        return;
-      }
-      targetFile = file;
-
-      const initialContent = await this.app.vault.cachedRead(file);
-      const margins = parseMarginBlocks(initialContent);
-      if (margins.length === 0) {
-        new Notice("No `> [!margin]` callouts found in this note to sync.");
-        return;
-      }
-
-      const selective = this.settings.ankiSelectiveSync;
-      const toSync = margins.filter((b) => shouldSyncToAnki(b, selective));
-      const skippedCount = margins.filter((b) => Boolean(b.current)).length - toSync.length;
-
-      if (toSync.length === 0) {
-        new Notice(
-          "Selective Anki sync: no [!margin] notes have a Question or ★ / ! / → symbol. Tag a note or disable Selective sync in Settings."
-        );
-        return;
-      }
-
-      const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
-      const rawBook = normalizeWikiTarget(fm?.[this.settings.bookField]);
-      const bookTitle = rawBook ? displayTitleFromBookKey(rawBook) : undefined;
-      const chapter = parsePositiveInt(fm?.[this.settings.chapterField]);
       const vaultName = this.app.vault.getName();
       const ensuredDecks = new Set<string>();
 
@@ -2080,7 +2303,7 @@ export default class MarginaliaRecallPlugin extends Plugin {
             block,
             vaultName,
             notePath: file.path,
-            noteTitle: file.basename,
+            noteTitle: normalizeNfc(file.basename),
             bookTitle,
             chapter,
             deckPrefix: this.settings.ankiDeckPrefix,
@@ -2090,10 +2313,8 @@ export default class MarginaliaRecallPlugin extends Plugin {
           },
           ensuredDecks
         );
-
         if (result.created) createdCount++;
         else updatedCount++;
-
         if (result.ankiId !== block.ankiId) {
           idUpdates.push({
             index: block.index,
@@ -2105,28 +2326,25 @@ export default class MarginaliaRecallPlugin extends Plugin {
       }
 
       const skipNote = skippedCount > 0 ? `, skipped ${skippedCount} non-key` : "";
-      new Notice(
-        `AnkiConnect: Created ${createdCount}, updated ${updatedCount}${skipNote}.`
-      );
+      new Notice(`AnkiConnect: Created ${createdCount}, updated ${updatedCount}${skipNote}.`);
     } catch (err) {
       new Notice(
         `AnkiConnect sync failed (${this.settings.ankiConnectUrl}): ${(err as Error).message}. Make sure Anki Desktop is running with AnkiConnect.`
       );
     } finally {
       try {
-        // Flush any newly assigned Anki IDs onto the latest note text so partial failures never duplicate cards
-        if (idUpdates.length > 0 && targetFile) {
+        if (idUpdates.length > 0) {
           let skippedUpdates: AnkiIdUpdate[] = [];
-          await this.app.vault.process(targetFile, (latest) => {
+          const writeRes = await this.replaceFileTextPreservingUndo(file, (latest) => {
             const applied = applyAnkiIdUpdates(latest, idUpdates);
             skippedUpdates = applied.skipped;
-            return applied.text;
+            return { text: applied.text, changed: applied.text !== latest };
           });
-          this.marginParseCache.delete(targetFile.path);
-          await this.indexSingleFile(targetFile);
+          this.marginParseCache.delete(file.path);
+          await this.indexSingleFile(file, writeRes.liveRaw);
           if (skippedUpdates.length > 0) {
             new Notice(
-              `AnkiConnect warning: ${skippedUpdates.length} synced [!margin] note(s) changed during sync, so their Anki ID was not written back. Re-syncing may create duplicate cards.`
+              `AnkiConnect warning: ${skippedUpdates.length} synced margin note(s) changed during sync, so their Anki ID was not written back.`
             );
           }
         }
@@ -2146,15 +2364,20 @@ export default class MarginaliaRecallPlugin extends Plugin {
   ): Promise<void> {
     const { workspace } = this.app;
     let leaf = workspace.getLeavesOfType(BOOK_VIEW_TYPE)[0];
+    let created = false;
     if (!leaf) {
       const rightLeaf = workspace.getRightLeaf(false);
       if (!rightLeaf) return;
       leaf = rightLeaf;
+      created = true;
       await leaf.setViewState({ type: BOOK_VIEW_TYPE, active: true });
     }
     await workspace.revealLeaf(leaf);
-    if (tab && leaf.view instanceof BookLibraryView) {
-      await leaf.view.setTab(tab, focusInput, pendingSource);
+    if (leaf.view instanceof BookLibraryView) {
+      const targetTab = tab ?? (created ? (this.getTargetMarkdownFile() ? "margin" : "library") : undefined);
+      if (targetTab) {
+        await leaf.view.setTab(targetTab, focusInput, pendingSource);
+      }
     }
   }
 

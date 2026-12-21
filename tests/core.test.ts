@@ -8,6 +8,7 @@ import {
   buildLibraryIndex,
   computeAnkiSyncTag,
   computeBookProgress,
+  computeMinimalLineReplacement,
   computeCopyOverlap,
   countSentences,
   countWords,
@@ -24,6 +25,7 @@ import {
   findSafeInsertLine,
   formatDigestMarkdown,
   formatMarginCallout,
+  formatRollupRange,
   getLockedPriorChapters,
   findParagraphRangeForSnippet,
   getMergePair,
@@ -32,6 +34,7 @@ import {
   getPriorMarginBlocks,
   hasMarginCallout,
   inferChapterNumber,
+  normalizeNfc,
   isLineRangeInMarginBlock,
   normalizeWikiTarget,
   parseMarginBlocks,
@@ -565,7 +568,7 @@ test("v3.3.1 post-processor line matching, Source-mode [!margin] detection, and 
   assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 6, 6), false);
   assert.equal(isLineRangeInMarginBlock(getLine, editorLines.length, 8, 8), false);
 
-  assert.equal(DEFAULT_SETTINGS.selectionPopover, false);
+  assert.equal(DEFAULT_SETTINGS.selectionPopover, true);
   assert.equal(DEFAULT_SETTINGS.enforceChapterGateVaultWide, false);
 });
 
@@ -994,4 +997,57 @@ test("v4.1.0 helpers: captureMode auto, findParagraphRangeForSnippet, cluster ro
   // Rollup sources start from the block carrying the last rollup (never older merged text)
   assert.deepEqual(getRollupSources(blocks).map((b) => b.title), ["¶3", "¶4"]);
   assert.deepEqual(getRollupSources(blocks.slice(0, 2)).map((b) => b.title), ["¶1", "¶2"]);
+});
+
+test("v4.3.0 helpers: normalizeNfc, formatRollupRange, cumulativeRange, computeMinimalLineReplacement, and UX defaults", () => {
+  assert.equal(DEFAULT_SETTINGS.selectionPopover, true);
+  assert.equal(DEFAULT_SETTINGS.returnFocusAfterSave, false);
+  assert.equal(DEFAULT_SETTINGS.showFogRibbonIcon, false);
+
+  // NFC normalization merges macOS NFD Vietnamese diacritics
+  const nfd = "Chương 1: Sách".normalize("NFD");
+  assert.equal(normalizeNfc(nfd), "Chương 1: Sách");
+
+  // Accurate cluster rollup range in Markdown callout
+  const blocks = [
+    { index: 3, title: "¶3", startLine: 0, endLine: 1, cumulative: "", current: "Third.", reflection: "", question: "" },
+    { index: 4, title: "¶4", startLine: 3, endLine: 4, cumulative: "", current: "Fourth.", reflection: "", question: "" }
+  ];
+  assert.equal(formatRollupRange(blocks), "3–4");
+  const md = formatMarginCallout({
+    index: 5,
+    cumulative: "Combined 3 & 4.",
+    cumulativeRange: formatRollupRange(blocks),
+    current: "Fifth."
+  });
+  assert.match(md, /\*\*Cumulative \(3–4\):\*\* Combined 3 & 4\./);
+  assert.equal(parseMarginBlocks(md)[0].cumulative, "Combined 3 & 4.");
+
+  // Undo-safe minimal line diff helper covers replace, insert, and delete at top/mid/bottom
+  const apply = (src: string, rep: ReturnType<typeof computeMinimalLineReplacement>): string => {
+    if (!rep) return src;
+    const lines = src.split("\n");
+    const offset = (line: number, ch: number) =>
+      lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0) + ch;
+    const from = offset(rep.fromLine, rep.fromCh);
+    const to = offset(rep.toLine, rep.toCh);
+    return src.slice(0, from) + rep.text + src.slice(to);
+  };
+
+  assert.equal(computeMinimalLineReplacement("a\nb", "a\nb"), null);
+  const cases: Array<[string, string]> = [
+    ["a\nb\nc", "a\nB\nc"],
+    ["a\nb\nc", "a\nb\nX\nc"],
+    ["a\nb", "X\na\nb"],
+    ["a\nb", "a\nb\nX"],
+    ["a\nX\nb", "a\nb"],
+    ["X\na\nb", "a\nb"],
+    ["a\nb\nX", "a\nb"],
+    ["a\nb\nc\nd", "a\nB1\nB2\nd"]
+  ];
+  for (const [before, after] of cases) {
+    const diff = computeMinimalLineReplacement(before, after);
+    assert.ok(diff, `expected diff for ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    assert.equal(apply(before, diff), after);
+  }
 });

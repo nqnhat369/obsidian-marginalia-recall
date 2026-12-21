@@ -8,10 +8,12 @@ import {
   filterDigestBySymbol,
   formatDigestMarkdown,
   formatMarginCallout,
+  formatRollupRange,
   getMergePair,
   getRollupSources,
   isClusterBoundary,
   MARGIN_SYMBOLS,
+  normalizeNfc,
   pickPopQuizItem,
   quizStateKey,
   type ChapterGroup,
@@ -465,6 +467,8 @@ export class AddMarginaliaModal extends Modal {
   private priorBlocks: MarginBlock[];
   private onSubmit: (calloutMarkdown: string) => void;
   private options: CaptureModalOptions;
+  private savedDraftOnClose = false;
+  private wasSubmitted = false;
 
   constructor(
     app: App,
@@ -803,9 +807,11 @@ export class AddMarginaliaModal extends Modal {
           qInput.value.trim()
       );
       if (!hasContent) {
+        this.savedDraftOnClose = false;
         this.options.onDraftChange(null);
         return;
       }
+      this.savedDraftOnClose = true;
       this.options.onDraftChange({
         symbol: selectedSymbol,
         title: customTitle,
@@ -845,8 +851,9 @@ export class AddMarginaliaModal extends Modal {
         refField.reset();
         qField.reset();
         draftBar.remove();
+        this.savedDraftOnClose = false;
         this.options.onDraftChange?.(null);
-        (forceRollup && cumInput ? cumInput : curInput).focus();
+        curInput.focus();
       });
     }
 
@@ -900,6 +907,8 @@ export class AddMarginaliaModal extends Modal {
       }
 
       submitted = true;
+      this.wasSubmitted = true;
+      this.savedDraftOnClose = false;
       this.options.onDraftChange?.(null);
 
       const payload: FormatMarginInput = {
@@ -907,6 +916,7 @@ export class AddMarginaliaModal extends Modal {
         title: titleInput.value,
         symbol: selectedSymbol,
         cumulative: cumInput?.value ?? "",
+        cumulativeRange: formatRollupRange(rollupSources),
         current: curInput.value,
         example: exInput.value,
         reflection: refInput.value,
@@ -953,10 +963,13 @@ export class AddMarginaliaModal extends Modal {
     saveBtn.setAttr("type", "button");
     saveBtn.addEventListener("click", () => submit(false));
 
-    window.setTimeout(() => (forceRollup && cumInput ? cumInput : curInput).focus(), 30);
+    window.setTimeout(() => curInput.focus(), 30);
   }
 
   onClose(): void {
+    if (!this.wasSubmitted && this.savedDraftOnClose && !this.options.initialBlock) {
+      new Notice("Margin draft saved — reopen to continue.");
+    }
     this.contentEl.empty();
     this.options.onClose?.();
   }
@@ -1274,7 +1287,7 @@ export class ReviewDigestModal extends Modal {
     onRateQuiz?: (entry: DigestEntry, outcome: "clear" | "foggy") => QuizRecallState | void
   ) {
     super(app);
-    this.titleText = titleText;
+    this.titleText = normalizeNfc(titleText);
     this.entries = entries;
     this.activeTab = initialTab;
     this.onJump = onJump;
@@ -1643,6 +1656,212 @@ export class ReviewDigestModal extends Modal {
       document.removeEventListener("keydown", this.keydownHandler);
       this.keydownHandler = null;
     }
+    this.contentEl.empty();
+  }
+}
+
+// ─── Confirm Modal: Mark Active Note as Book Chapter (P0-4) ───
+export interface MarkBookChapterResult {
+  book: string;
+  chapter: number;
+  part?: number;
+}
+
+export class MarkBookChapterModal extends Modal {
+  private defaults: MarkBookChapterResult & { atVaultRoot: boolean };
+  private onConfirm: (res: MarkBookChapterResult) => void;
+
+  constructor(
+    app: App,
+    defaults: MarkBookChapterResult & { atVaultRoot: boolean },
+    onConfirm: (res: MarkBookChapterResult) => void
+  ) {
+    super(app);
+    this.defaults = defaults;
+    this.onConfirm = onConfirm;
+  }
+
+  onOpen(): void {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass("mr-modal-shell", "is-confirm-modal");
+    contentEl.empty();
+    contentEl.addClass("mr-modal");
+
+    createModalHeader(
+      contentEl,
+      "book-marked",
+      "Book metadata",
+      "Mark note as book chapter",
+      this.defaults.atVaultRoot
+        ? "This note is in the vault root — enter the book title below before saving YAML properties."
+        : "Confirm the frontmatter properties to write into this note."
+    );
+
+    const errEl = contentEl.createDiv({ cls: "mr-inline-error mr-hidden" });
+    errEl.setAttr("role", "alert");
+
+    const form = contentEl.createDiv({ cls: "mr-editorial-form" });
+
+    const bookGroup = form.createDiv({ cls: "mr-field-flat" });
+    bookGroup.createEl("label", { cls: "mr-field-label", text: "Book title *" }).setAttr("for", "mr-mark-book");
+    bookGroup.createDiv({ cls: "mr-field-hint", text: 'Saved as book: "[[Title]]" in frontmatter.' });
+    const bookInput = bookGroup.createEl("input", { cls: "mr-input-pill", type: "text" });
+    bookInput.id = "mr-mark-book";
+    bookInput.value = normalizeNfc(this.defaults.book);
+    bookInput.placeholder = "e.g. Deep Work";
+
+    const row = form.createDiv({ cls: "mr-two-col" });
+    const chGroup = row.createDiv({ cls: "mr-field-flat" });
+    chGroup.createEl("label", { cls: "mr-field-label", text: "Chapter *" }).setAttr("for", "mr-mark-ch");
+    const chInput = chGroup.createEl("input", { cls: "mr-input-pill", type: "number" });
+    chInput.id = "mr-mark-ch";
+    chInput.min = "1";
+    chInput.value = String(this.defaults.chapter);
+
+    const partGroup = row.createDiv({ cls: "mr-field-flat" });
+    partGroup.createEl("label", { cls: "mr-field-label", text: "Part (optional)" }).setAttr("for", "mr-mark-part");
+    const partInput = partGroup.createEl("input", { cls: "mr-input-pill", type: "number" });
+    partInput.id = "mr-mark-part";
+    partInput.min = "1";
+    partInput.placeholder = "Blank if single file";
+    if (this.defaults.part !== undefined) partInput.value = String(this.defaults.part);
+
+    const submit = () => {
+      const book = bookInput.value.trim();
+      const chapter = Number.parseInt(chInput.value.trim(), 10);
+      const rawPart = partInput.value.trim();
+      const part = rawPart ? Number.parseInt(rawPart, 10) : undefined;
+      if (!book) {
+        errEl.setText("Enter a book title.");
+        errEl.removeClass("mr-hidden");
+        bookInput.focus();
+        return;
+      }
+      if (!Number.isFinite(chapter) || chapter < 1) {
+        errEl.setText("Chapter must be a positive number.");
+        errEl.removeClass("mr-hidden");
+        chInput.focus();
+        return;
+      }
+      if (rawPart && (!Number.isFinite(part) || (part ?? 0) < 1)) {
+        errEl.setText("Part must be a positive number or left blank.");
+        errEl.removeClass("mr-hidden");
+        partInput.focus();
+        return;
+      }
+      this.onConfirm({ book, chapter, part });
+      this.close();
+    };
+
+    [bookInput, chInput, partInput].forEach((el) => {
+      el.addEventListener("keydown", (ev: KeyboardEvent) => {
+        if (ev.key === "Enter") {
+          ev.preventDefault();
+          submit();
+        }
+      });
+    });
+
+    const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
+    const cancelBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Cancel" });
+    cancelBtn.setAttr("type", "button");
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const saveBtn = actions.createEl("button", { cls: "mr-btn mr-btn-primary" });
+    saveBtn.createSpan({ text: "Save properties" });
+    createKbd(saveBtn, "↵", "is-on-accent");
+    saveBtn.setAttr("type", "button");
+    saveBtn.addEventListener("click", submit);
+
+    window.setTimeout(() => {
+      bookInput.focus();
+      bookInput.select();
+    }, 25);
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
+// ─── Preview Modal: Anki Sync Confirmation (P1-4) ───
+export interface AnkiSyncPreviewData {
+  noteTitle: string;
+  deckName: string;
+  toCreate: MarginBlock[];
+  toUpdate: MarginBlock[];
+  skippedCount: number;
+}
+
+export class AnkiSyncPreviewModal extends Modal {
+  private preview: AnkiSyncPreviewData;
+  private onConfirm: () => void;
+
+  constructor(app: App, preview: AnkiSyncPreviewData, onConfirm: () => void) {
+    super(app);
+    this.preview = preview;
+    this.onConfirm = onConfirm;
+  }
+
+  onOpen(): void {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass("mr-modal-shell", "is-confirm-modal");
+    contentEl.empty();
+    contentEl.addClass("mr-modal");
+
+    const total = this.preview.toCreate.length + this.preview.toUpdate.length;
+    createModalHeader(
+      contentEl,
+      "upload-cloud",
+      "AnkiConnect sync",
+      `Sync ${total} ${total === 1 ? "card" : "cards"} from ${normalizeNfc(this.preview.noteTitle)}`,
+      `Deck: ${normalizeNfc(this.preview.deckName)} · New card IDs will be saved as %%anki:id%% comments (undoable via Ctrl/Cmd+Z).`
+    );
+
+    const summaryBar = contentEl.createDiv({ cls: "mr-sync-summary" });
+    summaryBar.createSpan({ cls: "mr-badge", text: `${this.preview.toCreate.length} new` });
+    summaryBar.createSpan({ cls: "mr-badge", text: `${this.preview.toUpdate.length} update` });
+    if (this.preview.skippedCount > 0) {
+      summaryBar.createSpan({
+        cls: "mr-badge",
+        text: `${this.preview.skippedCount} skipped (selective)`
+      });
+    }
+
+    const list = contentEl.createDiv({ cls: "mr-context-list" });
+    const items = [...this.preview.toCreate, ...this.preview.toUpdate];
+    const MAX_PREVIEW = 8;
+    for (const b of items.slice(0, MAX_PREVIEW)) {
+      const row = list.createDiv({ cls: "mr-context-item" });
+      const tag = b.ankiId ? `${b.title} (update)` : `${b.title} (new)`;
+      row.createSpan({ cls: "mr-context-tag", text: normalizeNfc(tag) });
+      row.createSpan({ cls: "mr-context-text", text: normalizeNfc(b.current) });
+    }
+    if (items.length > MAX_PREVIEW) {
+      list.createDiv({
+        cls: "mr-field-hint",
+        text: `+ ${items.length - MAX_PREVIEW} more notes…`
+      });
+    }
+
+    const actions = contentEl.createDiv({ cls: "mr-modal-actions" });
+    const cancelBtn = actions.createEl("button", { cls: "mr-btn mr-btn-ghost", text: "Cancel" });
+    cancelBtn.setAttr("type", "button");
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const confirmBtn = actions.createEl("button", { cls: "mr-btn mr-btn-primary" });
+    confirmBtn.createSpan({ text: `Sync ${total} ${total === 1 ? "card" : "cards"}` });
+    createKbd(confirmBtn, "↵", "is-on-accent");
+    confirmBtn.setAttr("type", "button");
+    confirmBtn.addEventListener("click", () => {
+      this.close();
+      this.onConfirm();
+    });
+
+    window.setTimeout(() => confirmBtn.focus(), 25);
+  }
+
+  onClose(): void {
     this.contentEl.empty();
   }
 }

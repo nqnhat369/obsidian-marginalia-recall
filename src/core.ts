@@ -38,6 +38,8 @@ export interface MarginaliaSettings {
   enforceChapterGateVaultWide: boolean;
   ankiSelectiveSync: boolean;
   selectionPopover: boolean;
+  returnFocusAfterSave: boolean;
+  showFogRibbonIcon: boolean;
   unlockedChapters: Record<string, number>;
   drafts: Record<string, MarginComposerDraft>;
   quizProgress: Record<string, QuizRecallState>;
@@ -63,7 +65,9 @@ export const DEFAULT_SETTINGS: MarginaliaSettings = {
   enforceChapterGate: false,
   enforceChapterGateVaultWide: false,
   ankiSelectiveSync: true,
-  selectionPopover: false,
+  selectionPopover: true,
+  returnFocusAfterSave: false,
+  showFogRibbonIcon: false,
   unlockedChapters: {},
   drafts: {},
   quizProgress: {},
@@ -184,9 +188,13 @@ export function normalizeWikiTarget(raw: unknown): string | undefined {
   return trimmed;
 }
 
+export function normalizeNfc(text: string): string {
+  return text.normalize("NFC");
+}
+
 export function displayTitleFromBookKey(bookKey: string): string {
   const parts = bookKey.replace(/\.md$/i, "").split("/");
-  return parts[parts.length - 1] || bookKey;
+  return normalizeNfc(parts[parts.length - 1] || bookKey);
 }
 
 export function parsePositiveInt(raw: unknown): number | undefined {
@@ -309,6 +317,7 @@ export interface FormatMarginInput {
   title?: string;
   symbol?: MarginSymbol;
   cumulative?: string;
+  cumulativeRange?: string;
   current: string;
   example?: string;
   reflection?: string;
@@ -317,7 +326,7 @@ export interface FormatMarginInput {
 }
 
 export function formatMarginCallout(input: FormatMarginInput): string {
-  const oneLine = (s?: string) => (s ?? "").replace(/\r?\n+/g, " ").trim();
+  const oneLine = (s?: string) => (s ?? "").replace(/[ \t]*\r?\n+[ \t]*/g, " ").trim();
   const baseLabel = oneLine(input.title) || `¶${input.index}`;
   const headerLabel = input.symbol ? `${input.symbol} ${baseLabel}` : baseLabel;
   const lines = [`> [!margin] ${headerLabel}`];
@@ -328,7 +337,10 @@ export function formatMarginCallout(input: FormatMarginInput): string {
   const ref = oneLine(input.reflection);
   const q = oneLine(input.question);
 
-  if (cum) lines.push(`> - **Cumulative (1–${Math.max(1, input.index - 1)}):** ${cum}`);
+  if (cum) {
+    const range = input.cumulativeRange?.trim() || `1–${Math.max(1, input.index - 1)}`;
+    lines.push(`> - **Cumulative (${range}):** ${cum}`);
+  }
   lines.push(`> - **Current:** ${cur}`);
   if (ex) lines.push(`> - **Example:** ${ex}`);
   if (ref) lines.push(`> - **Reflection:** ${ref}`);
@@ -1032,7 +1044,7 @@ export function getPriorMarginBlocks(blocks: MarginBlock[], insertAfterLine: num
   return blocks.filter((b) => b.endLine <= insertAfterLine);
 }
 
-function stripInlineMarkdown(text: string): string {
+export function stripInlineMarkdown(text: string): string {
   return text
     .normalize("NFC")
     .replace(/%%[\s\S]*?%%/g, " ")
@@ -1232,6 +1244,70 @@ export function getRollupSources(priorBlocks: MarginBlock[], max = 8): MarginBlo
     }
   }
   return priorBlocks.slice(Math.max(start, priorBlocks.length - max)).filter((b) => b.current.trim());
+}
+
+/** Human-readable numeric span for the blocks actually summarized in a rollup (e.g. "3–4"). */
+export function formatRollupRange(sources: MarginBlock[]): string | undefined {
+  if (sources.length === 0) return undefined;
+  const first = sources[0].index;
+  const last = sources[sources.length - 1].index;
+  return first === last ? `${first}` : `${first}–${last}`;
+}
+
+export interface EditorRangeReplacement {
+  fromLine: number;
+  fromCh: number;
+  toLine: number;
+  toCh: number;
+  text: string;
+}
+
+/**
+ * Computes the minimal line-bounded replacement to transform `before` into `after` via
+ * `editor.replaceRange`, preserving CodeMirror's Undo stack (`Ctrl/Cmd+Z`).
+ */
+export function computeMinimalLineReplacement(
+  before: string,
+  after: string
+): EditorRangeReplacement | null {
+  if (before === after) return null;
+  const a = before.split("\n");
+  const b = after.split("\n");
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let endA = a.length - 1;
+  let endB = b.length - 1;
+  while (endA >= start && endB >= start && a[endA] === b[endB]) {
+    endA--;
+    endB--;
+  }
+  if (endA >= start && endB >= start) {
+    return {
+      fromLine: start,
+      fromCh: 0,
+      toLine: endA,
+      toCh: a[endA].length,
+      text: b.slice(start, endB + 1).join("\n")
+    };
+  }
+  if (endA < start) {
+    const inserted = b.slice(start, endB + 1).join("\n");
+    if (start > 0) {
+      const ch = a[start - 1].length;
+      return { fromLine: start - 1, fromCh: ch, toLine: start - 1, toCh: ch, text: `\n${inserted}` };
+    }
+    return { fromLine: 0, fromCh: 0, toLine: 0, toCh: 0, text: `${inserted}\n` };
+  }
+  if (start > 0) {
+    return {
+      fromLine: start - 1,
+      fromCh: a[start - 1].length,
+      toLine: endA,
+      toCh: a[endA].length,
+      text: ""
+    };
+  }
+  return { fromLine: 0, fromCh: 0, toLine: endA + 1, toCh: 0, text: "" };
 }
 
 export interface DigestEntry {

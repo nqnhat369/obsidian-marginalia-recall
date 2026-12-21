@@ -1,4 +1,4 @@
-import { ItemView, setIcon, WorkspaceLeaf } from "obsidian";
+import { ItemView, Platform, setIcon, WorkspaceLeaf } from "obsidian";
 import type MarginaliaRecallPlugin from "./main";
 import {
   computeBookProgress,
@@ -9,10 +9,12 @@ import {
   defaultLocationLabel,
   filterLibraryIndex,
   formatMarginCallout,
+  formatRollupRange,
   getLockedPriorChapters,
   getMergePair,
   getRollupSources,
   isClusterBoundary,
+  normalizeNfc,
   validateMarginDraft,
   type BookTree,
   type MarginComposerDraft,
@@ -36,6 +38,7 @@ export interface PendingMarginSource {
   startLine?: number;
   endLine?: number;
   anchored?: boolean;
+  fromSelection?: boolean;
 }
 
 export class BookLibraryView extends ItemView {
@@ -161,15 +164,17 @@ export class BookLibraryView extends ItemView {
       }
     );
 
-    this.createActionButton(
-      quickBar,
-      "upload-cloud",
-      "Anki",
-      "Sync [!margin] notes from the active note to Anki",
-      () => {
-        void this.plugin.syncActiveNoteToAnki();
-      }
-    );
+    if (!Platform.isMobile) {
+      this.createActionButton(
+        quickBar,
+        "upload-cloud",
+        "Anki",
+        "Preview and sync margin notes from the active note to Anki",
+        () => {
+          void this.plugin.syncActiveNoteToAnki();
+        }
+      );
+    }
 
     const panel = container.createDiv({ cls: "mr-tab-panel" });
     panel.setAttr("role", "tabpanel");
@@ -239,8 +244,8 @@ export class BookLibraryView extends ItemView {
     const noteIcon = noteTop.createSpan({ cls: "mr-btn-icon mr-note-icon" });
     noteIcon.setAttr("aria-hidden", "true");
     setIcon(noteIcon, "file-text");
-    const noteName = noteTop.createSpan({ cls: "mr-active-note-title", text: file.basename });
-    noteName.setAttr("title", file.path);
+    const noteName = noteTop.createSpan({ cls: "mr-active-note-title", text: normalizeNfc(file.basename) });
+    noteName.setAttr("title", normalizeNfc(file.path));
     noteTop.createSpan({
       cls: "mr-note-meta",
       text:
@@ -254,6 +259,12 @@ export class BookLibraryView extends ItemView {
     const compHead = composer.createDiv({ cls: "mr-composer-head" });
     compHead.createSpan({ cls: "mr-kicker-text", text: "New margin" });
     if (strict) compHead.createSpan({ cls: "mr-badge", text: "Strict" });
+    const clearComposerBtn = compHead.createEl("button", {
+      cls: "mr-draft-discard mr-clear-btn mr-hidden",
+      text: "Clear"
+    });
+    clearComposerBtn.setAttr("type", "button");
+    clearComposerBtn.setAttr("title", "Clear current draft");
     const padHelpBtn = compHead.createEl("button", { cls: "mr-help-btn", text: "?" });
     padHelpBtn.setAttr("type", "button");
     padHelpBtn.setAttr("aria-expanded", "false");
@@ -294,10 +305,14 @@ export class BookLibraryView extends ItemView {
         cls: anchored ? "mr-passage-card" : "mr-passage-card is-unanchored"
       });
       const passageHead = passageCard.createDiv({ cls: "mr-passage-head" });
-      passageHead.createSpan({ cls: "mr-kicker-text", text: "Active passage" });
+      passageHead.createSpan({
+        cls: "mr-kicker-text",
+        text: this.pendingSource?.fromSelection ? "Selected passage" : "Focused passage"
+      });
       passageHead.createSpan({ cls: "mr-note-meta", text: `${countWords(sourceParagraph)}w` });
-      const quote = passageCard.createDiv({ cls: "mr-passage-quote", text: sourceParagraph });
-      quote.setAttr("title", anchored ? "Click to jump to this passage" : sourceParagraph);
+      const quoteText = normalizeNfc(sourceParagraph);
+      const quote = passageCard.createDiv({ cls: "mr-passage-quote", text: quoteText });
+      quote.setAttr("title", anchored ? "Click to jump to this passage" : quoteText);
       if (anchored) {
         quote.setAttr("role", "button");
         quote.setAttr("tabindex", "0");
@@ -362,6 +377,7 @@ export class BookLibraryView extends ItemView {
           draft.reflection.trim() ||
           draft.question.trim()
       );
+      clearComposerBtn.toggleClass("mr-hidden", !hasContent);
       if (!hasContent) {
         this.plugin.clearDraft(file.path);
         return;
@@ -372,6 +388,11 @@ export class BookLibraryView extends ItemView {
         updatedAt: Date.now()
       });
     };
+    clearComposerBtn.toggleClass("mr-hidden", !hasDraftContent);
+    clearComposerBtn.addEventListener("click", () => {
+      this.plugin.clearDraft(file.path);
+      void this.render();
+    });
 
     // Compact 1-row Symbol Picker + Location Input
     let selectedSymbol: MarginSymbol | undefined = draft.symbol;
@@ -666,12 +687,16 @@ export class BookLibraryView extends ItemView {
         title: titleInput.value,
         symbol: selectedSymbol,
         cumulative: cumInput?.value ?? "",
+        cumulativeRange: formatRollupRange(rollupSources),
         current: curInput.value,
         example: exInput.value,
         reflection: refInput.value,
         question: qInput.value
       });
       const snippetForAnchor = usingSelection ? sourceParagraph : undefined;
+      const anchorEndLine =
+        usingSelection && this.pendingSource?.anchored ? this.pendingSource.endLine : undefined;
+      const savedLabel = titleInput.value.trim() || defaultTitle;
       const savedKey = `${file.path}::${nextIndex}`;
       this.lastSavedKey = savedKey;
       window.setTimeout(() => {
@@ -680,14 +705,34 @@ export class BookLibraryView extends ItemView {
       this.plugin.clearDraft(file.path);
       this.pendingSource = null;
       this.plugin.clearActivePassage();
-      this.focusPending = true;
-      await this.plugin.insertMarginaliaIntoFile(file, callout, snippetForAnchor);
+      this.focusPending = !this.plugin.settings.returnFocusAfterSave;
+      await this.plugin.insertMarginaliaIntoFile(file, callout, {
+        sourceSnippet: snippetForAnchor,
+        anchorEndLine,
+        label: savedLabel
+      });
     };
 
     const onKeyDown = (ev: KeyboardEvent) => {
       if ((ev.ctrlKey || ev.metaKey) && ev.key === "Enter") {
         ev.preventDefault();
         void submit(ev.shiftKey);
+        return;
+      }
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        if (!padGuideBox.hasClass("mr-hidden")) {
+          padGuideBox.addClass("mr-hidden");
+          padHelpBtn.setAttr("aria-expanded", "false");
+          return;
+        }
+        if (this.pendingSource && !curInput.value.trim()) {
+          this.pendingSource = null;
+          this.plugin.clearActivePassage();
+          void this.render();
+          return;
+        }
+        this.plugin.focusTargetEditor(file);
       }
     };
     const inputs: Array<HTMLElement | null> = [titleInput, cumInput, curInput, exInput, refInput, qInput];
@@ -705,9 +750,13 @@ export class BookLibraryView extends ItemView {
       void submit(false);
     });
 
+    const padHint = composer.createDiv({ cls: "mr-kbd-hint mr-pad-kbd-hint" });
+    createKbd(padHint, "Esc");
+    padHint.appendText(" back to note");
+
     if (this.focusPending) {
       this.focusPending = false;
-      window.setTimeout(() => (forceRollup && cumInput ? cumInput : curInput).focus(), 30);
+      window.setTimeout(() => curInput.focus(), 30);
     }
 
     // Saved Margins Timeline (below composer so input stays immediately focused)
@@ -753,17 +802,17 @@ export class BookLibraryView extends ItemView {
         });
 
         if (b.cumulative) {
-          item.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${b.cumulative}` });
+          item.createDiv({ cls: "mr-timeline-cum", text: `Cluster rollup: ${normalizeNfc(b.cumulative)}` });
         }
-        item.createDiv({ cls: "mr-timeline-cur", text: b.current });
+        item.createDiv({ cls: "mr-timeline-cur", text: normalizeNfc(b.current) });
         if (b.example) {
-          item.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${b.example}` });
+          item.createDiv({ cls: "mr-digest-example", text: `Everyday example: ${normalizeNfc(b.example)}` });
         }
         if (b.reflection) {
-          item.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${b.reflection}` });
+          item.createDiv({ cls: "mr-timeline-ref", text: `Personal takeaway: ${normalizeNfc(b.reflection)}` });
         }
         if (b.question) {
-          item.createDiv({ cls: "mr-timeline-q", text: `Recall question: ${b.question}` });
+          item.createDiv({ cls: "mr-timeline-q", text: `Recall question: ${normalizeNfc(b.question)}` });
         }
 
         const jump = () => void this.plugin.jumpToLineInFile(file, b.startLine);
